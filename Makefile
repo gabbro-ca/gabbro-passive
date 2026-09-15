@@ -85,7 +85,10 @@ CORE_SRC = $(CORE)/src/libgb/dict.c  \
 
 include src/cli/tools.mk
 
-OWN_SRC = src/cli/main.c src/cli/tools.c $(TOOL_NAMES:%=tools/%/main.c)
+## a tool is every .c in its directory: main.c and, for a tool with
+## two backends (the device story), the cpu backend beside it.
+OWN_SRC = src/cli/main.c src/cli/tools.c \
+          $(foreach t,$(TOOL_NAMES),$(wildcard tools/$(t)/*.c))
 
 CORE_OBJ = $(CORE_SRC:$(CORE)/%.c=$(BUILD)/core/%.o)
 OWN_OBJ  = $(OWN_SRC:%.c=$(BUILD)/%.o)
