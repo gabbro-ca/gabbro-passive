@@ -37,6 +37,14 @@
 
 #define LAUNCHER GB_CLI_PREFIX "passive"
 
+/* the device story: a cuda build installs the real probe (a
+ * cudaGetDeviceCount wrapper, src/cli/cuda_probe.cu) into the core's
+ * seam at startup; a cpu build leaves the core's default, which
+ * reports "not a cuda build". */
+#ifdef GB_WITH_CUDA
+int gb_cuda_probe(const char **reason);
+#endif
+
 static const char *base_of(const char *path)
 {
     const char *slash = strrchr(path, '/');
@@ -79,6 +87,9 @@ int main(int argc, char **argv)
     const gb_tool *tool;
 
     gbcli_set_argv0(argv[0]);
+#ifdef GB_WITH_CUDA
+    gbcli_device_probe = gb_cuda_probe;
+#endif
 
     /* invoked under a tool's own name: <prefix><tool>. */
     if (strcmp(base, LAUNCHER) != 0 &&
