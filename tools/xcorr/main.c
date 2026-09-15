@@ -295,9 +295,10 @@ int gb_tool_xcorr(int argc, char **argv)
     }
 
     if (timedom) {
-        if (gb_get_int(in[0], "fft1_n", &ntime) != 0)
-            ntime = 2 * (nfreq - 1);
-        if (ntime < 2 || nfreq != ntime / 2 + 1) {
+        /* the half spectrum cannot tell 2k from 2k + 1 samples; the
+         * length is fft1_n's, and without it the tool refuses. */
+        if (!gb_get_int(in[0], "fft1_n", &ntime) ||
+            ntime < 2 || nfreq != ntime / 2 + 1) {
             rc = fail_msg("domain=time needs a half spectrum whose "
                           "length matches its fft1_n");
             goto done;

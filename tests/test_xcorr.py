@@ -315,6 +315,23 @@ def body(h):
           f'shape {h.read(o).shape}')
     close('A1 maxlag values', h.read(o), full[..., 4 - 2:4 + 3])
 
+    ## an odd transform length: the half spectrum cannot tell 2k from
+    ## 2k + 1, so the lag axis comes from fft1_n, and without it the
+    ## tool refuses rather than guess.
+    Xo = fixture(rng, 1, ntime=9)
+    p  = h.write('odd.rsf', Xo[0], d1=df, keys={'fft1_n': 9})
+    o  = h.out()
+    h.run([p, f'out={o}', 'domain=time'])
+    got = h.read(o)
+    check('A1 time odd fft1_n keeps all nine lags', got.shape[-1] == 9,
+          f'shape {got.shape}')
+    if got.shape[-1] == 9:
+        close('A1 time odd fft1_n', got, reference_time(reference(Xo), 9, 4))
+    p  = h.write('nolen.rsf', X[0], d1=df)
+    r  = h.run([p, f'out={h.out()}', 'domain=time'], expect_fail=True)
+    check('A1 time without fft1_n is refused',
+          r.returncode != 0 and b'fft1_n' in r.stderr, r.stderr.decode())
+
     ## ---- A2: the lag sign ----------------------------------------
     ## a wave moving +x: the master sits downstream, its record is
     ## later, and the peak must land at positive lag (spec sect. 3).
