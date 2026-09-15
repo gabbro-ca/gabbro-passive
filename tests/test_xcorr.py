@@ -529,6 +529,16 @@ def agreement(h, rng, ntime, df, rpath):
             agree(name, *both(argv, f'a7{n}'))
             agree(name + ' time', *both(argv, f'a7t{n}', ['domain=time']))
 
+    ## A1's odd transform length on the device. both backends share the
+    ## lag axis, so agreement alone cannot see a short one: count it.
+    Xo   = fixture(rng, 1, ntime=9)
+    p    = h.write('a7o.rsf', Xo[0], d1=df, keys={'fft1_n': 9})
+    g, c = both([p, 'domain=time'], 'a7o')
+    check('A7 time odd fft1_n keeps all nine lags', g.shape[-1] == 9,
+          f'shape {g.shape}')
+    if g.shape[-1] == 9:
+        agree('A7 time odd fft1_n', g, c)
+
     ## the decon case, named: no shortcut, every pair on the device.
     X  = fixture(rng, 1, nwin=20, ntime=ntime)
     p  = h.write('a7d.rsf', X[0], d1=df, keys={'fft1_n': ntime})
