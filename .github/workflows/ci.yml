@@ -96,9 +96,10 @@ jobs:
       - name: build, warnings as errors
         run: make WERROR=1
 
-      ## the anchors of docs/specs/xcorr-v1.md, A1 through A6,
-      ## against numpy references (the runners carry numpy for the
-      ## core's reference suite already).
+      ## the anchors of docs/specs/xcorr-v1.md, A1 through A6 and the
+      ## ellipticity consumer's E1 and E2, against numpy references
+      ## (the runners carry numpy for the core's reference suite
+      ## already).
       - name: the anchors hold
         run: make test
 
