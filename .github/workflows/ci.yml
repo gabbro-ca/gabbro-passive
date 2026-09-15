@@ -107,6 +107,42 @@ jobs:
       - name: the examples run
         run: make examples
 
+  ## A7, the cpu/gpu agreement gate (docs/specs/xcorr-v1.md sect. 6,
+  ## the core's device story sect. 3): the cuda build with the 12.x
+  ## toolkit the core pins, then the suite against it, which runs A7
+  ## on the runner's card and fails if it would skip. pinned to
+  ## ubuntu24, the runner with the card and nvcc on its path; wendian
+  ## is a login node without a card, and the cluster is not a runner.
+  agreement:
+    name: cpu/gpu agreement at the core pin
+    runs-on: [self-hosted, Linux, ubuntu24]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: read the core pin
+        id: pin
+        run: echo "ref=$(cat meta/CORE_PIN)" >> "$GITHUB_OUTPUT"
+
+      - name: check out the core at the pin
+        uses: actions/checkout@v5
+        with:
+          repository: gabbro-ca/gabbro
+          ref: ${{ steps.pin.outputs.ref }}
+          path: build-core
+          fetch-depth: 0
+          token: ${{ secrets.CORE_READ_TOKEN || github.token }}
+
+      - name: the toolchain and the card are present
+        run: nvcc --version && nvidia-smi -L
+
+      ## every target architecture of the pin compiles, warnings as
+      ## errors, so a silent loss of sm_70 fails here.
+      - name: the cuda build, warnings as errors
+        run: make GB_WITH_CUDA=1 WERROR=1
+
+      - name: the anchors and the agreement gate
+        run: make agreement
+
   dco:
     name: DCO sign-off check
     runs-on: [self-hosted, Linux]

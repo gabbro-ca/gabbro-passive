@@ -31,11 +31,15 @@
  *             after Issa, Lumley and Pevzner (2017), GJI 209:1622.
  */
 
-/* the cpu backend of docs/specs/xcorr-v1.md: the reference the
- * cpu/gpu agreement gate holds the cuda backend to, and the path a
- * machine without a card runs. accumulation is double throughout
- * (the spec's rtol 1e-6 against numpy rests on it); the output is
- * float32/complex64 like the inputs.
+/* the shared half of docs/specs/xcorr-v1.md's one tool: parsing,
+ * validation, the decon reference, the involution fill, and the
+ * output. the stack over windows is a backend call (xcorr.h): the cpu
+ * backend is the reference the cpu/gpu agreement gate holds the cuda
+ * backend to, and the path a machine without a card runs. the
+ * accumulator is double complex on the host in both cases (the cpu
+ * path's rtol 1e-6 against numpy rests on it; the cuda backend
+ * widens its float32 sums into it); the output is float32/complex64
+ * like the inputs.
  *
  * layout of the accumulator and the output, one linear rule:
  * ((block * nm + master) * nr + receiver) * nfreq + frequency,
@@ -55,6 +59,7 @@
 #include "gbutil.h"
 #include "pocketfft/pocketfft.h"
 #include "tools.h"
+#include "xcorr.h"
 
 #define PI 3.14159265358979323846
 
@@ -64,38 +69,34 @@ static int fail_msg(const char *msg)
     return 1;
 }
 
-/* rotated component c of station s at pair angle theta, from the raw
- * spectra of that station: R = E cos + N sin, T = -E sin + N cos
- * (radial points master to receiver, transverse 90 degrees
- * counterclockwise from above), Z and P untouched. with rotate=n the
- * raw component passes through. raw[c] points at the station's
- * spectrum for component c. */
-static double complex comp_at(const gb_complex **raw, int64_t at,
-                              int c, int rotate, double cth, double sth)
+/* the reader the backends call: one window, every component, from
+ * the input files in order. a failure is recorded here so main can
+ * report it through the core's error path or its own. */
+typedef struct {
+    gb_file  **in;
+    int        ncomp;
+    int64_t    slabn;
+    gb_error  *e;
+    int        short_read;
+} reader_ctx;
+
+static int read_window(void *vctx, int w, gb_complex *slab)
 {
-    double complex n, e;
+    reader_ctx *ctx = vctx;
+    int         c;
 
-    if (!rotate || c >= 2) {
-        const gb_complex v = raw[c][at];
+    (void)w;
+    for (c = 0; c < ctx->ncomp; c++) {
+        ssize_t got = gb_read_complex(ctx->in[c],
+                                      slab + (int64_t)c * ctx->slabn,
+                                      (size_t)ctx->slabn, ctx->e);
 
-        return v.re + v.im * I;
+        if (got < (ssize_t)ctx->slabn) {
+            if (got >= 0) ctx->short_read = 1;
+            return -1;
+        }
     }
-    n = raw[0][at].re + raw[0][at].im * I;
-    e = raw[1][at].re + raw[1][at].im * I;
-    return (c == 0) ? e * cth + n * sth
-                    : n * cth - e * sth;
-}
-
-/* the involution's sign: (-1)^h with h the count of horizontal
- * components in the block, only under rotation (the station swap
- * turns the pair azimuth by 180 degrees; see the spec's sect. 4). */
-static double swap_sign(int rotate, int ci, int cj)
-{
-    int h;
-
-    if (!rotate) return 1.0;
-    h = (ci < 2) + (cj < 2);
-    return (h % 2 == 0) ? 1.0 : -1.0;
+    return 0;
 }
 
 static const char *comp_name(int c, int rotate, int ncomp)
@@ -117,7 +118,7 @@ int gb_tool_xcorr(int argc, char **argv)
     gb_file        *mf     = NULL;
     gb_file        *out    = NULL;
     gb_file        *rout   = NULL;
-    gb_complex     *slab   = NULL;   /* one window, every component  */
+    gb_complex     *slab   = NULL;   /* one window, the decon pass    */
     double complex *acc    = NULL;
     double         *pref   = NULL;   /* decon reference, [comp][freq] */
     float          *coords = NULL;
@@ -129,13 +130,16 @@ int gb_tool_xcorr(int argc, char **argv)
     rfft_plan       plan   = NULL;
     gb_axis         ax1, ax2, axm, axb;
     const gb_tool  *self;
+    xcorr_plan      xp;
+    reader_ctx      rctx;
     char            blocks[64];
+    char            msg[128];
     int             ncomp, nfreq, nr, nwin, nm, nblocks;
     int             rotate, decon, sym, rms, timedom, full_masters;
     int             sym_on, ntime = 0, nlag = 0, lmax = 0;
     double          eps, dth, maxlag, dt = 0.0;
     int64_t         slabn, accn, at;
-    int             c, i, j, b, f, w, r, mi, rc = 0;
+    int             c, b, f, w, r, mi, rc = 0;
     ssize_t         got;
 
     gb_error_clear(&e);
@@ -160,10 +164,8 @@ int gb_tool_xcorr(int argc, char **argv)
         gbcli_free(&a);
         return 1;
     }
-    /* dev is GB_DEVICE_CPU until the cuda backend lands; the
-     * selection above already carries the fallback notice and the
-     * device=cuda refusal, so nothing here inspects it yet. */
-    (void)dev;
+    /* the selection above carries the fallback notice and the
+     * device=cuda refusal; dev picks the backend below. */
 
     /* every positional is a component cube, the core's grammar for
      * variable-input tools (cat, add): the output is out=, -o, or
@@ -318,12 +320,8 @@ int gb_tool_xcorr(int argc, char **argv)
 
     slabn = (int64_t)nfreq * nr;
     accn  = (int64_t)nblocks * nm * nr * nfreq;
-    slab  = malloc((size_t)(slabn * ncomp) * sizeof *slab);
     acc   = calloc((size_t)accn, sizeof *acc);
-    if (slab == NULL || acc == NULL) {
-        rc = fail_msg("out of memory");
-        goto done;
-    }
+    if (acc == NULL) { rc = fail_msg("out of memory"); goto done; }
     if (rms) {
         rmscurve = malloc((size_t)nwin * sizeof *rmscurve);
         if (rmscurve == NULL) { rc = fail_msg("out of memory"); goto done; }
@@ -336,7 +334,11 @@ int gb_tool_xcorr(int argc, char **argv)
      * the horizontal power, (P_N + P_E) / 2. */
     if (decon) {
         pref = calloc((size_t)ncomp * (size_t)nfreq, sizeof *pref);
-        if (pref == NULL) { rc = fail_msg("out of memory"); goto done; }
+        slab = malloc((size_t)(slabn * ncomp) * sizeof *slab);
+        if (pref == NULL || slab == NULL) {
+            rc = fail_msg("out of memory");
+            goto done;
+        }
         for (w = 0; w < nwin; w++) {
             for (c = 0; c < ncomp; c++) {
                 got = gb_read_complex(in[c], slab + (int64_t)c * slabn,
@@ -380,95 +382,42 @@ int gb_tool_xcorr(int argc, char **argv)
         }
     }
 
-    /* the stack. per window: read one slab per component, then for
-     * every (master, receiver) pair and block accumulate
-     * X_i,m conj(X_j,r), rotated per pair when asked, divided by the
-     * master's power plus the water level when asked. under the
-     * shortcut only the pairs r >= m are computed here; the rest are
-     * filled by the involution after the loop. */
-    for (w = 0; w < nwin; w++) {
-        const gb_complex *raw[4];
-
-        for (c = 0; c < ncomp; c++) {
-            got = gb_read_complex(in[c], slab + (int64_t)c * slabn,
-                                  (size_t)slabn, &e);
-            if (got < (ssize_t)slabn) {
-                rc = got < 0 ? gbcli_fail("xcorr", &e)
-                             : fail_msg("an input ended early");
-                goto done;
-            }
-        }
-        for (c = 0; c < ncomp; c++) raw[c] = slab + (int64_t)c * slabn;
-
-        for (mi = 0; mi < nm; mi++) {
-            const int m  = masters[mi];
-            const int r0 = sym_on ? m : 0;
-
-            for (r = r0; r < nr; r++) {
-                double cth = 1.0, sth = 0.0;
-
-                if (rotate) {
-                    double th = atan2((double)coords[2 * r + 1] -
-                                      coords[2 * m + 1],
-                                      (double)coords[2 * r] -
-                                      coords[2 * m]) + dth;
-
-                    cth = cos(th);
-                    sth = sin(th);
-                }
-                for (b = 0; b < nblocks; b++) {
-                    double complex *dst = acc +
-                        (((int64_t)b * nm + mi) * nr + r) * nfreq;
-
-                    i = b / ncomp;
-                    j = b % ncomp;
-                    for (f = 0; f < nfreq; f++) {
-                        const int64_t fm = (int64_t)m * nfreq + f;
-                        const int64_t fr = (int64_t)r * nfreq + f;
-                        double complex xm =
-                            comp_at(raw, fm, i, rotate, cth, sth);
-                        double complex xr =
-                            comp_at(raw, fr, j, rotate, cth, sth);
-                        double complex v = xm * conj(xr);
-
-                        if (decon) {
-                            double p = creal(xm) * creal(xm) +
-                                       cimag(xm) * cimag(xm);
-
-                            v /= p + eps * pref[i * nfreq + f];
-                        }
-                        dst[f] += v;
-                    }
-                }
-            }
-        }
-
-        /* the convergence curve (spec sect. 5): the running
-         * Frobenius norm of the stacked single-component (or ZZ)
-         * block over every pair and frequency, divided by the
-         * window count. under the shortcut the missing half mirrors
-         * the computed half in magnitude, so off-diagonal pairs
-         * count twice. */
-        if (rms) {
-            const int zc = ncomp == 1 ? 0 : 2;
-            const int zb = zc * ncomp + zc;
-            double    ss = 0.0;
-
-            for (mi = 0; mi < nm; mi++) {
-                for (r = sym_on ? masters[mi] : 0; r < nr; r++) {
-                    const double complex *src = acc +
-                        (((int64_t)zb * nm + mi) * nr + r) * nfreq;
-                    double rowss = 0.0;
-
-                    for (f = 0; f < nfreq; f++)
-                        rowss += creal(src[f]) * creal(src[f]) +
-                                 cimag(src[f]) * cimag(src[f]);
-                    ss += (sym_on && r != masters[mi]) ? 2.0 * rowss
-                                                       : rowss;
-                }
-            }
-            rmscurve[w] = (float)(sqrt(ss) / (double)(w + 1));
-        }
+    /* the stack, on the selected backend. */
+    rctx.in         = in;
+    rctx.ncomp      = ncomp;
+    rctx.slabn      = slabn;
+    rctx.e          = &e;
+    rctx.short_read = 0;
+    memset(&xp, 0, sizeof xp);
+    xp.ncomp   = ncomp;
+    xp.nfreq   = nfreq;
+    xp.nr      = nr;
+    xp.nwin    = nwin;
+    xp.nm      = nm;
+    xp.masters = masters;
+    xp.rotate  = rotate;
+    xp.decon   = decon;
+    xp.sym_on  = sym_on;
+    xp.rms     = rms;
+    xp.eps     = eps;
+    xp.dth     = dth;
+    xp.coords  = coords;
+    xp.pref    = pref;
+    xp.ngpu    = gbcli_int(&a, "ngpu", 0);
+    xp.read    = read_window;
+    xp.ctx     = &rctx;
+    msg[0] = '\0';
+#ifdef GB_WITH_CUDA
+    if (dev == GB_DEVICE_CUDA)
+        rc = xcorr_cuda_run(&xp, (double *)acc, rmscurve, msg, sizeof msg);
+    else
+#endif
+        rc = xcorr_cpu_run(&xp, (double *)acc, rmscurve, msg, sizeof msg);
+    if (rc != 0) {
+        if (!gb_error_ok(&e))     rc = gbcli_fail("xcorr", &e);
+        else if (rctx.short_read) rc = fail_msg("an input ended early");
+        else                      rc = fail_msg(msg);
+        goto done;
     }
 
     /* the involution fill: C_ij(m, r) = (-1)^h conj(C_ji(r, m)) for
@@ -476,7 +425,8 @@ int gb_tool_xcorr(int argc, char **argv)
     if (sym_on) {
         for (b = 0; b < nblocks; b++) {
             const int tb = (b % ncomp) * ncomp + b / ncomp;
-            const double sg = swap_sign(rotate, b / ncomp, b % ncomp);
+            const double sg = xcorr_swap_sign(rotate, b / ncomp,
+                                              b % ncomp);
 
             for (mi = 0; mi < nm; mi++) {
                 for (r = 0; r < mi; r++) {
