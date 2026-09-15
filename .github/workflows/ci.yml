@@ -76,12 +76,16 @@ jobs:
         id: pin
         run: echo "ref=$(cat meta/CORE_PIN)" >> "$GITHUB_OUTPUT"
 
+      ## full history: the core's header module derives each
+      ## generated file's written and updated months from git log,
+      ## and a shallow checkout would shift them.
       - name: check out the core at the pin
         uses: actions/checkout@v5
         with:
           repository: gabbro-ca/gabbro
           ref: ${{ steps.pin.outputs.ref }}
           path: build-core
+          fetch-depth: 0
           token: ${{ secrets.CORE_READ_TOKEN || github.token }}
 
       ## the registry must match the tool.toml files, the same gate
