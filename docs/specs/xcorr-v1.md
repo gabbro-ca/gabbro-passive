@@ -1,0 +1,366 @@
+# The ambient-noise correlator: spec, v1
+
+**Status: spec, written 2026-09-14, before any code**, per the
+spec-before-code rule: this document is the verification plan the
+implementation is held to, and real data holds the veto. Sources:
+the maintainer's target-design directive of 2026-09-14 and the
+corrections that followed it, recorded in the core's
+`docs/design/cwp-cteam-audit.md` ("The xcorr line" and its
+continuation); the device story
+(core `docs/design/gpu-device-story.md`); ADR 0015's phase 7 exit.
+
+## 1. One tool, and where it lands
+
+**`xcorr`**: frequency-domain cross-correlation of windowed
+ambient spectra between master and receiver stations, stacked over
+windows, on any component count. One tool replaces the whole
+ladder the audit surveyed (`auto`, `allcomp`, `all4obncomp`,
+`multicomp`, the v2 through v8 development history: the seven
+largest files alone are about 8400 lines, nearly all duplicated).
+
+The six requirements, from the directive and the 2026-09-14
+ellipticity ruling:
+
+1. one component, single data input plus locations;
+2. three inputs with per-pair rotation, nine output blocks;
+3. four inputs (N, E, Z, P), sixteen output blocks;
+4. multi-GPU throughout, unconditional;
+5. Hermitian symmetry exploited wherever it is exact, and only
+   there;
+6. Rayleigh-wave ellipticity as a consumer of the nine-component
+   output (sect. 8), which is also what fixes the rotation
+   convention.
+
+**The whole tool lives in this repository, cpu backend included.**
+One `tool.toml` with a `[device]` table, one shared numerical
+core, cpu and cuda backends that are dispatch and memory movement
+only. The cpu backend is the agreement gate's reference and the
+no-card fallback, never a separate program: `Mhvsr.c` and
+`Mhvsr_gpu.c` were 683-line copy-paste twins and that defect is
+not reproduced. This refines ADR 0015's "CPU programs land as
+core registry tools" for this one tool; splitting its backends
+across two repositories would recreate the twins with a version
+skew added. Flagged for the maintainer with this spec.
+
+## 2. Interface
+
+Inputs are windowed spectra, not continuous data: the QC chain
+and a windowed forward FFT (core tools) run upstream, and this
+tool never windows, tapers, or whitens. The input contract:
+
+- `in` (and `in2=`, `in3=`, `in4=`): complex float32 cubes,
+  `n1` = frequency (Hz axis, as `fft1` writes it), `n2` =
+  receivers, `n3` = windows. All inputs congruent in shape and
+  axes. Component count $n \in \{1, 3, 4\}$ is inferred from the
+  input count; the component order is pinned as N, E, Z (three)
+  and N, E, Z, P (four).
+- `recs=`: float, `n1=2` (x, y in meters, easting then northing),
+  `n2` = receivers. Required for `rotate=y`, optional otherwise.
+- `masters=`: int, station indices to use as masters
+  (0-based, axis-2 index). Default: every receiver.
+
+Parameters, beyond the generated `device=`:
+
+| param | type | default | meaning |
+|---|---|---|---|
+| `rotate` | bool | `n` | per-pair rotation of horizontals to R, T ($n \ge 3$ only) |
+| `dtheta` | float | `0` | added to every pair azimuth, degrees |
+| `decon` | bool | `n` | deconvolve by the master's power spectrum |
+| `eps` | float | `1e-4` | decon water level, dimensionless (sect. 3) |
+| `sym` | bool | `y` | exploit Hermitian symmetry where exact (sect. 4) |
+| `domain` | string | `freq` | `freq`: native $C(\omega)$; `time`: inverse FFT to lags |
+| `maxlag` | float | full | `domain=time`: keep lags in $[-\tau, +\tau]$ seconds |
+| `rms` | bool | `n` | also write the RMS convergence curve to `rmsout=` |
+| `ngpu` | int | `0` | cuda backend: devices to use, 0 = all visible |
+| `opt` | bool | `n` | pad the frequency axis so the inverse FFT length is friendly, as `fft1 opt=` |
+
+Output: one file, `n1` = frequency (or lag time), `n2` =
+receivers, `n3` = masters, `n4` = component blocks. Block order is
+row-major over (master component, receiver component) in input
+order, so three components give NN, NE, NZ, EN, EE, EZ, ZN, ZE,
+ZZ, and `rotate=y` renames N, E to R, T in that same order. The
+block names are recorded in the header (`xcorr_blocks=`), with
+`rotate`, `dtheta`, `decon`, `eps`, and `sym` alongside, so the
+volume is self-describing. `rmsout=` is an auxiliary output,
+`n1` = window count $1..N_W$, one curve (sect. 5).
+
+A single-component run is the degenerate case: one block, no
+rotation, and the naming carries no component letter.
+
+## 3. Definitions, pinned
+
+**Correlation.** For master $m$, receiver $r$, master component
+$i$, receiver component $j$, window $w$, spectra $X$:
+
+$$C_{ij}(m, r;\ \omega) \;=\; \sum_{w} X_{i,m,w}(\omega)\,
+\overline{X_{j,r,w}(\omega)}$$
+
+The first index is always the master's component, the second the
+receiver's. The stack over windows is inside the tool; there is
+no separate stacking pass.
+
+**Fourier convention.** The input spectra are what `fft1`
+produces: forward transform with the negative exponent,
+$X[f] = \sum_t x[t]\, e^{-2\pi i f t/n}$, numpy's convention.
+`domain=time` applies the matching inverse transform per block.
+With that convention, if the master's record is the receiver's
+delayed by $\Delta$ ($x_m(t) = x_r(t-\Delta)$), the correlation
+peaks at lag $\tau = +\Delta$: **positive lag is energy arriving
+at the master later**. Anchor A2 (sect. 6) holds the
+implementation to this sentence, so the convention can never
+drift silently.
+
+**Rotation.** The pair azimuth is
+$\theta(m, r) = \operatorname{atan2}(y_r - y_m,\ x_r - x_m)
++ d\theta$, measured counterclockwise from east. Radial points
+from master to receiver; transverse is radial rotated $90°$
+counterclockwise seen from above, so (R, T, Z-up) is
+right-handed:
+
+$$R = E\cos\theta + N\sin\theta, \qquad
+  T = -E\sin\theta + N\cos\theta$$
+
+**Both stations rotate with the same pair azimuth**, which is
+what the ellipticity consumer requires and what makes the
+station-swap sign rule below hold. Swapping the stations turns
+$\theta$ by $180°$, so $R \to -R$ and $T \to -T$ while $Z$ and
+$P$ are unchanged.
+
+**Deconvolution.** `decon=y` makes the master a virtual source:
+
+$$C^{dec}_{ij}(m, r;\ \omega) \;=\; \sum_{w}
+\frac{X_{i,m,w}(\omega)\, \overline{X_{j,r,w}(\omega)}}
+     {\;|X_{i,m,w}(\omega)|^2 \;+\; \varepsilon\,
+      P_i(\omega)\;}$$
+
+with the water-level reference
+$P_i(\omega) = \operatorname{mean}_{m,w} |X_{i,m,w}(\omega)|^2$,
+the per-frequency mean master power, so `eps=` is dimensionless
+and independent of the input's amplitude normalization. The
+denominator depends on which station plays the master, which is
+why no symmetry shortcut exists under `decon=y` (sect. 4).
+
+## 4. Symmetry, exactly as far as it is exact
+
+The audit's correction section is the authority; restated here as
+the implementation contract.
+
+The raw correlation obeys the involution
+
+$$C_{ij}(A, B) \;=\; (-1)^{h}\ \overline{C_{ji}(B, A)}, \qquad
+h = \#\{\text{horizontal components in } (i, j)\}$$
+
+where the $(-1)^h$ factor appears only under `rotate=y` (the
+station swap turns the pair azimuth by $180°$). **The station
+roles swap.** The relation never says $C_{RT} = C_{TR}$ at the
+same (master, receiver) index: RT and TR at a fixed pair are
+different physical quantities, their difference is signal
+(Rayleigh-Love coupling, anisotropy, noise-field anisotropy),
+and an implementation that symmetrizes them destroys the
+measurement. The involution's only fixed points are $i = j$
+together with $A = B$, so the available saving is a **factor of
+two overall**, no more, multicomponent or not.
+
+`sym=y` therefore takes effect only when all of the following
+hold, and silently does nothing otherwise:
+
+1. every input names the same file for both roles (one data set
+   correlated against itself),
+2. `masters=` is the full receiver set (both roles present for
+   every pair),
+3. `decon=n` (the denominator breaks the involution outright).
+
+When active, the tool computes the pairs $(m, r)$ with
+$r \ge m$ and fills $(r, m)$ by the involution during assembly,
+across all blocks, including the off-diagonal ones via the
+cross-block relation above. The existing code's narrower
+diagonal-only `want_sym` is subsumed: the sign rule makes the
+cross-block fill exact, and anchor A4 proves it numerically
+before it is trusted.
+
+## 5. The RMS convergence diagnostic
+
+`rms=y` writes the convergence curve of Girard and Shragge
+(2020, eqs 8-9; thesis eq 3.9), the normalized RMS of the
+stacked correlation as a function of how many windows entered
+the stack:
+
+$$C(N_W) \;=\; \frac{1}{N_W}\ \sqrt{\ \sum_{m,r,\omega}
+\Big|\ \sum_{w \le N_W} X_{m,w}(\omega)\,
+\overline{X_{r,w}(\omega)}\ \Big|^2\ }$$
+
+evaluated on the single-component (or ZZ) correlation,
+uncorrelated noise decaying as $1/\sqrt{N_W}$ and coherent
+signal flattening the curve. Computed incrementally during the
+stack (it is a running norm, not a second pass), summed on the
+host across devices.
+
+## 6. Verification, the plan this spec is
+
+Reference tolerances follow the standing rules: cpu backend
+against an independent numpy construction at `rtol=1e-6`
+(float32 data, float64 accumulation in both the reference and
+the cpu backend); cuda against cpu at **`rtol=1e-4`** over
+elements with $|C| > 10^{-6} \max|C|$ (float32 accumulation on
+the device, block order free to differ). The decon-on case is
+gated explicitly, since it exercises the path with no symmetry
+shortcut. `ngpu=1` and `ngpu=2` must agree to `rtol=1e-6`
+(same arithmetic, different partition).
+
+Anchors, each a fixture-scale test in ci:
+
+- **A1, numpy exactness**: random complex cubes, every parameter
+  combination that changes the math (`rotate`, `decon`, `sym`,
+  `domain`, component counts 1, 3, 4, `masters=` subsets),
+  against a straightforward numpy evaluation of sect. 3.
+- **A2, the lag convention**: a band-limited plane wave with
+  known slowness across a synthetic line; the time-domain peak
+  sits at $\tau = +\vec p \cdot \Delta\vec x$ with the sect. 3
+  sign, master downstream. This is the only place the sign
+  sentence is enforced; get it into ci before any real data.
+- **A3, rotation**: purely radial synthetic motion gives energy
+  in RR and none in TT (below $10^{-10}$ relative); an isotropic
+  field's ZZ is invariant under `dtheta=`.
+- **A4, the involution**: brute-force both triangles with
+  `sym=n`, rotation on, and verify
+  $C_{ij}(A,B) = (-1)^h \overline{C_{ji}(B,A)}$ elementwise at
+  `rtol=1e-6`; then `sym=y` equals `sym=n` at the same
+  tolerance.
+- **A5, decon**: numpy exactness (A1 covers it) plus the
+  spectral fact: with one deterministic source and `decon=y`,
+  the virtual-source gather's master-side spectrum is flattened
+  within the water level.
+- **A6, RMS curve**: equals the direct numpy evaluation exactly
+  (`rtol=1e-6`); on uncorrelated Gaussian windows its tail fits
+  $N_W^{-1/2}$ within 10 percent.
+- **A7, cpu/gpu agreement**: the gate, per the device story,
+  running on any machine with a card (`make` target, ci on the
+  gpu runner) over A1's fixture grid.
+- **A8, the figure**: the CC+S panel and convergence curve of
+  Girard and Shragge (2020), reproduced on the maintainer's
+  data, black-box in scratch, committed nowhere (the standing
+  test-data ruling). Real data holds the veto over this spec.
+
+**Roofline** (ADR 0015: the target is stated against a measured
+roofline for the correlator as built, never inherited from the
+FD kernels). Procedure: measure achieved throughput with Nsight
+Compute on the RTX 4000 (development) and on an A100 (Wendian,
+when available) at three shapes: pair-poor (many frequencies,
+few stations), pair-rich (a few hundred stations), and
+window-streaming (input much larger than device memory). The
+kernel's arithmetic intensity depends on how many pairs a
+resident spectrum tile serves, so the measured roofline fraction
+is recorded per shape, and **the target number is written into
+this spec after the first baseline run**, with the measurement
+kept in the repo beside it.
+
+## 7. Multi-GPU: the architecture and the partitioning decision
+
+Carried requirements, from the surviving variant
+(`MxcorrRT_gpu_v7`) via the audit: each window is **read once**
+and broadcast to every device asynchronously (double-buffered
+host-to-device); per-device inverse FFT when `domain=time`;
+streaming reads use `pread` with `POSIX_FADV_DONTNEED` so a
+150 GB input does not evict the page cache; the RMS diagnostic
+sums on the host.
+
+**The decision the audit left open: how requirements 4 and 5
+coexist.** The existing code's `want_sym` demanded `ngpu=1`
+because masters partition across devices while symmetry pairs
+$(m, r)$ with $(r, m)$, which can land on different devices. Two
+candidates were recorded: partition by pair-block, or compute
+the upper triangle per device and fill the lower on the host.
+
+**Decision: upper triangle on the devices, involution fill on
+the host, with masters assigned by balanced pair count.** When
+`sym` is active each device computes only the pairs $r \ge m$
+for its masters; the host applies the sect. 4 involution while
+assembling the output, which costs one conjugate (and a sign)
+per filled element during a pass the assembly makes anyway.
+Master assignment balances the summed row lengths
+$n_r - m$ (greedy, longest-remaining-row first), not the master
+count, so the triangle does not starve the device holding the
+tail. With `sym` inactive every row has equal length and this
+reduces to the plain master partitioning v5+ already had.
+
+Why not pair-block partitioning: it breaks the read-once
+broadcast's simplicity for no gain (the broadcast sends every
+window everywhere regardless, so colocating symmetric partners
+buys nothing the host fill does not), and it complicates the
+`masters=` subset case. The host fill adds no device memory and
+touches each output element once.
+
+## 8. The ellipticity consumer
+
+A second, small tool in this repository, **`ellipticity`**,
+consuming the nine-block `rotate=y` output of `xcorr`
+(`claude/Mxcorr_ellipticity.cu` is the capability surveyed, 543
+lines; it is a consumer, not a correlator variant):
+
+$$\alpha(\omega; m, r) \;=\; \frac{-i\, C_{ZR} \;+\; i\, C_{RZ}}
+{\;C_{ZZ} \;+\; \varepsilon\,
+ \operatorname{mean}_{m,r}|C_{ZZ}|\;}$$
+
+entirely in the frequency domain, no inverse FFT, water-level
+regularized with the same dimensionless-`eps` convention as the
+correlator. Input: the `xcorr` output volume (it reads the
+`xcorr_blocks=` header key rather than assuming block order).
+Output: complex $\alpha$, `n1` = frequency, `n2` = receivers,
+`n3` = masters. Its anchor: synthetic elliptical particle motion
+with prescribed $H/V(\omega)$ and retrograde sense, recovered to
+`rtol=1e-3` in magnitude with the correct sign convention, plus
+numpy exactness on random blocks. It is the consumer that fixes
+`xcorr`'s rotation convention, which is why its spec lives here
+rather than in a second document; it takes the cpu path only
+until profiling says otherwise.
+
+## 9. Out of scope, on purpose
+
+- Windowing, tapering, whitening, one-bit or running-mean
+  normalization, and every other preprocessing step: the QC
+  chain and the windowed FFT are upstream core tools.
+- Dispersion extraction, picking, HVSR, tomography: their own
+  tools.
+- Correlation post-processing (`exclude`, `offset_gather`,
+  `spatial_interp` in the tree): later tools, specced when they
+  are next.
+- Modal separation and I-FDG: deferred by the 2026-09-14 ruling.
+
+## 10. Provenance
+
+The `Algorithm:` lines are the audit's, verbatim:
+
+    Provenance: original work.
+    Algorithm:  Girard (2019), UWA PhD thesis,
+                doi:10.26182/5d1ad35f77f01;
+                Girard and Shragge (2020), Geophysical Prospecting
+                68(1):293-312, doi:10.1111/1365-2478.12794;
+                Girard (2020), Geophysical Prospecting 68,
+                doi:10.1111/1365-2478.12792;
+                Girard, Shragge and Olofsson (2023), Geophysics
+                88(1):B21-B32, doi:10.1190/geo2021-0732.1;
+                after Issa, Lumley and Pevzner (2017), GJI 209:1622.
+
+The ellipticity tool carries the same thesis-and-papers set; if
+its published anchor turns out to be a different paper of the
+maintainer's, the line is corrected before the header is written.
+
+## 11. Decisions taken here, and what is flagged
+
+Taken (consistent with the standing rulings, restated for the
+record): one tool, block-axis output in one file, master-side
+deconvolution with a mean-power water level, the sect. 3 sign
+and rotation conventions, the sect. 7 partitioning, and the
+sect. 6 tolerances.
+
+Flagged for the maintainer before code:
+
+1. **The cpu backend of this tool lives here, not in the core**
+   (sect. 1), refining ADR 0015's sentence. Cheap to reverse
+   before code exists, expensive after.
+2. The `eps` water-level reference (mean master power per
+   frequency) differs from the tree's plain water level; anchor
+   A5 measures it, and the parameter's meaning is what the
+   header records.
+3. The roofline target number is deliberately blank until the
+   first measured baseline (sect. 6).
