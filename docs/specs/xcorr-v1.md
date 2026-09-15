@@ -3,6 +3,10 @@
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
 implementation is held to, and real data holds the veto.
+**2026-09-15: the cuda backend landed, A7 is in ci on the card
+runner, and the first roofline baseline is recorded (sect. 6, on
+the V100; the A100 and RTX 4000 baselines are still to be taken
+with the same script).**
 
 **Corrections of 2026-09-14, from building the cpu backend the
 same day.** Recorded inline at their sections, dated, in the
@@ -279,9 +283,47 @@ few stations), pair-rich (a few hundred stations), and
 window-streaming (input much larger than device memory). The
 kernel's arithmetic intensity depends on how many pairs a
 resident spectrum tile serves, so the measured roofline fraction
-is recorded per shape, and **the target number is written into
-this spec after the first baseline run**, with the measurement
+is recorded per shape, and the target number is written into
+this spec after the first baseline run, with the measurement
 kept in the repo beside it.
+
+**Baseline, 2026-09-15, Tesla V100-SXM2-32GB (Wendian g002, one
+device).** Wendian carries no A100, so the first baseline is the
+V100's; `docs/roofline/xcorr-v100-2026-09-15.md` holds the table
+and the raw Nsight Compute record, and `benchmarks/xcorr_roofline.py`
+reproduces it. The stack kernel is memory-bound at every shape
+(arithmetic intensity 0.56, 0.95, and 2.21 flop per dram byte
+against a ridge near 15), and achieves this fraction of its own
+memory roofline:
+
+| shape | ncomp | nfreq | stations | windows | of the memory roofline |
+|---|---:|---:|---:|---:|---:|
+| pair-poor | 1 | 65537 | 8 | 64 | 85 percent |
+| pair-rich | 1 | 513 | 400 | 64 | 71 percent |
+| window-streaming (39 GB) | 3 | 2049 | 200 | 4000 | 71 percent |
+
+**The target: 70 percent of the measured memory roofline at each
+of the three shapes**, the floor the kernel as built already
+clears; a change that drops a shape below it is a regression the
+baseline run catches. ADR 0015 holds: this is the correlator's
+own number, not phase 11's.
+
+Two findings the baseline records for the work after it. First,
+the roofline the kernel is held to sits low because its dram
+traffic is a multiple of the compulsory traffic: per launch the
+kernel moves about 3.6 times (streaming), 8 times (pair-rich),
+and 5 times (pair-poor) the bytes of one accumulator
+read-modify-write plus one read of the window batch. The excess
+is the window rows re-read per pair through an L2 the batch does
+not fit; tiling pairs through shared memory, and a longer batch
+where device memory allows, would raise the intensity by that
+multiple and move the roofline with it, so a kernel change of
+that kind re-baselines rather than scores against this table.
+Second, the streaming shape is disk-bound, not kernel-bound: the
+kernel accounts for about 8.5 s of a 45 to 63 s wall reading
+39 GB from BeeGFS, so the deferred `pread` plus
+`POSIX_FADV_DONTNEED` path buys page-cache hygiene there, not
+speed.
 
 ## 7. Multi-GPU: the architecture and the partitioning decision
 
@@ -394,5 +436,7 @@ Flagged for the maintainer before code:
    frequency) differs from the tree's plain water level; anchor
    A5 measures it, and the parameter's meaning is what the
    header records.
-3. The roofline target number is deliberately blank until the
-   first measured baseline (sect. 6).
+3. ~~The roofline target number is deliberately blank until the
+   first measured baseline (sect. 6).~~ **Recorded 2026-09-15**:
+   70 percent of the measured memory roofline per shape, against
+   the V100 baseline in sect. 6.
