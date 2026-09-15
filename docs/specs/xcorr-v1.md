@@ -537,7 +537,12 @@ inherited `xcorr_*` keys.
   lag and the wrap: over the pairs of distinct stations,
   `side=causal` recovers $+\frac12(\eta_m + \eta_r)$ and
   `side=acausal` its negative at `rtol=1e-3` on the bins holding
-  the band (power above one percent of its peak).
+  the band (power above one percent of its peak), at `eps=1e-8`:
+  the window halves each self-pair's zero-lag arrival, whose
+  spectrum then spreads, so the self-pairs set $Q$ at the band's
+  weak edges and the default water level there biases the pairs by
+  about 2 percent, which is the water level working as defined and
+  not what this anchor measures.
 - **E2, numpy exactness.** Random complex blocks against a numpy
   evaluation of the formula above at `rtol=1e-6`, with the block
   order permuted in `xcorr_blocks=` (a tool that assumed the order
