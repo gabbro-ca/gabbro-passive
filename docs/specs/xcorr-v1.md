@@ -355,9 +355,12 @@ sect. 6 tolerances.
 
 Flagged for the maintainer before code:
 
-1. **The cpu backend of this tool lives here, not in the core**
-   (sect. 1), refining ADR 0015's sentence. Cheap to reverse
-   before code exists, expensive after.
+1. ~~**The cpu backend of this tool lives here, not in the
+   core**~~ **RULED 2026-09-14, the maintainer approved**: the
+   whole tool, cpu backend included, lives in this repository.
+   ADR 0015's "CPU programs land as core registry tools" is
+   refined for this one tool; the other passive CPU tools land
+   in the core as written.
 2. The `eps` water-level reference (mean master power per
    frequency) differs from the tree's plain water level; anchor
    A5 measures it, and the parameter's meaning is what the
