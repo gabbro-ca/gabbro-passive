@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# the xcorr anchors: docs/specs/xcorr-v1.md sect. 6, A1 through A6.
+# the xcorr anchors: docs/specs/xcorr-v1.md sect. 6, A1 through A7.
 #
 # Written by Aaron Girard, Center for Wave Phenomena,
 # Colorado School of Mines, September 2026.
@@ -22,18 +22,26 @@
 # SPDX-FileCopyrightText: 2026 The gabbro authors
 # Provenance: original work.
 '''
-the xcorr anchors: docs/specs/xcorr-v1.md sect. 6, A1 through A6.
+the xcorr anchors: docs/specs/xcorr-v1.md sect. 6, A1 through A7.
 
 A1 holds the cpu backend to an independent numpy construction of the
 spec's sect. 3 math over the parameter grid; A2 pins the lag sign
 with a plane wave; A3 the rotation; A4 the involution and the sym
-shortcut; A5 rides A1's decon cells; A6 the RMS curve. A7 (cpu/gpu
-agreement) joins when the cuda backend exists; A8 (the published
-figure) is a maintainer-run check on real data and never sits in ci.
+shortcut; A5 rides A1's decon cells; A6 the RMS curve. A7 is the
+cpu/gpu agreement gate: it runs when the build carries the cuda
+backend and a card is visible, and says out loud when it skips, so
+the suite passes on a cpu-only machine. A8 (the published figure) is
+a maintainer-run check on real data and never sits in ci.
+
+every anchor but A7 runs the tool with device=cpu explicitly, so a
+cuda build on a card machine still measures the reference path.
 
     tests/test_xcorr.py --build build --core <core checkout>
+    make agreement            # the cuda build, then this suite with
+                              # --require-cuda: a skipped A7 fails
 '''
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -44,8 +52,16 @@ from pathlib import Path
 import numpy as np
 
 fails  = []
+skips  = []
 checks = 0
 RTOL   = 1e-6
+AGREE  = 1e-4                   # cuda against cpu, spec sect. 6
+FLOOR  = 1e-6                   # of max |C|: elements compared
+
+
+def skip(name, why):
+    skips.append(name)
+    print(f'  SKIP {name}: {why}')
 
 
 def check(name, ok, detail=''):
@@ -59,6 +75,15 @@ def check(name, ok, detail=''):
 def close(name, got, want, rtol=RTOL):
     scale = np.max(np.abs(want))
     err   = np.max(np.abs(got - want)) / (scale if scale > 0 else 1.0)
+    check(name, err <= rtol, f'rel err {err:g}')
+
+
+def agree(name, cuda, cpu, rtol=AGREE):
+    '''the agreement gate's measure: the suite's relative error, over
+    the elements above FLOOR of the maximum (spec sect. 6).'''
+    scale = np.max(np.abs(cpu))
+    mask  = np.abs(cpu) > FLOOR * scale
+    err   = np.max(np.abs(cuda - cpu)[mask]) / (scale if scale > 0 else 1.0)
     check(name, err <= rtol, f'rel err {err:g}')
 
 
@@ -158,6 +183,20 @@ class harness:
         from gabbro.io import rsf
         self.rsf = rsf
         self.n   = 0
+        ## what this build and this machine can do: cuda_built from
+        ## --describe, the cards from device=cuda runs on a speck.
+        d = subprocess.run([self.bin, '--describe'], capture_output=True,
+                           env=self.env, cwd=self.work)
+        self.cuda_built = json.loads(d.stdout)['device']['cuda_built']
+        self.ncard      = 0
+        if self.cuda_built:
+            speck = np.ones((1, 1, 2), dtype=np.complex64)
+            path  = self.write('speck.rsf', speck)
+            for n in (1, 2):
+                r = self.run([path, 'out=speck_out.rsf', 'device=cuda',
+                              f'ngpu={n}'], expect_fail=True)
+                if r.returncode == 0:
+                    self.ncard = n
 
     def write(self, name, arr, d1=1.0, o1=0.0, keys=None):
         '''arr in numpy order (..., nfreq): axes reversed into rsf.'''
@@ -169,9 +208,12 @@ class harness:
             g[:] = arr
         return str(path)
 
-    def run(self, args, expect_fail=False):
+    def run(self, args, expect_fail=False, env=None):
+        '''runs the tool; device=cpu unless the caller says which.'''
+        if not any(a.startswith('device=') for a in args):
+            args = args + ['device=cpu']
         p = subprocess.run([self.bin] + args, capture_output=True,
-                           env=self.env, cwd=self.work)
+                           env=env or self.env, cwd=self.work)
         if expect_fail:
             return p
         if p.returncode != 0:
@@ -198,13 +240,19 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--build', default='build')
     ap.add_argument('--core', default='build-core')
+    ap.add_argument('--require-cuda', action='store_true',
+                    help='a skipped A7 is a failure (the agreement gate)')
     args = ap.parse_args()
 
     work = Path(tempfile.mkdtemp(prefix='gb-xcorr-'))
     try:
-        return body(harness(args.build, args.core, work))
+        rc = body(harness(args.build, args.core, work))
     finally:
         shutil.rmtree(work, ignore_errors=True)
+    if args.require_cuda and 'A7' in skips:
+        print('xcorr anchors: --require-cuda but A7 skipped')
+        return 1
+    return rc
 
 
 def body(h):
@@ -383,19 +431,128 @@ def body(h):
     r = h.run([p, f'out={h.out()}', 'rms=y'], expect_fail=True)
     check('rms without rmsout is refused',
           r.returncode != 0 and b'rmsout' in r.stderr)
-    r = h.run([p, f'out={h.out()}', 'device=cuda'], expect_fail=True)
-    check('device=cuda refuses on a cpu-only build',
-          r.returncode != 0 and b'not a cuda build' in r.stderr)
-    r = h.run([p, f'out={h.out(tag="dev")}'])
-    check('device=auto says it fell back, once',
-          r.stderr.decode().count('device=cpu (not a cuda build)') == 1,
-          r.stderr.decode())
+    ## the device story, as this build and this machine allow. a
+    ## cuda build sees no card when CUDA_VISIBLE_DEVICES is empty,
+    ## which is also how the pool's leases reach the tool.
+    if not h.cuda_built:
+        r = h.run([p, f'out={h.out()}', 'device=cuda'], expect_fail=True)
+        check('device=cuda refuses on a cpu-only build',
+              r.returncode != 0 and b'not a cuda build' in r.stderr)
+        r = h.run([p, f'out={h.out(tag="dev")}', 'device=auto'])
+        check('device=auto says it fell back, once',
+              r.stderr.decode().count('device=cpu (not a cuda build)') == 1,
+              r.stderr.decode())
+    else:
+        nocard = dict(h.env, CUDA_VISIBLE_DEVICES='')
+        r = h.run([p, f'out={h.out()}', 'device=cuda'], expect_fail=True,
+                  env=nocard)
+        check('device=cuda refuses with no card visible',
+              r.returncode != 0 and b'no cuda device found' in r.stderr,
+              r.stderr.decode())
+        r = h.run([p, f'out={h.out(tag="dev")}', 'device=auto'], env=nocard)
+        check('device=auto says it fell back, once',
+              r.stderr.decode().count('device=cpu (no cuda device found)') == 1,
+              r.stderr.decode())
+        if h.ncard:
+            r = h.run([p, f'out={h.out(tag="devc")}', 'device=auto'])
+            check('device=auto takes the card silently',
+                  b'device=' not in r.stderr, r.stderr.decode())
     r = h.run([p, f'out={h.out(tag="devq")}', 'device=cpu'])
     check('device=cpu is silent', b'device=' not in r.stderr,
           r.stderr.decode())
 
-    print(f'xcorr anchors: {checks} checks, {len(fails)} failed')
+    ## ---- A7: cpu/gpu agreement ------------------------------------
+    if not h.cuda_built:
+        skip('A7', 'not a cuda build')
+    elif not h.ncard:
+        skip('A7', 'no cuda device visible')
+    else:
+        agreement(h, rng, ntime, df, rpath)
+
+    print(f'xcorr anchors: {checks} checks, {len(fails)} failed'
+          + (f', skipped {" ".join(skips)}' if skips else ''))
     return 1 if fails else 0
+
+
+def agreement(h, rng, ntime, df, rpath):
+    '''A7: the cuda backend against the cpu backend over A1's grid,
+    domain=time on every cell, the decon case named, masters= and
+    the RMS curve, then ngpu=1 against ngpu=2 (spec sect. 6). the
+    window counts straddle the backend's batch so the double buffer
+    turns over.'''
+    def both(argv, tag, extra=()):
+        oc = h.out(tag=f'{tag}cpu')
+        og = h.out(tag=f'{tag}gpu')
+        h.run(argv + [f'out={oc}', 'device=cpu'] + list(extra))
+        h.run(argv + [f'out={og}', 'device=cuda'] + list(extra))
+        return h.read(og), h.read(oc)
+
+    n = 0
+    for ncomp in (1, 3, 4):
+        nwin  = 40 if ncomp == 3 else 5
+        X     = fixture(rng, ncomp, nwin=nwin, ntime=ntime)
+        paths = [h.write(f'a7c{ncomp}{c}.rsf', X[c], d1=df,
+                         keys={'fft1_n': ntime}) for c in range(ncomp)]
+        grid  = [dict(), dict(decon=True), dict(sym=False)]
+        if ncomp >= 3:
+            grid += [dict(rotate=True), dict(rotate=True, decon=True),
+                     dict(rotate=True, dtheta=15.0)]
+        for g in grid:
+            argv = list(paths)
+            if g.get('rotate'):
+                argv += ['rotate=y', f'recs={rpath}']
+            if g.get('dtheta'):
+                argv += [f'dtheta={g["dtheta"]}']
+            if g.get('decon'):
+                argv += ['decon=y', 'eps=1e-3']
+            if g.get('sym') is False:
+                argv += ['sym=n']
+            n += 1
+            name = f'A7 ncomp={ncomp} nwin={nwin} {g or "plain"}'
+            agree(name, *both(argv, f'a7{n}'))
+            agree(name + ' time', *both(argv, f'a7t{n}', ['domain=time']))
+
+    ## the decon case, named: no shortcut, every pair on the device.
+    X  = fixture(rng, 1, nwin=20, ntime=ntime)
+    p  = h.write('a7d.rsf', X[0], d1=df, keys={'fft1_n': ntime})
+    agree('A7 decon-on', *both([p, 'decon=y', 'eps=1e-3'], 'a7d'))
+
+    ## a masters= subset lands on the right slots.
+    ms = h.write('a7m.rsf', np.array([2, 0], dtype=np.int32))
+    agree('A7 masters subset', *both([p, f'masters={ms}'], 'a7m'))
+
+    ## the RMS curve, reduced per device and summed on the host.
+    X  = fixture(rng, 1, nwin=48, nr=3, ntime=ntime)
+    p  = h.write('a7r.rsf', X[0], d1=df, keys={'fft1_n': ntime})
+    h.run([p, 'out=a7r_cpu.rsf', 'rms=y', 'rmsout=a7rms_cpu.rsf',
+           'device=cpu'])
+    h.run([p, 'out=a7r_gpu.rsf', 'rms=y', 'rmsout=a7rms_gpu.rsf',
+           'device=cuda'])
+    agree('A7 rms curve', h.read('a7rms_gpu.rsf'), h.read('a7rms_cpu.rsf'))
+    agree('A7 rms stack', h.read('a7r_gpu.rsf'), h.read('a7r_cpu.rsf'))
+
+    ## ngpu=1 against ngpu=2: the same arithmetic, another partition.
+    if h.ncard < 2:
+        skip('A7 ngpu', 'fewer than two cuda devices visible')
+        return
+    X3    = fixture(rng, 3, nwin=40, nr=5, ntime=ntime)
+    paths = [h.write(f'a7g{c}.rsf', X3[c], d1=df,
+                     keys={'fft1_n': ntime}) for c in range(3)]
+    recs5 = np.array([[0.0, 30.0, 55.0, 10.0, 70.0],
+                      [0.0, 40.0,  5.0, 90.0, 20.0]], dtype=np.float32)
+    r5    = h.write('recs5.rsf', recs5.T.copy())
+    for g in ([], ['rotate=y', f'recs={r5}'], ['decon=y'], ['sym=n'],
+              ['rms=y', 'rmsout=a7g_rms1.rsf']):
+        o1 = h.out(tag='a7g1')
+        o2 = h.out(tag='a7g2')
+        g2 = [a.replace('rms1', 'rms2') for a in g]
+        h.run(paths + [f'out={o1}', 'device=cuda', 'ngpu=1'] + g)
+        h.run(paths + [f'out={o2}', 'device=cuda', 'ngpu=2'] + g2)
+        close(f'A7 ngpu=1 equals ngpu=2 {" ".join(g) or "plain"}',
+              h.read(o2), h.read(o1))
+        if g and g[0] == 'rms=y':
+            close('A7 ngpu=1 equals ngpu=2 rms curve',
+                  h.read('a7g_rms2.rsf'), h.read('a7g_rms1.rsf'))
 
 
 if __name__ == '__main__':
