@@ -39,6 +39,8 @@ device's sm count and clock. the raw ncu csv and the table land in
     make core-tools           # spike, noise, fft1 linked into build/
     benchmarks/xcorr_roofline.py --build build-cuda --tools build \\
         --work /scratch/x --out docs/roofline --tag v100
+    benchmarks/xcorr_roofline.py ... --tag rtx4000 \\
+        --shapes pair-poor,pair-rich,streaming-small     # an 8 GB card
 '''
 import argparse
 import csv
@@ -49,13 +51,18 @@ import sys
 import time
 from pathlib import Path
 
-## the three shapes of the spec, sized for a 32 GB card: the streaming
-## fixture is 39 GB across its three components.
+## the three shapes of the spec. streaming is sized for a 32 GB card
+## (39 GB of input across three components, a 12 GB host accumulator);
+## streaming-small is the same shape for an 8 GB card and a desktop's
+## ram (10 GB of input, a 3 GB host accumulator). the default set
+## runs the large one; pass --shapes to pick.
 SHAPES = {
-    'pair-poor': dict(ncomp=1, ntime=131072, nr=8,   nwin=64),
-    'pair-rich': dict(ncomp=1, ntime=1024,   nr=400, nwin=64),
-    'streaming': dict(ncomp=3, ntime=4096,   nr=200, nwin=4000),
+    'pair-poor':       dict(ncomp=1, ntime=131072, nr=8,   nwin=64),
+    'pair-rich':       dict(ncomp=1, ntime=1024,   nr=400, nwin=64),
+    'streaming':       dict(ncomp=3, ntime=4096,   nr=200, nwin=4000),
+    'streaming-small': dict(ncomp=3, ntime=4096,   nr=100, nwin=2000),
 }
+DEFAULT_SHAPES = ['pair-poor', 'pair-rich', 'streaming']
 
 METRICS = [
     'gpu__time_duration.sum',
@@ -87,10 +94,13 @@ def data_bytes(paths):
 
 
 def sh(cmd, env, cwd, **kw):
+    '''runs and returns; on failure raises with both streams, since
+    ncu writes its own errors to stdout.'''
     p = subprocess.run(cmd, shell=isinstance(cmd, str), env=env, cwd=cwd,
                        capture_output=True, **kw)
     if p.returncode != 0:
-        raise RuntimeError(f'{cmd}\n{p.stderr.decode()}')
+        raise RuntimeError(f'{cmd}\n--- stdout:\n{p.stdout.decode()}'
+                           f'\n--- stderr:\n{p.stderr.decode()}')
     return p
 
 
@@ -198,7 +208,8 @@ def main():
                     help='fixtures and outputs; large')
     ap.add_argument('--out',   default='docs/roofline')
     ap.add_argument('--tag',   required=True, help='the card, e.g. v100')
-    ap.add_argument('--shapes', default=','.join(SHAPES))
+    ap.add_argument('--shapes', default=','.join(DEFAULT_SHAPES),
+                    help='comma list from ' + ', '.join(SHAPES))
     ap.add_argument('--launches', type=int, default=3)
     ap.add_argument('--ncu-extra', default='',
                     help='extra ncu arguments, space separated')

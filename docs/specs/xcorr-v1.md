@@ -4,9 +4,8 @@
 spec-before-code rule: this document is the verification plan the
 implementation is held to, and real data holds the veto.
 **2026-09-15: the cuda backend landed, A7 is in ci on the card
-runner, and the first roofline baseline is recorded (sect. 6, on
-the V100; the A100 and RTX 4000 baselines are still to be taken
-with the same script).**
+runner, and the roofline baselines are recorded (sect. 6, on the
+V100 and the RTX 4000; an A100 baseline waits on a card).**
 
 **Corrections of 2026-09-14, from building the cpu backend the
 same day.** Recorded inline at their sections, dated, in the
@@ -302,10 +301,27 @@ memory roofline:
 | pair-rich | 1 | 513 | 400 | 64 | 71 percent |
 | window-streaming (39 GB) | 3 | 2049 | 200 | 4000 | 71 percent |
 
+**The development card, the same day: Quadro RTX 4000, 8 GB**
+(`docs/roofline/xcorr-rtx4000-2026-09-15.md`). The streaming shape
+is the script's `streaming-small`, 10 GB of input against 8 GB of
+device memory, since the 39 GB shape's host accumulator does not
+fit a desktop under the profiler.
+
+| shape | ncomp | nfreq | stations | windows | of the memory roofline |
+|---|---:|---:|---:|---:|---:|
+| pair-poor | 1 | 65537 | 8 | 64 | 87 percent |
+| pair-rich | 1 | 513 | 400 | 64 | 84 percent |
+| window-streaming (10 GB) | 3 | 2049 | 100 | 2000 | 80 percent |
+
+The smaller card sits higher against its own roofline at every
+shape: its L2 is a larger fraction of the working set, so fewer of
+the window-row re-reads reach dram. Both cards clear the target
+below.
+
 **The target: 70 percent of the measured memory roofline at each
-of the three shapes**, the floor the kernel as built already
-clears; a change that drops a shape below it is a regression the
-baseline run catches. ADR 0015 holds: this is the correlator's
+of the three shapes, on each card measured**, the floor the kernel
+as built already clears; a change that drops a shape below it is a
+regression the baseline run catches. ADR 0015 holds: this is the correlator's
 own number, not phase 11's.
 
 Two findings the baseline records for the work after it. First,
@@ -439,4 +455,4 @@ Flagged for the maintainer before code:
 3. ~~The roofline target number is deliberately blank until the
    first measured baseline (sect. 6).~~ **Recorded 2026-09-15**:
    70 percent of the measured memory roofline per shape, against
-   the V100 baseline in sect. 6.
+   the V100 and RTX 4000 baselines in sect. 6.
