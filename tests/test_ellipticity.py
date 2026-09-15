@@ -202,8 +202,8 @@ class harness:
 
     def through(self, X, recs, ntime, tag, args=()):
         '''N, E, Z spectra through xcorr rotate=y and ellipticity.'''
-        paths = [self.write(f'{tag}{c}.rsf', X[c], keys={'fft1_n': ntime})
-                 for c in 'NEZ']
+        paths = [self.write(f'{tag}{c}.rsf', X[i], keys={'fft1_n': ntime})
+                 for i, c in enumerate('NEZ')]
         rp = self.write(f'{tag}recs.rsf', recs)
         c  = f'{tag}c.rsf'
         self.run(paths + ['rotate=y', f'recs={rp}', f'out={c}',

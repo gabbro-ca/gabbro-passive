@@ -167,9 +167,11 @@ gen:
 check:
 	@$(PYTHON) -B $(CORE)/scripts/codegen.py --root . --check
 
-## the anchors of docs/specs/xcorr-v1.md, against numpy references.
+## the anchors of docs/specs/xcorr-v1.md, against numpy references:
+## the correlator's A1 to A7, then the ellipticity consumer's E1, E2.
 test: all
 	@$(PYTHON) -B tests/test_xcorr.py --build $(BUILD) --core $(CORE)
+	@$(PYTHON) -B tests/test_ellipticity.py --build $(BUILD) --core $(CORE)
 
 ## A7, the cpu/gpu agreement gate (spec sect. 6): the cuda build, then
 ## the whole suite against it, which runs A7 when a card is present

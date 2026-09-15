@@ -87,3 +87,19 @@ confirms them or adds what the record does not show.
              side= ruling is ours, from the same derivation.
              neither paper's text was read for this entry.
 - copied?:   no.
+
+### tools/ellipticity/, tests/test_ellipticity.py
+- source:    docs/specs/xcorr-v1.md sect. 8, as sharpened above; the
+             core's vendored PocketFFT for the lag transforms of
+             side=, compiled from the core checkout at the pin. no
+             other source was consulted, and the tree's
+             claude/Mxcorr_ellipticity.cu was not opened.
+- consulted: 2026-09-15
+- by:        aaronjgirard
+- what:      the tool implements the spec's formula, water level,
+             side= window, and refusals; the anchors build their
+             retrograde synthetic from the definition of retrograde
+             motion (at the crest the particle moves against the
+             wave) and hold the tool to numpy's fft and a direct
+             evaluation of the formula.
+- copied?:   no. original work.
