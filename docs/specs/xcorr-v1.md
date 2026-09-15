@@ -2,7 +2,31 @@
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
-implementation is held to, and real data holds the veto. Sources:
+implementation is held to, and real data holds the veto.
+
+**Corrections of 2026-09-14, from building the cpu backend the
+same day.** Recorded inline at their sections, dated, in the
+tradition the segy spec set:
+
+1. *The grammar* (sect. 2): inputs are positionals and the output
+   is `out=`, `-o`, or stdout, matching the core's variable-input
+   tools (`cat`, `add`); the drafted `in2=`-style keys and the
+   positional output are gone, and `opt=` is dropped from v1 (the
+   upstream windowing controls the length).
+2. *The symmetry conditions* (sect. 4): with components as the
+   inputs, both correlation roles always draw from the same data
+   set, so the same-file condition is structural and the shortcut
+   turns on `sym=y` with the full master set and `decon=n`.
+3. *The sign rule's fixed points* (sect. 4): the $(-1)^h$ factor
+   turns with the pair azimuth, so it applies only across two
+   distinct stations. A station paired with itself has no
+   direction to flip; every self-pair block obeys the plain
+   conjugate relation with $+$, whatever its components. Anchor
+   A4 tests exactly this, and found it.
+4. *The RMS curve on uncorrelated noise* (sect. 5): with the
+   self-pairs inside the norm the curve does not decay to zero;
+   it falls toward the flat autocorrelation floor and sits there.
+   Anchor A6 fits the tail to flatness and the head to descent. Sources:
 the maintainer's target-design directive of 2026-09-14 and the
 corrections that followed it, recorded in the core's
 `docs/design/cwp-cteam-audit.md` ("The xcorr line" and its
@@ -48,12 +72,14 @@ Inputs are windowed spectra, not continuous data: the QC chain
 and a windowed forward FFT (core tools) run upstream, and this
 tool never windows, tapers, or whitens. The input contract:
 
-- `in` (and `in2=`, `in3=`, `in4=`): complex float32 cubes,
+- positional inputs (correction 1): complex float32 cubes,
   `n1` = frequency (Hz axis, as `fft1` writes it), `n2` =
   receivers, `n3` = windows. All inputs congruent in shape and
   axes. Component count $n \in \{1, 3, 4\}$ is inferred from the
   input count; the component order is pinned as N, E, Z (three)
-  and N, E, Z, P (four).
+  and N, E, Z, P (four). The output is `out=`, `-o`, or stdout,
+  never a positional, the core's grammar for variable-input
+  tools.
 - `recs=`: float, `n1=2` (x, y in meters, easting then northing),
   `n2` = receivers. Required for `rotate=y`, optional otherwise.
 - `masters=`: int, station indices to use as masters
@@ -72,7 +98,8 @@ Parameters, beyond the generated `device=`:
 | `maxlag` | float | full | `domain=time`: keep lags in $[-\tau, +\tau]$ seconds |
 | `rms` | bool | `n` | also write the RMS convergence curve to `rmsout=` |
 | `ngpu` | int | `0` | cuda backend: devices to use, 0 = all visible |
-| `opt` | bool | `n` | pad the frequency axis so the inverse FFT length is friendly, as `fft1 opt=` |
+
+(`opt=` was drafted here and dropped by correction 1.)
 
 Output: one file, `n1` = frequency (or lag time), `n2` =
 receivers, `n3` = masters, `n4` = component blocks. Block order is
@@ -151,8 +178,10 @@ $$C_{ij}(A, B) \;=\; (-1)^{h}\ \overline{C_{ji}(B, A)}, \qquad
 h = \#\{\text{horizontal components in } (i, j)\}$$
 
 where the $(-1)^h$ factor appears only under `rotate=y` (the
-station swap turns the pair azimuth by $180°$). **The station
-roles swap.** The relation never says $C_{RT} = C_{TR}$ at the
+station swap turns the pair azimuth by $180°$), **and only across
+two distinct stations** (correction 3 above: a self-pair has no
+azimuth to turn, so $A = B$ carries $+$ for every block). **The
+station roles swap.** The relation never says $C_{RT} = C_{TR}$ at the
 same (master, receiver) index: RT and TR at a fixed pair are
 different physical quantities, their difference is signal
 (Rayleigh-Love coupling, anisotropy, noise-field anisotropy),
