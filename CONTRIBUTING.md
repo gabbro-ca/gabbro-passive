@@ -6,6 +6,11 @@ the sibling.
 
 - **DCO sign-off** (`git commit -s`) on every commit, enforced in
   ci on pull requests.
+- **The clean room**: `CLEANROOM.md` here binds the core's policy
+  at the pin and adds the sibling's own rules (the CWP_CTEAM audit
+  as the provenance record, flagged files unread). Every external
+  source consulted goes in `PROVENANCE.md` here, in the same PR as
+  the work that consulted it.
 - **The core pin** (`meta/CORE_PIN`) is bumped deliberately, in its
   own commit, with the reason in the message. A tooling fix in the
   core reaches this repo only through a bump, which is what keeps
