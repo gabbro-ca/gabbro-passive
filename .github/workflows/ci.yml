@@ -66,6 +66,43 @@ jobs:
       - name: no m8r-shaped identifiers, the core's gate
         run: python3 build-core/scripts/check_no_m8r.py --root .
 
+  build-and-anchors:
+    name: build at the core pin, run the anchors
+    runs-on: [self-hosted, Linux]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: read the core pin
+        id: pin
+        run: echo "ref=$(cat meta/CORE_PIN)" >> "$GITHUB_OUTPUT"
+
+      - name: check out the core at the pin
+        uses: actions/checkout@v5
+        with:
+          repository: gabbro-ca/gabbro
+          ref: ${{ steps.pin.outputs.ref }}
+          path: build-core
+          token: ${{ secrets.CORE_READ_TOKEN || github.token }}
+
+      ## the registry must match the tool.toml files, the same gate
+      ## the core runs on itself, through the core's codegen --root.
+      - name: the generated registry is current
+        run: make check
+
+      - name: build, warnings as errors
+        run: make WERROR=1
+
+      ## the anchors of docs/specs/xcorr-v1.md, A1 through A6,
+      ## against numpy references (the runners carry numpy for the
+      ## core's reference suite already).
+      - name: the anchors hold
+        run: make test
+
+      ## every documented example runs and prints what it says it
+      ## prints, with the core's own tools built for the pipelines.
+      - name: the examples run
+        run: make examples
+
   dco:
     name: DCO sign-off check
     runs-on: [self-hosted, Linux]
