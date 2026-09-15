@@ -30,7 +30,9 @@
 ## core's codegen with --root), and its tools.
 ##
 ## usage:
-##     make CORE=<core checkout>       build (default CORE=build-core)
+##     make CORE=<core checkout>       build (default CORE=build-core;
+##                                     a changed CORE needs make clean
+##                                     first, the .d files name the old)
 ##     make gen                        regenerate the registry
 ##     make check                      registry current, per the core gate
 ##     make test                       build, then run the anchors
@@ -173,7 +175,7 @@ test: all
 ## the whole suite against it, which runs A7 when a card is present
 ## and says out loud when it skips.
 agreement:
-	@$(MAKE) GB_WITH_CUDA=1 BUILD=build-cuda all
+	@$(MAKE) CORE=$(CORE) GB_WITH_CUDA=1 BUILD=build-cuda all
 	@$(PYTHON) -B tests/test_xcorr.py --build build-cuda --core $(CORE) \
 	    --require-cuda
 
@@ -181,6 +183,7 @@ agreement:
 ## the examples (which pipe through spike, fft1, disfil) find one PATH.
 core-tools:
 	@$(MAKE) -C $(CORE) tools
+	@mkdir -p $(BUILD)
 	@for t in $(CORE)/build-make/$(CLI_PREFIX)*; do \
 	    ln -sf $$(cd $$(dirname $$t) && pwd)/$$(basename $$t) \
 	           $(BUILD)/$$(basename $$t); done
