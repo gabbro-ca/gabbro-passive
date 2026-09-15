@@ -47,6 +47,55 @@ const gb_param gb_universal_params[] = {
 const int gb_universal_count =
     (int)(sizeof gb_universal_params / sizeof gb_universal_params[0]);
 
+static const gb_param params_ellipticity[] = {
+    { "eps",  "float", "1e-4",
+      "water level, dimensionless against the per-frequency mean "
+      "power of ZZ; above zero" },
+    { "side", "enum",  "both",
+      "both, causal, or acausal: the lag side of ZR, RZ, and ZZ "
+      "kept before the ratio" },
+};
+static const char desc_ellipticity[] =
+    "The input is what " GB_CLI_PREFIX "xcorr writes with rotate=y and decon=n, in\n"
+    "the frequency domain: frequency, receiver, master, block, with the\n"
+    "blocks named in xcorr_blocks= (nine for N E Z, sixteen with P). For\n"
+    "every frequency, master, and receiver the tool writes the complex\n"
+    "alpha = (-i ZR + i RZ) conj(ZZ) / 2 (|ZZ|^2 + eps Q), with Q the\n"
+    "per-frequency mean of |ZZ|^2 over every master and receiver, so\n"
+    "eps= is a dimensionless water level. The output is frequency,\n"
+    "receiver, master.\n"
+    "\n"
+    "For a Rayleigh wave crossing the pair, alpha is the mean H/V of the\n"
+    "two stations projected on the pair axis, real, and positive for\n"
+    "retrograde motion traveling from the receiver to the master (the\n"
+    "energy xcorr puts at positive lag); prograde motion or the other\n"
+    "direction flips the sign. That holds when the energy travels one\n"
+    "way along the pair: with both directions in the stack the ratio is\n"
+    "not H/V. side=causal keeps only the positive lags of ZR, RZ, and ZZ\n"
+    "before the ratio, side=acausal only the negative, which makes the\n"
+    "field one-way for pairs whose arrivals sit clear of zero lag.\n"
+    "side=both, the default, is the plain frequency-domain ratio.\n"
+    "\n"
+    "A deconvolved volume is refused: decon=y divides the master-side\n"
+    "RZ block by the master's horizontal power, which turns that half of\n"
+    "the estimate into V/H.\n";
+static const char *const usage_ellipticity[] = {
+    "" GB_CLI_PREFIX "ellipticity c.rsf out=alpha.rsf",
+    "" GB_CLI_PREFIX "ellipticity side=causal eps=1e-3 < c.rsf > alpha.rsf",
+};
+static const gb_input inputs_ellipticity[] = {
+    { "c.rsf", "one", "complex",
+      "xcorr's rotate=y output: frequency, receiver, master, block, with xcorr_blocks= naming ZR, RZ, and ZZ; stdin when no file is named" },
+};
+static const gb_example examples_ellipticity[] = {
+    { "A retrograde ellipse, H/V 0.5, moving east past two stations: receiver to master reads +0.5",
+      "" GB_CLI_PREFIX "spike n1=4 n2=2 n3=1 nsp=4 k1=1,3,2,4 k2=1,1,2,2 mag=1,-1,1,-1 | " GB_CLI_PREFIX "fft1 > Z.rsf; " GB_CLI_PREFIX "spike n1=4 n2=2 n3=1 nsp=4 k1=2,4,1,3 k2=1,1,2,2 mag=-0.5,0.5,0.5,-0.5 | " GB_CLI_PREFIX "fft1 > E.rsf; " GB_CLI_PREFIX "spike n1=4 n2=2 n3=1 mag=0 | " GB_CLI_PREFIX "fft1 > N.rsf; " GB_CLI_PREFIX "spike n1=2 n2=2 k1=1 k2=2 mag=100 > recs.rsf; " GB_CLI_PREFIX "xcorr N.rsf E.rsf Z.rsf rotate=y recs=recs.rsf out=c.rsf; " GB_CLI_PREFIX "ellipticity c.rsf eps=1e-9 | " GB_CLI_PREFIX "disfil",
+      "6:                 (0,0)              (0.5,0)                (0,0)", 0 },
+    { "An unrotated volume is refused; it has no radial",
+      "" GB_CLI_PREFIX "spike n1=4 n2=2 n3=1 | " GB_CLI_PREFIX "fft1 > w.rsf; " GB_CLI_PREFIX "xcorr w.rsf w.rsf w.rsf out=c.rsf; " GB_CLI_PREFIX "ellipticity c.rsf out=a.rsf",
+      "rotate=y", 1 },
+};
+
 static const gb_param params_xcorr[] = {
     { "rotate",  "bool",   "false",
       "rotate horizontals to R, T with the per-pair azimuth (three "
@@ -129,7 +178,13 @@ static const gb_example examples_xcorr[] = {
 #define NP(a) (int)(sizeof (a) / sizeof (a)[0])
 
 const gb_tool gb_tools[] = {
-    { "xcorr","Cross-correlate ambient windows between stations, stacked.",
+    { "ellipticity","Rayleigh-wave H/V from xcorr's rotated ZR, RZ, and ZZ blocks.",
+      desc_ellipticity, usage_ellipticity, NP(usage_ellipticity),
+      params_ellipticity, NP(params_ellipticity),
+      inputs_ellipticity, NP(inputs_ellipticity),
+      examples_ellipticity, NP(examples_ellipticity),
+      NULL, 0, 0, gb_tool_ellipticity, NULL },
+    { "xcorr",      "Cross-correlate ambient windows between stations, stacked.",
       desc_xcorr, usage_xcorr, NP(usage_xcorr),
       params_xcorr, NP(params_xcorr),
       inputs_xcorr, NP(inputs_xcorr),

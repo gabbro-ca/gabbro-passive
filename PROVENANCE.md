@@ -1,0 +1,105 @@
+# Provenance log, gabbro-passive
+
+Running record of every external source consulted, per module, for
+this repository. Updated in the same PR as the code that consulted
+it. See `CLEANROOM.md` here and the core's `CLEANROOM.md` sect. 2
+for the permitted sources.
+
+Format per entry, the core's:
+
+```
+### <module or file path>
+- source:      <paper / spec / standard / repo (with license)>
+- consulted:   <YYYY-MM-DD>
+- by:          <contributor>
+- what:        <what fact or method was extracted>
+- copied?:     <no; or "yes, verbatim, under <license>, at path X">
+```
+
+The log starts 2026-09-15. The entries marked *reconstructed* cover
+work that landed before it, and are written from the spec, the
+tools' `references`, and the commit record; the author of that work
+confirms them or adds what the record does not show.
+
+---
+
+## Phase 7
+
+### docs/specs/xcorr-v1.md, tools/xcorr/, tests/test_xcorr.py (reconstructed)
+- source:    the core's docs/design/cwp-cteam-audit.md ("The xcorr
+             line" and its continuation) and the maintainer's
+             target-design directive of 2026-09-14; the literature
+             of the spec's sect. 10 Algorithm lines: Girard (2019),
+             UWA PhD thesis, doi:10.26182/5d1ad35f77f01; Girard and
+             Shragge (2020), Geophysical Prospecting 68(1):293-312,
+             doi:10.1111/1365-2478.12794; Girard (2020), Geophysical
+             Prospecting 68, doi:10.1111/1365-2478.12792; Girard,
+             Shragge and Olofsson (2023), Geophysics 88(1):B21-B32,
+             doi:10.1190/geo2021-0732.1; after Issa, Lumley and
+             Pevzner (2017), GJI 209:1622.
+- consulted: 2026-09-14 (spec, cpu backend); 2026-09-15 (cuda
+             backend, A7)
+- by:        aaronjgirard
+- what:      the correlation, deconvolution, rotation, and RMS
+             convergence definitions of spec sect. 3 and 5, and the
+             multi-gpu requirements of sect. 7, carried from the
+             audit's survey of the tree.
+- copied?:   no, per the audit's literature route: reimplemented
+             from the spec. the inverse transform calls the core's
+             vendored PocketFFT, compiled from the core checkout at
+             the pin.
+
+### benchmarks/xcorr_roofline.py, docs/roofline/ (reconstructed)
+- source:    measurements of this repository's own stack kernel with
+             NVIDIA Nsight Compute, on a Tesla V100-SXM2-32GB
+             (Wendian g002) and a Quadro RTX 4000 (the development
+             workstation); fixtures made with the core's spike,
+             noise, and fft1.
+- consulted: 2026-09-15
+- by:        aaronjgirard
+- what:      achieved dram throughput and arithmetic intensity per
+             shape, the baselines and target of spec sect. 6.
+- copied?:   no. numbers only; the raw Nsight Compute records sit
+             beside the tables.
+
+### docs/specs/xcorr-v1.md sect. 8 and sect. 11 item 4 (the ellipticity sharpening)
+- source:    Haney, Mikesell, van Wijk and Nakahara (2012),
+             Geophysical Journal International 191(1):189-206,
+             doi:10.1111/j.1365-246X.2012.05597.x; Lin, Tsai and
+             Schmandt (2014), Geophysical Journal International
+             198(2):656-670, doi:10.1093/gji/ggu160; bibliographic
+             data checked by web search against the publishers'
+             pages. the formula as surveyed, from the core's audit
+             ("Two capabilities outside the five"); the tree's
+             claude/Mxcorr_ellipticity.cu was not opened.
+- consulted: 2026-09-15
+- by:        aaronjgirard
+- what:      the papers are cited, not drawn on. the factor of one
+             half, the pinned sign, the balanced two-sided result
+             -i eta tan(kD), and the isotropic result
+             -i eta J1(kD)/J0(kD) were derived from spec sect. 3 and
+             checked numerically on a time-domain retrograde
+             synthetic (a scratch script, not committed). Haney and
+             others (2012) is where the mixed-component J1 result is
+             published; Lin, Tsai and Schmandt (2014) is the
+             published use of ellipticity from noise
+             cross-correlations. the one-side remedy behind the
+             side= ruling is ours, from the same derivation.
+             neither paper's text was read for this entry.
+- copied?:   no.
+
+### tools/ellipticity/, tests/test_ellipticity.py
+- source:    docs/specs/xcorr-v1.md sect. 8, as sharpened above; the
+             core's vendored PocketFFT for the lag transforms of
+             side=, compiled from the core checkout at the pin. no
+             other source was consulted, and the tree's
+             claude/Mxcorr_ellipticity.cu was not opened.
+- consulted: 2026-09-15
+- by:        aaronjgirard
+- what:      the tool implements the spec's formula, water level,
+             side= window, and refusals; the anchors build their
+             retrograde synthetic from the definition of retrograde
+             motion (at the crest the particle moves against the
+             wave) and hold the tool to numpy's fft and a direct
+             evaluation of the formula.
+- copied?:   no. original work.

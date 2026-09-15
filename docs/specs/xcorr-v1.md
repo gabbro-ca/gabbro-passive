@@ -36,6 +36,23 @@ corrections that followed it, recorded in the core's
 continuation); the device story
 (core `docs/design/gpu-device-story.md`); ADR 0015's phase 7 exit.
 
+**Corrections of 2026-09-15, to sect. 8 before the ellipticity
+code**, from working the surveyed formula through a retrograde
+synthetic:
+
+5. *The factor of one half*: the surveyed numerator sums the
+   receiver-side (ZR) and master-side (RZ) estimates, which agree
+   in sign, so the ratio as first written returned twice $H/V$.
+6. *The water level*: $C_{ZZ} + \varepsilon\,\mathrm{mean}|C_{ZZ}|$
+   shifts a complex denominator along the real axis and can place
+   a zero rather than prevent one. The regularized form is the
+   correlator's own, $\overline{C_{ZZ}}$ over
+   $|C_{ZZ}|^2 + \varepsilon$ times its mean.
+7. *The sign*, pinned against sect. 3's lag sentence, and the
+   field geometry under which the ratio is $H/V$ at all.
+8. *Deconvolved volumes are refused*: `decon=y` turns the
+   master-side estimate into $V/H$.
+
 ## 1. One tool, and where it lands
 
 **`xcorr`**: frequency-domain cross-correlation of windowed
@@ -382,24 +399,161 @@ touches each output element once.
 A second, small tool in this repository, **`ellipticity`**,
 consuming the nine-block `rotate=y` output of `xcorr`
 (`claude/Mxcorr_ellipticity.cu` is the capability surveyed, 543
-lines; it is a consumer, not a correlator variant):
+lines; it is a consumer, not a correlator variant). **Sharpened
+2026-09-15, before its code** (corrections 5 to 8 above, and the
+one-side ruling of sect. 11, item 4):
 
-$$\alpha(\omega; m, r) \;=\; \frac{-i\, C_{ZR} \;+\; i\, C_{RZ}}
-{\;C_{ZZ} \;+\; \varepsilon\,
- \operatorname{mean}_{m,r}|C_{ZZ}|\;}$$
+$$\alpha(\omega; m, r) \;=\; \frac{1}{2}\,
+\frac{\big(-i\, C_{ZR} \;+\; i\, C_{RZ}\big)\,
+      \overline{C_{ZZ}}}
+{\;|C_{ZZ}|^2 \;+\; \varepsilon\, Q(\omega)\;},
+\qquad
+Q(\omega) \;=\; \operatorname{mean}_{m,r}\,
+|C_{ZZ}(m, r;\ \omega)|^2$$
 
-entirely in the frequency domain, no inverse FFT, water-level
-regularized with the same dimensionless-`eps` convention as the
-correlator. Input: the `xcorr` output volume (it reads the
-`xcorr_blocks=` header key rather than assuming block order).
-Output: complex $\alpha$, `n1` = frequency, `n2` = receivers,
-`n3` = masters. Its anchor: synthetic elliptical particle motion
-with prescribed $H/V(\omega)$ and retrograde sense, recovered to
-`rtol=1e-3` in magnitude with the correct sign convention, plus
-numpy exactness on random blocks. It is the consumer that fixes
-`xcorr`'s rotation convention, which is why its spec lives here
-rather than in a second document; it takes the cpu path only
-until profiling says otherwise.
+every block taken at the same $(\omega, m, r)$. At `side=both`,
+the default, it is entirely in the frequency domain, no inverse
+FFT; `side=causal` and `side=acausal` window the blocks in lag
+first (below). The water level is the
+correlator's (sect. 3): a power plus `eps` times its per-frequency
+mean, here over every (master, receiver) slot of the volume, so
+`eps=` is dimensionless and independent of the input's amplitude.
+As $\varepsilon \to 0$ it is the plain ratio
+$(-i\,C_{ZR} + i\,C_{RZ}) / (2\,C_{ZZ})$. `eps=` must be above
+zero; where $Q(\omega) = 0$ ($C_{ZZ}$ vanishes at every pair, as at
+a bin the input never filled) $\alpha$ is written as zero.
+
+**What it measures.** A Rayleigh wave with $H/V = \eta$ crossing
+the pair with propagation azimuth $\psi$ has, at positive
+frequency and for retrograde motion, radial spectrum
+$X_R = i\,\eta \cos(\psi - \theta)\, X_Z$ at each station, with
+$\theta$ the pair azimuth of sect. 3. $C_{ZR}$ carries the
+receiver's $\eta$, $C_{RZ}$ the master's, and
+
+$$\alpha \;=\; -\tfrac{1}{2}\,(\eta_m + \eta_r)\,
+\cos(\psi - \theta)$$
+
+the pair's mean $H/V$, projected on the pair axis. The $\frac12$
+averages the two estimates; the form first written summed them
+and returned twice $H/V$. **The sign, pinned: retrograde motion
+traveling from the receiver to the master, the energy sect. 3
+puts at positive lag, gives positive real $\alpha$**; traveling
+master to receiver it gives negative $\alpha$, and prograde motion
+flips both. A self-pair's radial is east turned by `dtheta`
+($\operatorname{atan2}(0, 0) = 0$), so $\alpha(m, m)$ is the
+station's own $H/V$ projected on that axis.
+
+**Where it is exact, and where it is not.** The identity above
+holds when the stack's energy at the pair travels one way along
+the pair axis: a directional source, or one side of the lag axis.
+With energy from both ends the two directions enter the numerator
+with opposite signs and do not separate at one frequency: a
+balanced two-sided field gives $\alpha = -i\,\eta \tan(kD)$ ($D$
+the pair distance, $k$ the wavenumber), and an isotropic field
+the mixed-component ratio $\alpha = -i\,\eta\, J_1(kD)/J_0(kD)$
+(Haney and others 2012), neither of them $H/V$. Separating the
+causal side from the acausal is a lag-domain step, which `side=`
+provides; Lin, Tsai and Schmandt (2014) is the published use of
+ellipticity from noise cross-correlations.
+
+**One lag side, `side=`** (ruled 2026-09-15, sect. 11, item 4).
+`side=causal` keeps the positive lags, the energy traveling
+receiver to master (sect. 3); `side=acausal` keeps the negative
+lags, master to receiver. Each of ZR, RZ, and ZZ at each
+$(m, r)$ goes to lags by the inverse transform `xcorr domain=time`
+applies (sect. 3, over the $n$ = `fft1_n` lags of the circular
+axis), is multiplied by the window, and comes back by the forward
+transform; $Q$ and the ratio then run on the windowed blocks. The
+causal window is
+
+$$w_+(l) \;=\; \begin{cases}
+1 & 0 < l < n/2 \\
+\tfrac12 & l = 0, \text{ and } l = n/2 \text{ for even } n \\
+0 & \text{otherwise}
+\end{cases}$$
+
+and the acausal window is its mirror, $w_-(l) = w_+(-l)$, so the
+two sum to one and the causal and acausal blocks add back to the
+unwindowed ones exactly. For a pair whose arrivals sit clear of
+zero lag and of the wrap at $\pm n/2$, ZR and RZ are the
+quadrature of ZZ and share its envelope, so the window keeps the
+same energy in all three blocks and leaves a one-way field:
+in-line arrivals give $\alpha = +\frac12(\eta_m + \eta_r)$ on the
+causal side and its negative on the acausal side, by the pinned
+sign, whether or not the field was balanced. An isotropic field's
+one side is the one-sided Green's function, whose ratio is $H/V$
+in the far field and departs from it by a near-field term of
+relative size $1/(2kD)$. A self-pair's arrivals sit at zero lag, where the
+window halves both directions alike, so a one-sided self-pair is
+still two-sided. The window is sharp; tapering belongs upstream
+(sect. 9).
+
+**Input.** The `xcorr` output volume, complex (`domain=freq`):
+`n1` = frequency, `n2` = receivers, `n3` = masters, `n4` = blocks.
+The tool finds ZR, RZ, and ZZ by name in `xcorr_blocks=` rather
+than assuming block order, so a four-component (sixteen-block)
+`rotate=y` volume reads the same way. Refused before any output
+exists:
+
+- a float (lag-domain) volume;
+- a volume without `xcorr_rotate=1`: unrotated N and E blocks have
+  no radial;
+- a volume with `xcorr_decon=1`: deconvolution divides the
+  master-side RZ block by the master's horizontal power, which
+  turns its estimate into $V/H$, while the receiver-side ZR block
+  is divided by the master's vertical power and survives, so the
+  two halves no longer average;
+- an `xcorr_blocks=` that lacks any of ZR, RZ, ZZ or disagrees
+  with `n4`;
+- a `side=` other than `both`, `causal`, or `acausal`, and a
+  one-sided run on a volume whose `n1` is not the half spectrum of
+  its `fft1_n` (the lag axis needs the time length).
+
+**Output.** Complex $\alpha$, `n1` = frequency, `n2` = receivers,
+`n3` = masters, the input's first three axes unchanged, with
+`ellipticity_eps=` and `ellipticity_side=` recorded beside the
+inherited `xcorr_*` keys.
+
+**Anchors**, fixture-scale, in ci with the tool:
+
+- **E1, the synthetic.** Time-domain particle motion in which every
+  frequency bin is an ellipse with a prescribed
+  $\eta(\omega)$, varying across the band and from station to
+  station, carried by a plane wave along a line of stations at an
+  oblique azimuth (so N and E both carry it), transformed by
+  numpy's forward FFT (the `fft1` convention), correlated by
+  `xcorr rotate=y`, and consumed. $\alpha$ recovers
+  $-\frac12(\eta_m + \eta_r)\cos(\psi - \theta)$ at `rtol=1e-3`
+  per element, sign included; the prograde twin flips the sign;
+  bins without energy come out zero. The synthetic's retrograde
+  sense is asserted in the time domain, from the sign of the
+  particle's angular momentum about the transverse axis, so the
+  sign rests on the geometry and not on the frequency-domain
+  algebra it tests. The two-sided twin adds a second wave
+  traveling the opposite way, its cross terms with the first
+  cancelled by construction (windows in pairs, the second wave's
+  sign flipped in one of each pair), under a smooth band-limited
+  amplitude so the arrivals are compact in lag and clear of zero
+  lag and the wrap: over the pairs of distinct stations,
+  `side=causal` recovers $+\frac12(\eta_m + \eta_r)$ and
+  `side=acausal` its negative at `rtol=1e-3` on the bins holding
+  the band (power above one percent of its peak), at `eps=1e-8`:
+  the window halves each self-pair's zero-lag arrival, whose
+  spectrum then spreads, so the self-pairs set $Q$ at the band's
+  weak edges and the default water level there biases the pairs by
+  about 2 percent, which is the water level working as defined and
+  not what this anchor measures.
+- **E2, numpy exactness.** Random complex blocks against a numpy
+  evaluation of the formula above at `rtol=1e-6`, with the block
+  order permuted in `xcorr_blocks=` (a tool that assumed the order
+  fails), nine- and sixteen-block volumes, `eps` across decades,
+  and every `side=` at an even and an odd `fft1_n`; the refusals
+  above, each before output exists.
+
+It is the consumer that fixes `xcorr`'s rotation convention, which
+is why its spec lives here rather than in a second document; it
+takes the cpu path only until profiling says otherwise, so its
+`tool.toml` carries no `[device]` table and it refuses `device=`.
 
 ## 9. Out of scope, on purpose
 
@@ -431,6 +585,15 @@ The `Algorithm:` lines are the audit's, verbatim:
 The ellipticity tool carries the same thesis-and-papers set; if
 its published anchor turns out to be a different paper of the
 maintainer's, the line is corrected before the header is written.
+Sect. 8 cites two further papers, for the mixed-component result
+and for the published application, not for the formula; they sit
+in the tool's `references`, verified 2026-09-15:
+
+    Haney, Mikesell, van Wijk and Nakahara (2012), Geophysical
+        Journal International 191(1):189-206,
+        doi:10.1111/j.1365-246X.2012.05597.x;
+    Lin, Tsai and Schmandt (2014), Geophysical Journal
+        International 198(2):656-670, doi:10.1093/gji/ggu160.
 
 ## 11. Decisions taken here, and what is flagged
 
@@ -456,3 +619,14 @@ Flagged for the maintainer before code:
    first measured baseline (sect. 6).~~ **Recorded 2026-09-15**:
    70 percent of the measured memory roofline per shape, against
    the V100 and RTX 4000 baselines in sect. 6.
+4. ~~**The ellipticity ratio is $H/V$ only for a one-way
+   field**~~ **RULED 2026-09-15, the maintainer approved the
+   one-side option**. Entirely in the frequency domain, energy
+   crossing the pair from both ends cancels in the numerator: an
+   isotropic field returns $-i\,\eta\,J_1(kD)/J_0(kD)$, not
+   $\eta$, and real ambient noise is rarely one-way. The tool
+   therefore takes `side=causal` or `side=acausal`, which keeps one
+   side of the lag axis before the ratio (sect. 8) and is one-way
+   by construction for pairs whose arrivals sit clear of zero lag;
+   `side=both`, the default, stays the frequency-domain ratio of
+   the ruling that admitted the tool, with its one-way reading.

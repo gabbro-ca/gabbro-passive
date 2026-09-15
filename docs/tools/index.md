@@ -5,4 +5,5 @@
 
 | tool | summary |
 |---|---|
+| [gbellipticity](ellipticity.md) | Rayleigh-wave H/V from xcorr's rotated ZR, RZ, and ZZ blocks. |
 | [gbxcorr](xcorr.md) | Cross-correlate ambient windows between stations, stacked. |
