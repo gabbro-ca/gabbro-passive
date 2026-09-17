@@ -32,17 +32,24 @@
  */
 
 /* the shared half of docs/specs/xcorr-v1.md's one tool: parsing,
- * validation, the decon reference, the involution fill, and the
- * output. the stack over windows is a backend call (xcorr.h): the cpu
- * backend is the reference the cpu/gpu agreement gate holds the cuda
- * backend to, and the path a machine without a card runs. the
- * accumulator is double complex on the host in both cases (the cpu
- * path's rtol 1e-6 against numpy rests on it; the cuda backend
- * widens its float32 sums into it); the output is float32/complex64
- * like the inputs.
+ * validation, the decon reference, the master batches, the placing
+ * of every row (and the involution fill), and the output. the stack
+ * over windows is a backend call (xcorr.h) per batch: the cpu
+ * backend is the reference the cpu/gpu agreement gate holds the
+ * cuda backend to, and the path a machine without a card runs. a
+ * backend accumulates in double (cpu) or float32 widened to double
+ * (cuda) and hands rows over as double; the output is
+ * float32/complex64 like the inputs.
  *
- * layout of the accumulator and the output, one linear rule:
- * ((block * nm + master) * nr + receiver) * nfreq + frequency,
+ * memory (spec sect. 7, the 2026-09-17 addendum): the masters are
+ * cut into batches sized to the backend's memory, each a pass over
+ * the input, and the host holds the product alone: in memory when
+ * mem= has room for it, else each trace written at its place in the
+ * output file as its row arrives. nothing here scales with masters
+ * times receivers times frequencies in double.
+ *
+ * layout of the output, one linear rule:
+ * ((block * nm + master) * nr + receiver) * n1 + sample,
  * which is exactly the output's axis order (1 = frequency or lag,
  * 2 = receiver, 3 = master, 4 = block). */
 
@@ -70,14 +77,16 @@ static int fail_msg(const char *msg)
 }
 
 /* the reader the backends call: one window, every component, from
- * the input files in order. a failure is recorded here so main can
- * report it through the core's error path or its own. */
+ * the input files in order; window 0 after the first pass rewinds
+ * them. a failure is recorded here so main can report it through
+ * the core's error path or its own. */
 typedef struct {
     gb_file  **in;
     int        ncomp;
     int64_t    slabn;
     gb_error  *e;
     int        short_read;
+    int        passes;
 } reader_ctx;
 
 static int read_window(void *vctx, int w, gb_complex *slab)
@@ -85,7 +94,10 @@ static int read_window(void *vctx, int w, gb_complex *slab)
     reader_ctx *ctx = vctx;
     int         c;
 
-    (void)w;
+    if (w == 0 && ctx->passes++ > 0) {
+        for (c = 0; c < ctx->ncomp; c++)
+            if (gb_seek(ctx->in[c], 0, GB_SEEK_SET, ctx->e) != 0) return -1;
+    }
     for (c = 0; c < ctx->ncomp; c++) {
         ssize_t got = gb_read_complex(ctx->in[c],
                                       slab + (int64_t)c * ctx->slabn,
@@ -97,6 +109,125 @@ static int read_window(void *vctx, int w, gb_complex *slab)
         }
     }
     return 0;
+}
+
+/* the product: every trace of the output, addressed by (block,
+ * master, receiver). held in memory when the budget has room, else
+ * placed in the output file by seek as it arrives. */
+typedef struct {
+    gb_file       *out;
+    gb_error      *e;
+    unsigned char *mem;        /* [nblocks][nm][nr] traces, or NULL   */
+    unsigned char *rowbuf;     /* [nr] traces, one row's direct run   */
+    unsigned char *one;        /* one trace, the involution's         */
+    int            timedom, ncomp, nm, nr, nfreq;
+    int            ntime, nlag, lmax, sym_on, rotate;
+    const int32_t *masters;
+    int64_t        tlen;       /* elements per trace: nlag or nfreq   */
+    size_t         tbytes;     /* bytes per trace                     */
+    double        *hc;         /* [ntime] halfcomplex scratch         */
+    rfft_plan      plan;
+} product;
+
+static int put_run(product *pr, int b, int mi, int r0, int cnt,
+                   const void *buf)
+{
+    const int64_t pos = ((int64_t)b * pr->nm + mi) * pr->nr + r0;
+    ssize_t       put;
+
+    if (pr->mem != NULL) {
+        memcpy(pr->mem + (size_t)pos * pr->tbytes, buf,
+               (size_t)cnt * pr->tbytes);
+        return 0;
+    }
+    if (gb_seek(pr->out, pos * pr->tlen, GB_SEEK_SET, pr->e) != 0) return -1;
+    if (pr->timedom)
+        put = gb_write_floats(pr->out, (const float *)buf,
+                              (size_t)(cnt * pr->tlen), pr->e);
+    else
+        put = gb_write_complex(pr->out, (const gb_complex *)buf,
+                               (size_t)(cnt * pr->tlen), pr->e);
+    return put < 0 ? -1 : 0;
+}
+
+/* one trace of a row to its output form: the inverse transform to
+ * lags (the half spectrum packed into pocketfft's halfcomplex order,
+ * the 1/n the fft1 convention leaves to the backward direction), or
+ * the spectrum narrowed to complex64. */
+static int trace_out(product *pr, const double *src, unsigned char *dst)
+{
+    int f, l;
+
+    if (!pr->timedom) {
+        gb_complex *c = (gb_complex *)dst;
+
+        for (f = 0; f < pr->nfreq; f++) {
+            c[f].re = (float)src[2 * f];
+            c[f].im = (float)src[2 * f + 1];
+        }
+        return 0;
+    }
+    pr->hc[0] = src[0];
+    for (f = 1; f < pr->nfreq; f++) {
+        if (2 * f == pr->ntime) {
+            pr->hc[pr->ntime - 1] = src[2 * f];
+        } else {
+            pr->hc[2 * f - 1] = src[2 * f];
+            pr->hc[2 * f]     = src[2 * f + 1];
+        }
+    }
+    if (rfft_backward(pr->plan, pr->hc, 1.0 / pr->ntime) != 0) return -1;
+    for (l = -pr->lmax; l <= pr->lmax; l++)
+        ((float *)dst)[l + pr->lmax] =
+            (float)pr->hc[(l + pr->ntime) % pr->ntime];
+    return 0;
+}
+
+/* the sink: a row of block b at master slot mi lands at its place,
+ * and under the shortcut also fills what the involution gives (spec
+ * sect. 4): C_ij(m, r) = (-1)^h conj(C_ji(r, m)) for r < m, which is
+ * this row's receiver r > m turned into master r's row of the
+ * transposed block. a conjugate in frequency is a reversal in lag.
+ * the shortcut runs on the full master set, so slot and receiver
+ * index agree. */
+static int row_sink(void *vctx, int b, int mi, const double *row)
+{
+    product      *pr = vctx;
+    const int     m  = pr->masters[mi];
+    const int     r0 = pr->sym_on ? m : 0;
+    const int     tb = (b % pr->ncomp) * pr->ncomp + b / pr->ncomp;
+    const double  sg = xcorr_swap_sign(pr->rotate, b / pr->ncomp,
+                                       b % pr->ncomp);
+    int           r, k;
+
+    for (r = r0; r < pr->nr; r++) {
+        unsigned char *dst = pr->rowbuf + (size_t)r * pr->tbytes;
+
+        if (trace_out(pr, row + 2 * (int64_t)r * pr->nfreq, dst) != 0) {
+            gb_error_set(pr->e, GB_E_IO, "the inverse transform failed "
+                         "(out of memory)");
+            return -1;
+        }
+        if (!pr->sym_on || r == m) continue;
+        if (pr->timedom) {
+            const float *s = (const float *)dst;
+            float       *d = (float *)pr->one;
+
+            for (k = 0; k < pr->nlag; k++)
+                d[k] = (float)sg * s[pr->nlag - 1 - k];
+        } else {
+            const gb_complex *s = (const gb_complex *)dst;
+            gb_complex       *d = (gb_complex *)pr->one;
+
+            for (k = 0; k < pr->nfreq; k++) {
+                d[k].re = (float)sg * s[k].re;
+                d[k].im = (float)-sg * s[k].im;
+            }
+        }
+        if (put_run(pr, tb, r, m, 1, pr->one) != 0) return -1;
+    }
+    return put_run(pr, b, mi, r0, pr->nr - r0,
+                   pr->rowbuf + (size_t)r0 * pr->tbytes);
 }
 
 static const char *comp_name(int c, int rotate, int ncomp)
@@ -119,29 +250,28 @@ int gb_tool_xcorr(int argc, char **argv)
     gb_file        *out    = NULL;
     gb_file        *rout   = NULL;
     gb_complex     *slab   = NULL;   /* one window, the decon pass    */
-    double complex *acc    = NULL;
     double         *pref   = NULL;   /* decon reference, [comp][freq] */
     float          *coords = NULL;
     int32_t        *masters = NULL;
+    double         *ss     = NULL;   /* rms partials, [nwin]          */
     float          *rmscurve = NULL;
-    gb_complex     *cout   = NULL;
-    float          *fout   = NULL;
-    double         *hc     = NULL;
-    rfft_plan       plan   = NULL;
     gb_axis         ax1, ax2, axm, axb;
     const gb_tool  *self;
     xcorr_plan      xp;
     reader_ctx      rctx;
+    product         pr;
     char            blocks[64];
     char            msg[128];
     int             ncomp, nfreq, nr, nwin, nm, nblocks;
     int             rotate, decon, sym, rms, timedom, full_masters;
     int             sym_on, ntime = 0, nlag = 0, lmax = 0;
+    int             cap, nbatch, m0;
     double          eps, dth, maxlag, dt = 0.0;
-    int64_t         slabn, accn, at;
-    int             c, b, f, w, r, mi, rc = 0;
+    int64_t         slabn, budget, left, prodn, prodb;
+    int             c, b, f, w, mi, rc = 0;
     ssize_t         got;
 
+    memset(&pr, 0, sizeof pr);
     gb_error_clear(&e);
     self = gb_tool_find("xcorr");
     if (gbcli_parse(&a, self, argc, argv, &e) != 0) {
@@ -166,6 +296,8 @@ int gb_tool_xcorr(int argc, char **argv)
     }
     /* the selection above carries the fallback notice and the
      * device=cuda refusal; dev picks the backend below. */
+    budget = gbcli_mem_budget(&a, "xcorr");
+    if (budget < 0) { gbcli_free(&a); return 1; }
 
     /* every positional is a component cube, the core's grammar for
      * variable-input tools (cat, add): the output is out=, -o, or
@@ -320,12 +452,13 @@ int gb_tool_xcorr(int argc, char **argv)
     }
 
     slabn = (int64_t)nfreq * nr;
-    accn  = (int64_t)nblocks * nm * nr * nfreq;
-    acc   = calloc((size_t)accn, sizeof *acc);
-    if (acc == NULL) { rc = fail_msg("out of memory"); goto done; }
     if (rms) {
+        ss       = calloc((size_t)nwin, sizeof *ss);
         rmscurve = malloc((size_t)nwin * sizeof *rmscurve);
-        if (rmscurve == NULL) { rc = fail_msg("out of memory"); goto done; }
+        if (ss == NULL || rmscurve == NULL) {
+            rc = fail_msg("out of memory");
+            goto done;
+        }
     }
 
     /* decon reference: the per-frequency mean master power, over
@@ -381,71 +514,14 @@ int gb_tool_xcorr(int argc, char **argv)
                 goto done;
             }
         }
-    }
-
-    /* the stack, on the selected backend. */
-    rctx.in         = in;
-    rctx.ncomp      = ncomp;
-    rctx.slabn      = slabn;
-    rctx.e          = &e;
-    rctx.short_read = 0;
-    memset(&xp, 0, sizeof xp);
-    xp.ncomp   = ncomp;
-    xp.nfreq   = nfreq;
-    xp.nr      = nr;
-    xp.nwin    = nwin;
-    xp.nm      = nm;
-    xp.masters = masters;
-    xp.rotate  = rotate;
-    xp.decon   = decon;
-    xp.sym_on  = sym_on;
-    xp.rms     = rms;
-    xp.eps     = eps;
-    xp.dth     = dth;
-    xp.coords  = coords;
-    xp.pref    = pref;
-    xp.ngpu    = gbcli_int(&a, "ngpu", 0);
-    xp.read    = read_window;
-    xp.ctx     = &rctx;
-    msg[0] = '\0';
-#ifdef GB_WITH_CUDA
-    if (dev == GB_DEVICE_CUDA)
-        rc = xcorr_cuda_run(&xp, (double *)acc, rmscurve, msg, sizeof msg);
-    else
-#endif
-        rc = xcorr_cpu_run(&xp, (double *)acc, rmscurve, msg, sizeof msg);
-    if (rc != 0) {
-        if (!gb_error_ok(&e))     rc = gbcli_fail("xcorr", &e);
-        else if (rctx.short_read) rc = fail_msg("an input ended early");
-        else                      rc = fail_msg(msg);
-        goto done;
-    }
-
-    /* the involution fill: C_ij(m, r) = (-1)^h conj(C_ji(r, m)) for
-     * the pairs the shortcut skipped (spec sect. 4). */
-    if (sym_on) {
-        for (b = 0; b < nblocks; b++) {
-            const int tb = (b % ncomp) * ncomp + b / ncomp;
-            const double sg = xcorr_swap_sign(rotate, b / ncomp,
-                                              b % ncomp);
-
-            for (mi = 0; mi < nm; mi++) {
-                for (r = 0; r < mi; r++) {
-                    const double complex *src = acc +
-                        (((int64_t)tb * nm + r) * nr + mi) * nfreq;
-                    double complex *dst = acc +
-                        (((int64_t)b * nm + mi) * nr + r) * nfreq;
-
-                    for (f = 0; f < nfreq; f++)
-                        dst[f] = sg * conj(src[f]);
-                }
-            }
-        }
+        free(slab);
+        slab = NULL;
     }
 
     /* the output. one file: frequency (or lag), receiver, master,
      * block, with the block names recorded so the volume stays
-     * self-describing. */
+     * self-describing. opened before the stack: the product may be
+     * placed in it row by row. */
     out = gb_open_write(gbcli_output(&a, -1), &e);
     if (out == NULL) { rc = gbcli_fail("xcorr", &e); goto done; }
     if (gbcli_stamp(out, self, &a, ncomp, &e) != 0 ||
@@ -493,63 +569,141 @@ int gb_tool_xcorr(int argc, char **argv)
         goto done;
     }
 
+    /* the product's home: memory when a quarter of the budget holds
+     * it, else its place in the output file, which must then be
+     * seekable (a pipe cannot take rows out of order). */
+    pr.out     = out;
+    pr.e       = &e;
+    pr.timedom = timedom;
+    pr.ncomp   = ncomp;
+    pr.nm      = nm;
+    pr.nr      = nr;
+    pr.nfreq   = nfreq;
+    pr.ntime   = ntime;
+    pr.nlag    = nlag;
+    pr.lmax    = lmax;
+    pr.sym_on  = sym_on;
+    pr.rotate  = rotate;
+    pr.masters = masters;
+    pr.tlen    = timedom ? nlag : nfreq;
+    pr.tbytes  = (size_t)pr.tlen * (timedom ? sizeof(float)
+                                            : sizeof(gb_complex));
+    prodn      = (int64_t)nblocks * nm * nr;
+    prodb      = prodn * (int64_t)pr.tbytes;
+    pr.rowbuf  = malloc((size_t)nr * pr.tbytes);
+    pr.one     = malloc(pr.tbytes);
+    if (pr.rowbuf == NULL || pr.one == NULL) {
+        rc = fail_msg("out of memory");
+        goto done;
+    }
     if (timedom) {
-        int64_t npair = (int64_t)nblocks * nm * nr;
-        int64_t p;
-        int     l;
-
-        fout = malloc((size_t)nlag * sizeof *fout);
-        hc   = malloc((size_t)ntime * sizeof *hc);
-        plan = make_rfft_plan((size_t)ntime);
-        if (fout == NULL || hc == NULL || plan == NULL) {
+        pr.hc   = malloc((size_t)ntime * sizeof *pr.hc);
+        pr.plan = make_rfft_plan((size_t)ntime);
+        if (pr.hc == NULL || pr.plan == NULL) {
             rc = fail_msg("out of memory");
             goto done;
         }
-        for (p = 0; p < npair; p++) {
-            const double complex *src = acc + p * nfreq;
-
-            /* pack the half spectrum into pocketfft's halfcomplex
-             * order and inverse transform with the 1/n the fft1
-             * convention leaves to the backward direction. */
-            hc[0] = creal(src[0]);
-            for (f = 1; f < nfreq; f++) {
-                if (2 * f == ntime) {
-                    hc[ntime - 1] = creal(src[f]);
-                } else {
-                    hc[2 * f - 1] = creal(src[f]);
-                    hc[2 * f]     = cimag(src[f]);
-                }
-            }
-            if (rfft_backward(plan, hc, 1.0 / ntime) != 0) {
-                rc = fail_msg("the inverse transform failed "
-                              "(out of memory)");
-                goto done;
-            }
-            for (l = -lmax; l <= lmax; l++)
-                fout[l + lmax] = (float)hc[(l + ntime) % ntime];
-            if (gb_write_floats(out, fout, (size_t)nlag, &e) < 0) {
-                rc = gbcli_fail("xcorr", &e);
-                goto done;
-            }
-        }
+    }
+    left = budget - (int64_t)nr * (int64_t)pr.tbytes - (int64_t)ntime * 8;
+    if (prodb <= budget / 4) {
+        pr.mem = malloc((size_t)prodb);
+        if (pr.mem == NULL) { rc = fail_msg("out of memory"); goto done; }
+        left -= prodb;
     } else {
-        cout = malloc((size_t)nfreq * sizeof *cout);
-        if (cout == NULL) { rc = fail_msg("out of memory"); goto done; }
-        for (at = 0; at < accn; at += nfreq) {
-            for (f = 0; f < nfreq; f++) {
-                cout[f].re = (float)creal(acc[at + f]);
-                cout[f].im = (float)cimag(acc[at + f]);
-            }
-            if (gb_write_complex(out, cout, (size_t)nfreq, &e) < 0) {
-                rc = gbcli_fail("xcorr", &e);
+        if (gb_seek(out, 0, GB_SEEK_SET, &e) != 0) {
+            gb_error_clear(&e);
+            rc = fail_msg("the product is larger than a quarter of mem= "
+                          "and a pipe cannot take it out of order; name "
+                          "out= a file, or raise mem=");
+            goto done;
+        }
+    }
+
+    /* the stack, on the selected backend, in batches of masters
+     * sized to its memory; a second batch is a second pass over the
+     * input, which a pipe cannot give. */
+    rctx.in         = in;
+    rctx.ncomp      = ncomp;
+    rctx.slabn      = slabn;
+    rctx.e          = &e;
+    rctx.short_read = 0;
+    rctx.passes     = 0;
+    memset(&xp, 0, sizeof xp);
+    xp.ncomp   = ncomp;
+    xp.nfreq   = nfreq;
+    xp.nr      = nr;
+    xp.nwin    = nwin;
+    xp.nm      = nm;
+    xp.masters = masters;
+    xp.rotate  = rotate;
+    xp.decon   = decon;
+    xp.sym_on  = sym_on;
+    xp.rms     = rms;
+    xp.eps     = eps;
+    xp.dth     = dth;
+    xp.coords  = coords;
+    xp.pref    = pref;
+    xp.ngpu    = gbcli_int(&a, "ngpu", 0);
+    xp.budget  = left;
+    xp.read    = read_window;
+    xp.ctx     = &rctx;
+    xp.emit    = row_sink;
+    xp.ectx    = &pr;
+    xp.ss      = ss;
+    msg[0] = '\0';
+#ifdef GB_WITH_CUDA
+    if (dev == GB_DEVICE_CUDA)
+        cap = xcorr_cuda_capacity(&xp, msg, sizeof msg);
+    else
+#endif
+        cap = xcorr_cpu_capacity(&xp, msg, sizeof msg);
+    if (cap < 1) { rc = fail_msg(msg); goto done; }
+    nbatch = (nm + cap - 1) / cap;
+    if (nbatch > 1) {
+        for (c = 0; c < ncomp; c++) {
+            if (gb_binary_bytes(in[c]) < 0) {
+                rc = fail_msg("the masters do not fit one batch of the "
+                              "backend's memory and a pipe cannot be read "
+                              "twice; name the inputs as files, or raise "
+                              "mem=");
                 goto done;
             }
         }
+        fprintf(stderr, "xcorr: %d masters in %d batches of up to %d, "
+                "one pass over the input each\n", nm, nbatch, cap);
+    }
+    for (m0 = 0; m0 < nm; m0 += cap) {
+        const int nb = nm - m0 < cap ? nm - m0 : cap;
+
+#ifdef GB_WITH_CUDA
+        if (dev == GB_DEVICE_CUDA)
+            rc = xcorr_cuda_run(&xp, m0, nb, msg, sizeof msg);
+        else
+#endif
+            rc = xcorr_cpu_run(&xp, m0, nb, msg, sizeof msg);
+        if (rc != 0) {
+            if (!gb_error_ok(&e))     rc = gbcli_fail("xcorr", &e);
+            else if (rctx.short_read) rc = fail_msg("an input ended early");
+            else                      rc = fail_msg(msg);
+            goto done;
+        }
+    }
+
+    if (pr.mem != NULL) {
+        if (timedom)
+            got = gb_write_floats(out, (const float *)pr.mem,
+                                  (size_t)(prodn * pr.tlen), &e);
+        else
+            got = gb_write_complex(out, (const gb_complex *)pr.mem,
+                                   (size_t)(prodn * pr.tlen), &e);
+        if (got < 0) { rc = gbcli_fail("xcorr", &e); goto done; }
     }
 
     if (rms) {
         gb_axis axw;
 
+        for (w = 0; w < nwin; w++)
+            rmscurve[w] = (float)(sqrt(ss[w]) / (double)(w + 1));
         rout = gb_open_write(gbcli_str(&a, "rmsout", NULL), &e);
         if (rout == NULL) { rc = gbcli_fail("xcorr", &e); goto done; }
         axw.n = nwin; axw.d = 1.0; axw.o = 1.0;
@@ -564,15 +718,16 @@ int gb_tool_xcorr(int argc, char **argv)
 
 done:
     free(slab);
-    free(acc);
     free(pref);
     free(coords);
     free(masters);
+    free(ss);
     free(rmscurve);
-    free(cout);
-    free(fout);
-    free(hc);
-    if (plan) destroy_rfft_plan(plan);
+    free(pr.mem);
+    free(pr.rowbuf);
+    free(pr.one);
+    free(pr.hc);
+    if (pr.plan) destroy_rfft_plan(pr.plan);
     for (c = 0; c < 4; c++) gb_close(in[c], &e);
     gb_close(rf, &e);
     gb_close(mf, &e);

@@ -6,6 +6,10 @@ implementation is held to, and real data holds the veto.
 **2026-09-15: the cuda backend landed, A7 is in ci on the card
 runner, and the roofline baselines are recorded (sect. 6, on the
 V100 and the RTX 4000; an A100 baseline waits on a card).**
+**2026-09-17: the masters run in batches sized to the backend's
+memory and the host holds the product alone (sect. 7, the memory
+addendum; anchor A9), after the WA DNR full run was cancelled for
+memory.**
 
 **Corrections of 2026-09-14, from building the cpu backend the
 same day.** Recorded inline at their sections, dated, in the
@@ -285,6 +289,13 @@ Anchors, each a fixture-scale test in ci:
 - **A7, cpu/gpu agreement**: the gate, per the device story,
   running on any machine with a card (`make` target, ci on the
   gpu runner) over A1's fixture grid.
+- **A9, the batches** (added 2026-09-17): a `mem=` too small for
+  one master's rows cuts the masters into batches of one, each a
+  pass over the input, and too small for the product places every
+  trace in the output file by seek; the result equals the
+  one-batch run bit for bit on every placing path (the shortcut's
+  fill, lags, a `masters=` subset, the RMS curve), and a pipe on
+  either side is refused, not garbled.
 - **A8, the figure**: the CC+S panel and convergence curve of
   Girard and Shragge (2020), reproduced on the maintainer's
   data, black-box in scratch, committed nowhere (the standing
@@ -393,6 +404,51 @@ window everywhere regardless, so colocating symmetric partners
 buys nothing the host fill does not), and it complicates the
 `masters=` subset case. The host fill adds no device memory and
 touches each output element once.
+
+**Memory, the addendum of 2026-09-17.** The WA DNR full run (144
+stations, 1200 windows, 45001 frequencies, three components) was
+cancelled on its first day: the cpu backend's host accumulator,
+$9\,n_m n_r n_\omega$ double complex, is 134 GB at that shape,
+and the cuda backend widened every device's accumulator into the
+same buffer, against a 120 GB task. The maintainer ruled that
+unacceptable, and the design that replaces it follows the
+multi-GPU notes of the surviving variant (`PROVENANCE.md`, the
+2026-09-17 entry: strategy only, no source consulted):
+
+1. **The masters are the batch axis.** They are cut into
+   contiguous batches sized to what the backend holds: on the cpu,
+   `mem=` less the driver's own buffers over $9\,n_r n_\omega$
+   double complex per master; on cuda, each device's free memory
+   less a fifth of headroom and the window buffers, over
+   $9\,n_r n_\omega$ float2 per master plus its pair and
+   rotation rows, summed over the devices. Within a batch the
+   sect. 7 partition stands, capped by each device's share.
+   **Each batch is one pass over every window**; the reader
+   rewinds at window 0, so a second batch needs inputs that are
+   files, and the tool refuses a pipe before reading it. `mem=`
+   defaults to 70 percent of the tightest limit the process runs
+   under (the cgroup's, which is the SLURM task's; the node's).
+2. **No host buffer holds the stack.** A backend hands each
+   finished row, one (block, master) over $n_r n_\omega$, to the
+   driver as it completes; the cuda backend copies one row off
+   the card at a time. The driver keeps the product alone: in
+   memory when a quarter of `mem=` holds it (the lag-domain
+   product of the full run is 4.5 GB), else each trace goes to
+   its place in the output file by seek as it arrives, which
+   needs `out=` to be a file. The involution fill of sect. 4 is
+   done on arrival: the row of block $B$ at master $M$ gives, at
+   each receiver $R > M$, the trace of the transposed block at
+   master $R$, receiver $M$, conjugated (reversed in lag) and
+   signed, so no second pass over the product is needed.
+3. **The RMS partials add.** Each batch's masters contribute the
+   squared norm of their rows after every window; the partials
+   sum across batches and devices and the driver takes the root.
+
+The window batch stays shape-dependent (sect. 6's `ngpu=1` against
+`ngpu=2`), and the master batches change no element's arithmetic,
+so a batched run equals the one-batch run bit for bit (anchor
+A9). The full run at this shape on one V100 takes about four
+batches (four passes over 186 GB); on four devices, one.
 
 ## 8. The ellipticity consumer
 
