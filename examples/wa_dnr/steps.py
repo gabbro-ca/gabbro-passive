@@ -24,11 +24,12 @@
 #             m = Mw - 1.66 log10(delta) - 3.3, from its README; the
 #             fold-aware stack of docs/specs/chain-tools-v1.md sect. 4.
 '''
-Three actions, each `action(inputs, output, params)` as the engine
+Four actions, each `action(inputs, output, params)` as the engine
 calls them (PLAN sect. 6.3): the earthquake window list from a
-catalog, the complement of a survivor list, and the fold-aware
-stack over receivers of an offset gather. numpy only where the
-gather is read; the two index steps are stdlib.
+catalog, the complement of a survivor list, the fold-aware stack
+over receivers of an offset gather, and a picked panel curve
+rewritten as the reference pickdisp takes. numpy only where a
+volume is read; the index steps are stdlib.
 '''
 import csv
 import math
@@ -128,3 +129,29 @@ def fold_stack(inputs, output, params):
     with rsf.create(output, axes=axes, dtype='float32',
                     data_format='native_float', pack=True) as w:
         w.array[:] = stk.astype('=f4')
+
+
+def curve_to_ref(inputs, output, params):
+    '''
+    pickpanel's curve (one velocity per frequency bin, zero outside
+    the pick) as the reference curve pickdisp takes: n1 = 2
+    (frequency in Hz, phase velocity in m/s), n2 = picked points.
+
+    Args:
+        inputs  (list): [curve.rsf] from pickpanel
+        output  (str) : ref.rsf
+        params  (dict): unused
+    '''
+    import numpy as np
+
+    f   = rsf.RsfFile(inputs[0])
+    v   = np.array(f.array).reshape(-1)[: f.axes[0].n].astype('=f8')
+    fr  = f.axes[0].o + f.axes[0].d * np.arange(f.axes[0].n)
+    keep = v > 0
+    if keep.sum() < 2:
+        raise RuntimeError('curve_to_ref: fewer than two picked points')
+    ref = np.stack([fr[keep], v[keep]]).T.astype('=f4')          # [npts][2]
+    with rsf.create(output, axes=[rsf.Axis(2, 1.0, 0.0, None, None),
+                                  rsf.Axis(int(keep.sum()), 1.0, 0.0, 'Point', None)],
+                    dtype='float32', data_format='native_float', pack=True) as w:
+        w.array[:] = ref

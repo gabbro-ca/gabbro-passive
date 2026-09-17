@@ -195,7 +195,7 @@ def build(f):
     dp = cfg['dispersion']
     nv   = int((dp['vmax'] - dp['vmin']) / dp['dv'])                # the deliverable's 316
     vmax = dp['vmin'] + (nv - 1) * dp['dv']
-    panels = []
+    panels = []                                          # broadband first
     for band, (flo, fhi) in cfg['bands'].items():
         bp = f.run(f'sym9_{band}.rsf', inputs=[sym],
                    pipeline=[('bandpass', dict(flo=flo, fhi=fhi))])
@@ -225,3 +225,35 @@ def build(f):
                               params={'from': 'rsf', 'to': 'segy'})))
     f.result('segy', sgy)
     f.result('gathers', [g9, stk, sym])
+
+    ## the velocity map: reference curve from the broadband ZZ panel,
+    ## two-station picks of the ZZ block against it, the tomography.
+    ## pickdisp and raytomo write named outputs, so they are plain
+    ## tasks; the coordinates and the reference are inputs the
+    ## parameters name, kept off the positional list by the engine
+    pk, tm = cfg['pick'], cfg['tomo']
+    for t in ('pickdisp', 'raytomo'):
+        if t not in f.tools:
+            f.tool(f.resolver(t))
+    zz = blocks.index('ZZ')
+    curve = f.run('ref_curve.rsf', inputs=[panels[zz]], pipeline=[
+        ('pickpanel', dict(corr=pk['corr'], qmin=pk['qmin'],
+                           vmin=pk['vmin'], vmax=pk['vmax']))])
+    ref = f.add(Task(name='ref', tool='curve_to_ref', inputs=[curve.output],
+                     output='ref.rsf', action=steps.curve_to_ref))
+    picks = f.add(Task(name='picks', tool='pickdisp',
+                       inputs=[c9.output, recs.output, ref.output],
+                       output='curves.rsf',
+                       params=dict(recs=recs.output, ref=ref.output,
+                                   fmin=pk['fmin'], fmax=pk['fmax'], df=pk['df'],
+                                   vmin=pk['vmin'], vmax=pk['vmax'],
+                                   dmin=pk['dmin'], tier=pk['tier'],
+                                   block='ZZ', pairout='pairs.rsf')))
+    vmap = f.add(Task(name='map', tool='raytomo', inputs=[picks.output],
+                      output='map.rsf',
+                      params=dict(pairs='pairs.rsf', nx=tm['nx'], ny=tm['ny'],
+                                  epsmode=tm['epsmode'], minrays=tm['minrays'],
+                                  epsmin=tm['epsmin'], epsmax=tm['epsmax'],
+                                  neps=tm['neps'], epsout='eps.rsf',
+                                  hitsout='hits.rsf', resout='res.rsf')))
+    f.result('map', [vmap])

@@ -47,4 +47,15 @@ constraint, each a decision for the maintainer:
   extended field, where the deliverable wrote it as an unsigned
   two-byte value in rev 1;
 - the dispersion panels come out frequency by velocity; the
-  deliverable's are velocity by frequency (a transpose).
+  deliverable's are velocity by frequency (a transpose);
+- the velocity map is the flow's own addition (the deliverable
+  stops at the panels): `pickpanel` on the broadband ZZ panel for
+  the reference curve, `pickdisp` on the ZZ block (`pick.dmin` in
+  metres and `pick.tier` are the knobs the real array needs, see
+  two-station D7), `raytomo` under an L-curve whose sweep
+  `tomo.epsmin` to `tomo.epsmax` is set for metre-scaled rays
+  (tomography D7).
+
+The first real run (twelve stations, one day) and its comparison
+with the deliverable's gathers are recorded in the core's
+`docs/design/wa-dnr-reproduction.md` sect. 6.
