@@ -96,6 +96,85 @@ static const gb_example examples_ellipticity[] = {
       "rotate=y", 1 },
 };
 
+static const gb_param params_hvsr[] = {
+    { "h1",       "string", NULL,
+      "the first horizontal component, the vertical's shape; must "
+      "be given" },
+    { "h2",       "string", NULL,
+      "the second horizontal component, the vertical's shape; must "
+      "be given" },
+    { "ntaper",   "int",    "5",        "Slepian tapers per window" },
+    { "nw",       "int",    "3",        "the tapers' time-bandwidth product" },
+    { "fmin",     "float",  "0.1",      "the lowest output frequency, Hz" },
+    { "fmax",     "float",  "45",       "the highest output frequency, Hz" },
+    { "sta",      "float",  "1",        "the short-term average's length, s" },
+    { "lta",      "float",  "10",       "the long-term average's length, s" },
+    { "sthr",     "float",  "2.5",
+      "a window whose sta/lta peaks above this on any component is "
+      "dropped" },
+    { "nmin",     "int",    "5",
+      "a receiver with fewer kept windows is written as zeros" },
+    { "kob",      "float",  "40",
+      "Konno-Ohmachi bandwidth; 0 disables the smoothing" },
+    { "combine",  "enum",   "nakamura",
+      "how the horizontals combine: nakamura, geomean, rms, or max" },
+    { "keptout",  "string", NULL,
+      "where to write the kept-window count per receiver: int, n1 = "
+      "receivers" },
+    { "taperout", "string", NULL,
+      "where to write the tapers: float, n1 = samples, n2 = ntaper" },
+};
+static const char desc_hvsr[] =
+    "The horizontal-to-vertical spectral ratio of O'Connell and Girard\n"
+    "(2026) as the maintainer's hvsr_DRHO port carries it\n"
+    "(docs/specs/hvsr-v1.md): the vertical component is the input and\n"
+    "h1= and h2= the horizontals, all windowed volumes of the same\n"
+    "shape, time on axis 1, receivers on axis 2, windows on axis 3.\n"
+    "Per window and receiver every component is multiplied by each of\n"
+    "ntaper= Slepian tapers at time-bandwidth nw= (Thomson 1982),\n"
+    "transformed, and its magnitude kept; the window's H/V for each\n"
+    "horizontal is the geometric mean over tapers of the per-taper\n"
+    "ratios. A window whose short-term over long-term average of |x|\n"
+    "(sta= and lta= in seconds) peaks above sthr= on any component is\n"
+    "dropped, and a receiver with fewer than nmin= kept windows is\n"
+    "written as zeros. The receiver's two ratios are the log-mean over\n"
+    "kept windows, Konno-Ohmachi smoothed in log frequency with\n"
+    "bandwidth kob= (0 leaves them alone), and combined by combine=:\n"
+    "nakamura sqrt(H1^2 + H2^2)/V, geomean sqrt(H1 H2)/V, rms\n"
+    "sqrt((H1^2 + H2^2)/2)/V, or max; the peak frequency is the same\n"
+    "under all four. The uncertainty is the standard deviation over\n"
+    "kept windows of the log of the per-window combined ratio, smoothed\n"
+    "the same way. Output: frequency on axis 1, the bins from fmin= to\n"
+    "fmax=, receivers on axis 2, and four components on axis 3:\n"
+    "combined, H1/V, H2/V, log standard deviation. keptout= writes the\n"
+    "kept-window count per receiver (int); taperout= writes the tapers\n"
+    "(n1 = samples, n2 = ntaper) for inspection. CC-AR weighting is not\n"
+    "here; the port replaced it. Float data only; run dd first for\n"
+    "anything else.\n";
+static const char *const usage_hvsr[] = {
+    "" GB_CLI_PREFIX "hvsr h1=n.rsf h2=e.rsf [ntaper=5] [nw=3] [fmin=0.1] [fmax=45] [sta=1] [lta=10] [sthr=2.5] [nmin=5] [kob=40] [combine=nakamura] [keptout=kept.rsf] [taperout=tapers.rsf] z.rsf out.rsf",
+    "" GB_CLI_PREFIX "hvsr h1=n.rsf h2=e.rsf combine=geomean < z.rsf > hv.rsf",
+};
+static const gb_input inputs_hvsr[] = {
+    { "z.rsf", "one", "float",
+      "the vertical component, windowed: time, receivers, windows; stdin when no file is named" },
+};
+static const gb_example examples_hvsr[] = {
+    { "Horizontals at twice and three times the vertical give H/V of 2 and 3, combined sqrt(13)",
+      "" GB_CLI_PREFIX "spike n1=64 n2=1 n3=8 d1=0.01 | " GB_CLI_PREFIX "noise seed=7 var=1 > z.rsf; " GB_CLI_PREFIX "scale dscale=2 < z.rsf > n.rsf; " GB_CLI_PREFIX "scale dscale=3 < z.rsf > e.rsf; " GB_CLI_PREFIX "hvsr h1=n.rsf h2=e.rsf fmin=10 fmax=20 kob=0 < z.rsf | " GB_CLI_PREFIX "window n1=1 f1=3 | " GB_CLI_PREFIX "threshold value=1e-6 | " GB_CLI_PREFIX "disfil",
+      "0:     3.6055512            2            3            0", 0 },
+    { "The horizontals must be named",
+      "" GB_CLI_PREFIX "spike n1=64 n2=1 n3=8 d1=0.01 | " GB_CLI_PREFIX "hvsr",
+      "h1= and h2= must be given", 1 },
+};
+static const char *const refs_hvsr[] = {
+    "Thomson, D. J., 1982, Spectrum estimation and harmonic analysis: Proceedings of the IEEE, 70, 1055-1096.",
+    "Nakamura, Y., 1989, A method for dynamic characteristics estimation of subsurface using microtremor on the ground surface: Quarterly Report of RTRI, 30, 25-33.",
+    "Konno, K., and Ohmachi, T., 1998, Ground-motion characteristics estimated from spectral ratio between horizontal and vertical components of microtremor: Bulletin of the Seismological Society of America, 88, 228-241.",
+    "O'Connell, D. R. H., 2026, HVSR code for 2023 Kilauea horizontal-component signal/noise assessment of a large three-component nodal array: Zenodo, doi:10.5281/zenodo.19929263 (CC-BY-4.0).",
+    "O'Connell, D. R. H., and Girard, A. J., 2026, 2023 Kilauea horizontal-component signal/noise assessment of a large three-component nodal array: Seismica, submitted.",
+};
+
 static const gb_param params_xcorr[] = {
     { "rotate",  "bool",   "false",
       "rotate horizontals to R, T with the per-pair azimuth (three "
@@ -184,6 +263,12 @@ const gb_tool gb_tools[] = {
       inputs_ellipticity, NP(inputs_ellipticity),
       examples_ellipticity, NP(examples_ellipticity),
       NULL, 0, 0, gb_tool_ellipticity, NULL },
+    { "hvsr",       "Multitaper H/V spectral ratio per receiver from three windowed components.",
+      desc_hvsr, usage_hvsr, NP(usage_hvsr),
+      params_hvsr, NP(params_hvsr),
+      inputs_hvsr, NP(inputs_hvsr),
+      examples_hvsr, NP(examples_hvsr),
+      refs_hvsr, NP(refs_hvsr), 0, gb_tool_hvsr, NULL },
     { "xcorr",      "Cross-correlate ambient windows between stations, stacked.",
       desc_xcorr, usage_xcorr, NP(usage_xcorr),
       params_xcorr, NP(params_xcorr),

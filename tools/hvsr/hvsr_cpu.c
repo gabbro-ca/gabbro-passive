@@ -1,0 +1,384 @@
+/* the hvsr tool's cpu backend and the numerical core both backends share.
+ *
+ * Written by Aaron Girard, Center for Wave Phenomena,
+ * Colorado School of Mines, September 2026.
+ *
+ * Copyright 2026 The gabbro authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 The gabbro authors
+ * Provenance: derived from O'Connell (2026), CC-BY-4.0, see third_party/hvsr/MANIFEST.toml
+ * Algorithm:  Thomson (1982), Proc. IEEE 70(9):1055-1096; Nakamura
+ *             (1989), QR RTRI 30(1):25-33; Konno and Ohmachi (1998),
+ *             BSSA 88(1):228-241; O'Connell and Girard (2026),
+ *             Seismica, submitted; the port after Girard (2026),
+ *             hvsr_DRHO, github.com/aaronjgirard/hvsr_DRHO.
+ * Attribution: the method is O'Connell, D. (2026), HVSR code for 2023
+ *             Kilauea horizontal-component signal/noise assessment of a
+ *             large three-component nodal array, Zenodo,
+ *             doi:10.5281/zenodo.19929263, CC-BY-4.0.
+ */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pocketfft/pocketfft.h"
+#include "hvsr.h"
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+/* ---- the slepian tapers ----------------------------------------------
+ * thomson's tridiagonal matrix: diag_i = cos(2 pi W) ((n-1)/2 - i)^2,
+ * sub_i = i (n - i) / 2, W = nw / n. its top eigenvectors are the
+ * tapers. sturm bisection finds the eigenvalues, inverse iteration the
+ * vectors. */
+
+static int sturm_count(int n, const double *d, const double *e, double x)
+{
+    int    cnt = 0, i;
+    double q   = d[0] - x;
+
+    if (q < 0.0) cnt++;
+    for (i = 1; i < n; i++) {
+        if (q == 0.0) q = 1e-300;
+        q = d[i] - x - e[i] * e[i] / q;
+        if (q < 0.0) cnt++;
+    }
+    return cnt;
+}
+
+static double bisect_eig(int n, const double *d, const double *e, int k,
+                         double lo, double hi)
+{
+    int iter;
+
+    for (iter = 0; iter < 300; iter++) {
+        double mid = 0.5 * (lo + hi);
+
+        if (hi - lo <= 1e-15 * (fabs(lo) + fabs(hi)) + 1e-300) break;
+        if (sturm_count(n, d, e, mid) > k) hi = mid;
+        else                                lo = mid;
+    }
+    return 0.5 * (lo + hi);
+}
+
+static int inverse_iterate(int n, const double *d, const double *e,
+                           double ev, double *x, double *work)
+{
+    double *lo = work, *dg = work + n, *up = work + 2 * n, *b = work + 3 * n;
+    int     i, iter;
+
+    /* (T - ev I) = L U without pivoting, the tridiagonal being
+     * symmetric positive off the diagonal; a near-zero pivot is nudged */
+    for (i = 0; i < n; i++) dg[i] = d[i] - ev;
+    for (i = 1; i < n; i++) lo[i] = e[i];
+    for (i = 0; i < n - 1; i++) up[i] = e[i + 1];
+    for (i = 0; i < n - 1; i++) {
+        double m;
+
+        if (fabs(dg[i]) < 1e-300) dg[i] = 1e-300;
+        m         = lo[i + 1] / dg[i];
+        lo[i + 1] = m;
+        dg[i + 1] -= m * up[i];
+    }
+    if (fabs(dg[n - 1]) < 1e-300) dg[n - 1] = 1e-300;
+
+    for (i = 0; i < n; i++) x[i] = ((i * 7 + 3) % 17) / 17.0 - 0.5;
+    for (iter = 0; iter < 6; iter++) {
+        double nrm = 0.0;
+
+        memcpy(b, x, (size_t)n * sizeof *b);
+        for (i = 1; i < n; i++) b[i] -= lo[i] * b[i - 1];
+        b[n - 1] /= dg[n - 1];
+        for (i = n - 2; i >= 0; i--) b[i] = (b[i] - up[i] * b[i + 1]) / dg[i];
+        for (i = 0; i < n; i++) nrm += b[i] * b[i];
+        nrm = sqrt(nrm);
+        if (nrm < 1e-300) return -1;
+        for (i = 0; i < n; i++) x[i] = b[i] / nrm;
+    }
+    return 0;
+}
+
+int hvsr_dpss(int n, int ntaper, int nw, double *tapers, double *eig)
+{
+    double *d, *e, *work;
+    double  w, cs, glo, ghi, half;
+    int     i, k, rc = 0;
+
+    if (n < 2 || ntaper < 1 || ntaper > n || nw < 1) return -1;
+    d    = malloc((size_t)n * sizeof *d);
+    e    = calloc((size_t)n, sizeof *e);
+    work = malloc((size_t)n * 4 * sizeof *work);
+    if (d == NULL || e == NULL || work == NULL) { rc = -1; goto done; }
+
+    w    = (double)nw / (double)n;
+    cs   = cos(2.0 * M_PI * w);
+    half = 0.5 * (n - 1);
+    for (i = 0; i < n; i++) d[i] = cs * (half - i) * (half - i);
+    for (i = 1; i < n; i++) e[i] = 0.5 * (double)i * (double)(n - i);
+
+    /* gershgorin bounds */
+    glo = ghi = d[0];
+    for (i = 0; i < n; i++) {
+        double el = i > 0     ? fabs(e[i])     : 0.0;
+        double er = i < n - 1 ? fabs(e[i + 1]) : 0.0;
+
+        if (d[i] - el - er < glo) glo = d[i] - el - er;
+        if (d[i] + el + er > ghi) ghi = d[i] + el + er;
+    }
+
+    for (k = 0; k < ntaper; k++) {
+        double ev = bisect_eig(n, d, e, n - 1 - k, glo, ghi);
+        double sum = 0.0, sq = 0.0;
+        double *t = tapers + (size_t)k * (size_t)n;
+
+        eig[k] = ev;
+        if (inverse_iterate(n, d, e, ev, t, work) != 0) { rc = -1; goto done; }
+        for (i = 0; i < n; i++) { sum += t[i]; sq += t[i] * t[i]; }
+        if ((k % 2 == 0 && sum < 0.0) || (k % 2 == 1 && t[0] < 0.0))
+            for (i = 0; i < n; i++) t[i] = -t[i];
+        sq = 1.0 / sqrt(sq);
+        for (i = 0; i < n; i++) t[i] *= sq;
+    }
+
+done:
+    free(d);
+    free(e);
+    free(work);
+    return rc;
+}
+
+/* ---- konno-ohmachi -------------------------------------------------- */
+
+void hvsr_ko_smooth(double *y, int nfreq, double f0, double df, double b)
+{
+    double *ys;
+    int     ic, jc;
+
+    if (b <= 0.0 || nfreq < 1) return;
+    ys = malloc((size_t)nfreq * sizeof *ys);
+    if (ys == NULL) return;
+    for (ic = 0; ic < nfreq; ic++) {
+        double fc = f0 + ic * df, wsum = 0.0, ysum = 0.0;
+
+        if (fc <= 0.0) { ys[ic] = y[ic]; continue; }
+        for (jc = 0; jc < nfreq; jc++) {
+            double f = f0 + jc * df, x, wgt;
+
+            if (f <= 0.0) continue;
+            x = b * log10(f / fc);
+            if (fabs(x) < 1e-6) {
+                wgt = 1.0;
+            } else {
+                double s = sin(x) / x;
+
+                wgt = s * s * s * s;
+            }
+            wsum += wgt;
+            ysum += wgt * y[jc];
+        }
+        ys[ic] = wsum > 0.0 ? ysum / wsum : y[ic];
+    }
+    memcpy(y, ys, (size_t)nfreq * sizeof *y);
+    free(ys);
+}
+
+/* ---- the chain ------------------------------------------------------ */
+
+static double combine(double a, double b, int mode)
+{
+    switch (mode) {
+    case HVSR_GEOMEAN: return sqrt(a * b);
+    case HVSR_RMS:     return sqrt(0.5 * (a * a + b * b));
+    case HVSR_MAX:     return a > b ? a : b;
+    default:           return sqrt(a * a + b * b);
+    }
+}
+
+/* the largest short-term over long-term average of |x| over the
+ * window, or a negative number when the long term ever vanishes */
+static double stalta_max(const float *x, int n, int sta_n, int lta_n,
+                         double *csum)
+{
+    double rmax = 0.0;
+    int    i;
+
+    if (n < lta_n) return -1.0;
+    csum[0] = 0.0;
+    for (i = 0; i < n; i++) csum[i + 1] = csum[i] + fabs((double)x[i]);
+    for (i = lta_n; i <= n; i++) {
+        double lta = (csum[i] - csum[i - lta_n]) / lta_n;
+        double sta = (csum[i] - csum[i - sta_n]) / sta_n;
+
+        if (lta < 1e-12) return -1.0;
+        if (sta / lta > rmax) rmax = sta / lta;
+    }
+    return rmax;
+}
+
+int hvsr_cpu_run(const hvsr_plan *p, const double *tapers, float *out,
+                 int32_t *kept, char *msg, size_t msgn)
+{
+    const int n1 = p->n1, n2 = p->n2, n3 = p->n3, nt = p->ntaper;
+    const int nf = n1 / 2 + 1, nfreq = p->nfreq, ilo = p->ilo;
+    rfft_plan plan = NULL;
+    double   *hc = NULL, *spec = NULL, *hov = NULL, *csum = NULL;
+    double   *h1v = NULL, *h2v = NULL, *cmb = NULL, *lsd = NULL;
+    int      *valid = NULL;
+    int       ir, iw, it, ic, comp, i, k, rc = 0;
+    const float *src[3];
+
+    src[0] = p->z; src[1] = p->h1; src[2] = p->h2;
+    plan  = make_rfft_plan((size_t)n1);
+    hc    = malloc((size_t)n1 * sizeof *hc);
+    spec  = malloc((size_t)3 * (size_t)nt * (size_t)nf * sizeof *spec);
+    hov   = malloc((size_t)n3 * (size_t)nfreq * 2 * sizeof *hov);
+    csum  = malloc(((size_t)n1 + 1) * sizeof *csum);
+    h1v   = malloc((size_t)nfreq * sizeof *h1v);
+    h2v   = malloc((size_t)nfreq * sizeof *h2v);
+    cmb   = malloc((size_t)nfreq * sizeof *cmb);
+    lsd   = malloc((size_t)nfreq * sizeof *lsd);
+    valid = malloc((size_t)n3 * sizeof *valid);
+    if (plan == NULL || hc == NULL || spec == NULL || hov == NULL ||
+        csum == NULL || h1v == NULL || h2v == NULL || cmb == NULL ||
+        lsd == NULL || valid == NULL) {
+        snprintf(msg, msgn, "out of memory");
+        rc = -1;
+        goto done;
+    }
+
+    for (ir = 0; ir < n2; ir++) {
+        int nvalid = 0;
+
+        for (iw = 0; iw < n3; iw++) {
+            size_t base = ((size_t)iw * (size_t)n2 + (size_t)ir) * (size_t)n1;
+
+            /* the multitaper amplitude spectra of the three components */
+            for (comp = 0; comp < 3; comp++) {
+                for (it = 0; it < nt; it++) {
+                    const double *tap = tapers + (size_t)it * (size_t)n1;
+                    double       *sp  = spec + ((size_t)comp * (size_t)nt + (size_t)it) * (size_t)nf;
+
+                    for (i = 0; i < n1; i++) hc[i] = src[comp][base + (size_t)i] * tap[i];
+                    if (rfft_forward(plan, hc, 1.0) != 0) {
+                        snprintf(msg, msgn, "the transform failed");
+                        rc = -1;
+                        goto done;
+                    }
+                    sp[0] = fabs(hc[0]);
+                    for (k = 1; k < nf; k++) {
+                        if (2 * k == n1) sp[k] = fabs(hc[n1 - 1]);
+                        else sp[k] = sqrt(hc[2 * k - 1] * hc[2 * k - 1]
+                                        + hc[2 * k]     * hc[2 * k]);
+                    }
+                }
+            }
+            /* the per-window ratios: the geometric mean over tapers */
+            for (ic = 0; ic < nfreq; ic++) {
+                double l1 = 0.0, l2 = 0.0;
+
+                for (it = 0; it < nt; it++) {
+                    double vz = spec[((size_t)it) * (size_t)nf + (size_t)(ilo + ic)];
+                    double a1 = spec[((size_t)nt + (size_t)it) * (size_t)nf + (size_t)(ilo + ic)];
+                    double a2 = spec[(2 * (size_t)nt + (size_t)it) * (size_t)nf + (size_t)(ilo + ic)];
+
+                    if (vz < 1e-30) vz = 1e-30;
+                    l1 += log(a1 / vz + 1e-300);
+                    l2 += log(a2 / vz + 1e-300);
+                }
+                hov[((size_t)iw * (size_t)nfreq + (size_t)ic) * 2]     = exp(l1 / nt);
+                hov[((size_t)iw * (size_t)nfreq + (size_t)ic) * 2 + 1] = exp(l2 / nt);
+            }
+            /* sta/lta rejection on every component */
+            {
+                double rmax = 0.0, r;
+                int    bad = 0;
+
+                for (comp = 0; comp < 3 && !bad; comp++) {
+                    r = stalta_max(src[comp] + base, n1, p->sta_n, p->lta_n, csum);
+                    if (r < 0.0) bad = 1;
+                    else if (r > rmax) rmax = r;
+                }
+                valid[iw] = (!bad && rmax <= p->sthr) ? 1 : 0;
+                nvalid   += valid[iw];
+            }
+        }
+        kept[ir] = nvalid;
+
+        for (ic = 0; ic < nfreq; ic++) { h1v[ic] = h2v[ic] = cmb[ic] = lsd[ic] = 0.0; }
+        if (nvalid >= p->nmin) {
+            double f0 = ilo / ((double)n1 * p->d1);
+            double df = 1.0 / ((double)n1 * p->d1);
+
+            for (ic = 0; ic < nfreq; ic++) {
+                double s1 = 0.0, s2 = 0.0;
+
+                for (iw = 0; iw < n3; iw++) {
+                    if (!valid[iw]) continue;
+                    s1 += log(hov[((size_t)iw * (size_t)nfreq + (size_t)ic) * 2]     + 1e-300);
+                    s2 += log(hov[((size_t)iw * (size_t)nfreq + (size_t)ic) * 2 + 1] + 1e-300);
+                }
+                h1v[ic] = exp(s1 / nvalid);
+                h2v[ic] = exp(s2 / nvalid);
+            }
+            hvsr_ko_smooth(h1v, nfreq, f0, df, p->kob);
+            hvsr_ko_smooth(h2v, nfreq, f0, df, p->kob);
+            for (ic = 0; ic < nfreq; ic++)
+                cmb[ic] = combine(h1v[ic], h2v[ic], p->combine);
+            if (nvalid > 1) {
+                for (ic = 0; ic < nfreq; ic++) {
+                    double mn = log(cmb[ic] + 1e-300), s2 = 0.0;
+
+                    for (iw = 0; iw < n3; iw++) {
+                        double c, lc;
+
+                        if (!valid[iw]) continue;
+                        c  = combine(hov[((size_t)iw * (size_t)nfreq + (size_t)ic) * 2],
+                                     hov[((size_t)iw * (size_t)nfreq + (size_t)ic) * 2 + 1],
+                                     p->combine);
+                        lc = log(c + 1e-300);
+                        s2 += (lc - mn) * (lc - mn);
+                    }
+                    lsd[ic] = sqrt(s2 / nvalid);
+                }
+                hvsr_ko_smooth(lsd, nfreq, f0, df, p->kob);
+            }
+        }
+        for (ic = 0; ic < nfreq; ic++) {
+            size_t o = (size_t)ir * (size_t)nfreq + (size_t)ic, plane = (size_t)n2 * (size_t)nfreq;
+
+            out[0 * plane + o] = (float)cmb[ic];
+            out[1 * plane + o] = (float)h1v[ic];
+            out[2 * plane + o] = (float)h2v[ic];
+            out[3 * plane + o] = (float)lsd[ic];
+        }
+    }
+
+done:
+    free(hc);
+    free(spec);
+    free(hov);
+    free(csum);
+    free(h1v);
+    free(h2v);
+    free(cmb);
+    free(lsd);
+    free(valid);
+    if (plan) destroy_rfft_plan(plan);
+    return rc;
+}

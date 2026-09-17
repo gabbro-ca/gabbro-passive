@@ -6,4 +6,5 @@
 | tool | summary |
 |---|---|
 | [gbellipticity](ellipticity.md) | Rayleigh-wave H/V from xcorr's rotated ZR, RZ, and ZZ blocks. |
+| [gbhvsr](hvsr.md) | Multitaper H/V spectral ratio per receiver from three windowed components. |
 | [gbxcorr](xcorr.md) | Cross-correlate ambient windows between stations, stacked. |
