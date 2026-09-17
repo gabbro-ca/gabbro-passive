@@ -21,7 +21,7 @@ O'Connell's IDL workflow (Zenodo, CC-BY-4.0), by way of the
 maintainer's C port, with the audit's finding 4 honoured: **one
 numerical core, two backends** (`hvsr_cpu.c` now, `hvsr_cuda.cu`
 later), never the 683-line twins of the tree. **The cuda backend landed
-2026-09-17** (`hvsr_cuda.cu`): the `[device]` table lists both, so
+2026-09-16** (`hvsr_cuda.cu`, built and gated on a Wendian V100): the `[device]` table lists both, so
 `device=auto|cpu|cuda` is generated; the card does the taper
 products and the transforms (cuFFT, batched over components,
 tapers, and windows, receivers in batches sized to the card) and
