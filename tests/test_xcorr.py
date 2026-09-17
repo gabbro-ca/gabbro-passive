@@ -439,6 +439,56 @@ def body(h):
     close('A6 sym does not change the curve', h.read('a6b.rsf'),
           reference_rms(X))
 
+    ## ---- A9: the batches -------------------------------------------
+    ## a budget too small for one master's rows cuts the masters into
+    ## batches of one, each a pass over the input, and too small for
+    ## the product places every trace in the file by seek; the answer
+    ## is the one-batch answer, bit for bit, on every path that
+    ## changes the placing: the shortcut's fill, lags, a subset, the
+    ## curve.
+    X3 = fixture(rng, 3, nwin=7, ntime=ntime)
+    p3 = [h.write(f'b3{c}.rsf', X3[c], d1=df, keys={'fft1_n': ntime})
+          for c in range(3)]
+    X1 = fixture(rng, 1, nwin=7, ntime=ntime)
+    p1 = [h.write('b1.rsf', X1[0], d1=df, keys={'fft1_n': ntime})]
+    for paths, argv, tag in [
+            (p1, [], 'one'),
+            (p1, ['domain=time'], 'one time'),
+            (p1, [f'masters={mp}'], 'one subset'),
+            (p3, ['rotate=y', f'recs={rpath}'], 'three rotate sym'),
+            (p3, ['rotate=y', f'recs={rpath}', 'domain=time'],
+             'three rotate sym time'),
+            (p3, ['rotate=y', f'recs={rpath}', 'sym=n'], 'three no sym'),
+            (p3, ['rotate=y', f'recs={rpath}', 'decon=y', 'eps=1e-3'],
+             'three decon'),
+            (p3, ['domain=time', 'rms=y', 'rmsout=b_rms1.rsf'],
+             'three time rms')]:
+        o1 = h.out()
+        o2 = h.out()
+        h.run(paths + [f'out={o1}'] + argv)
+        r = h.run(paths + [f'out={o2}', 'mem=1e-7'] +
+                  [a.replace('b_rms1', 'b_rms2') for a in argv])
+        check(f'A9 batches said so: {tag}', b'batches' in r.stderr,
+              r.stderr.decode())
+        check(f'A9 batches equal one batch: {tag}',
+              np.array_equal(h.read(o1), h.read(o2)))
+        if 'rms=y' in argv:
+            check('A9 batches sum the rms partials',
+                  np.array_equal(h.read('b_rms1.rsf'), h.read('b_rms2.rsf')))
+    ## a second pass needs a file; a product out of order needs a file.
+    pk = open(h.work / 'b1.rsf', 'rb').read()
+    r = subprocess.run([h.bin, '-', f'out={h.out()}', 'mem=1e-7',
+                        'device=cpu'], input=pk, capture_output=True,
+                       env=h.env, cwd=h.work)
+    check('A9 a pipe cannot feed two batches',
+          r.returncode != 0 and b'read twice' in r.stderr, r.stderr.decode())
+    r = subprocess.run([h.bin, str(h.work / 'b1.rsf'), 'mem=1e-7',
+                        'device=cpu'], capture_output=True, env=h.env,
+                       cwd=h.work)
+    check('A9 stdout cannot take the product out of order',
+          r.returncode != 0 and b'name out= a file' in r.stderr,
+          r.stderr.decode())
+
     ## ---- refusals and the device story ----------------------------
     p = h.write('ref.rsf', X[0], d1=df)
     r = h.run([p, f'out={h.out()}', 'rotate=y'], expect_fail=True)

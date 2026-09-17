@@ -35,6 +35,13 @@ energy arriving at the master later. rms=y also writes the
 convergence curve of the stack to rmsout=. The tool never windows,
 tapers, or whitens; that is the QC chain upstream.
 
+Memory: the masters run in batches sized to what the backend holds
+(mem= on the cpu, the cards' free memory on cuda), one pass over
+the input per batch, so a second batch needs inputs that are
+files. The product lives in memory when a quarter of mem= holds
+it, else each trace is written at its place in out= as it is
+finished, which needs out= to be a file.
+
 ## Inputs
 
 | input | count | format | meaning |
@@ -56,6 +63,7 @@ tapers, or whitens; that is the QC chain upstream.
 | `rmsout=` | string | `-` | where rms=y writes the curve: float, one value per window count |
 | `recs=` | string | `-` | station coordinates: float, n1=2 (x, y in meters), n2=receivers; required by rotate=y |
 | `masters=` | string | `-` | int, 0-based receiver indices to use as masters; default every receiver |
+| `mem=` | float | 70 percent of the memory limit | gigabytes the tool may hold at once, which sizes the master batches on the cpu and the product's home on both backends; the default is 70 percent of the tightest of the cgroup, SLURM, and node limits |
 | `ngpu=` | int | 0 | cuda backend: devices to use, 0 means all visible |
 | `device=` | string | auto | backend: auto runs the gpu when one is usable, else the cpu with a stderr notice; cuda requires the gpu or refuses; cpu forces the cpu path |
 

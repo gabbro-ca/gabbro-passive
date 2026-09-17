@@ -36,23 +36,31 @@
  * requirements: every window is read once by main.c's reader into a
  * pinned host buffer and broadcast to every device, double-buffered
  * against the copies; masters are partitioned by balanced pair count
- * (greedy, longest remaining row first); under the shortcut a device
- * computes only the pairs r >= m and main.c fills the rest by the
- * involution; the RMS diagnostic is reduced per device and summed on
- * the host at the end.
+ * (greedy, longest remaining row first) within what each device's
+ * memory holds; under the shortcut a device computes only the pairs
+ * r >= m and main.c fills the rest by the involution; the RMS
+ * diagnostic is reduced per device and summed on the host.
+ *
+ * the batch of masters (spec sect. 7, the 2026-09-17 addendum) is
+ * main.c's: this backend says how many masters the devices hold at
+ * once, from their free memory less a fifth of headroom, and runs
+ * one pass per batch. a device's accumulator is its share of the
+ * batch, [nblocks][nm_dev][nr][nfreq] float2, and leaves the card
+ * one row at a time, widened to double for the sink; no host buffer
+ * holds more than one row of the stack.
  *
  * windows travel in batches: a thread owns one (pair, frequency),
  * sums the batch in registers, and touches its accumulators once per
  * batch rather than once per window. the batch length depends on the
- * shape alone, never on the device count, so ngpu=1 and ngpu=2 run
- * identical arithmetic per element (the spec's rtol 1e-6 between
- * them). the RMS curve needs the running norm after every window, so
- * rms=y sets the batch to one window.
+ * shape and the host budget alone, never on the device count, so
+ * ngpu=1 and ngpu=2 run identical arithmetic per element (the spec's
+ * rtol 1e-6 between them). the RMS curve needs the running norm after
+ * every window, so rms=y sets the batch to one window.
  *
  * deferred, per the handover: the pread plus POSIX_FADV_DONTNEED
  * streaming read (the reader is main.c's, over the core's file
  * layer), and a per-device inverse FFT for domain=time (the host
- * transform runs once after the stack, shared with the cpu path). */
+ * transform runs per row in main.c, shared with the cpu path). */
 
 #include <cuda_runtime.h>
 #include <math.h>
@@ -66,8 +74,10 @@
 #define BATCH_BYTES    (256u << 20)          /* cap on one host slab  */
 #define THREADS        128                   /* per block, along f    */
 #define MAX_GRID_Y     65535
+#define MAX_DEV        64
+#define HEADROOM       0.8                   /* of a device's free    */
 
-/* one device's share of the plan and its memory. */
+/* one device's share of the batch and its memory. */
 struct dev_state {
     int           id;
     cudaStream_t  stream;
@@ -79,7 +89,6 @@ struct dev_state {
     float2       *rot;               /* [npair] (cos, sin) per pair   */
     float        *pref;              /* [ncomp * nfreq]               */
     double       *ss;                /* [nwin] rms partials           */
-    int          *mi_of;             /* host: [nm_dev] global slot    */
     int           nm_dev, npair;
 };
 
@@ -87,12 +96,15 @@ struct run_state {
     dev_state  *dev;
     int         ndev;
     float2     *host[2];             /* pinned, [nb][ncomp][nr][nfreq] */
-    float2     *stage;               /* host, one device's acc         */
-    double     *sshost;              /* host, [nwin]                   */
+    float2     *stage;               /* host, one row [nr][nfreq]      */
+    double     *rowd;                /* host, the row widened          */
+    double     *part;                /* host, [nwin] one device's ss   */
     float      *pref32;              /* host, [ncomp * nfreq]          */
-    int2       *pairs;               /* host scratch, [nm * nr]        */
-    float2     *rot;                 /* host scratch, [nm * nr]        */
-    int        *mrecv;               /* host scratch, [nm]             */
+    int2       *pairs;               /* host scratch, [nb * nr]        */
+    float2     *rot;                 /* host scratch, [nb * nr]        */
+    int        *mrecv;               /* host scratch, [nb]             */
+    int        *owner;               /* host, [nb] device of master    */
+    int        *local;               /* host, [nb] slot on its device  */
 };
 
 #define CK(call) do {                                                  \
@@ -225,25 +237,157 @@ __global__ void rms_kernel(const float2 *__restrict__ acc, int zb,
     if (threadIdx.x == 0) atomicAdd(ss, part[0]);
 }
 
-/* ---- host code ------------------------------------------------ */
+/* ---- host code: sizing ---------------------------------------- */
+
+/* the devices in use: every visible one, or ngpu= of them, never
+ * more than the masters. */
+static int device_count(const xcorr_plan *p, int *ndev,
+                        char *msg, size_t msgn)
+{
+    int nvis = 0;
+
+    CK(cudaGetDeviceCount(&nvis));
+    if (nvis < 1) {
+        snprintf(msg, msgn, "no cuda device found");
+        return -1;
+    }
+    if (p->ngpu < 0 || p->ngpu > nvis) {
+        snprintf(msg, msgn, "ngpu=%d but %d cuda device%s visible",
+                 p->ngpu, nvis, nvis == 1 ? " is" : "s are");
+        return -1;
+    }
+    *ndev = p->ngpu == 0 ? nvis : p->ngpu;
+    if (*ndev > MAX_DEV) *ndev = MAX_DEV;
+    if (*ndev > p->nm)   *ndev = p->nm;
+    return 0;
+}
+
+/* the window batch: shape-dependent (see the file comment), one
+ * window under rms=y, and never more pinned host memory than half
+ * the budget. */
+static int window_batch(const xcorr_plan *p)
+{
+    const size_t wsize = (size_t)p->nr * p->nfreq * (size_t)p->ncomp;
+    int          nbatch;
+
+    nbatch = p->nwin < BATCH_WINDOWS ? p->nwin : BATCH_WINDOWS;
+    while (nbatch > 1 && (size_t)nbatch * wsize * sizeof(float2) > BATCH_BYTES)
+        nbatch--;
+    while (nbatch > 1 &&
+           (int64_t)(2 * (size_t)nbatch * wsize * sizeof(float2)) > p->budget / 2)
+        nbatch--;
+    if (p->rms) nbatch = 1;
+    return nbatch;
+}
+
+/* a device's bytes: per master the accumulator rows, the pair list,
+ * and the rotation table; fixed, the two window buffers and the
+ * small tables. */
+static int64_t master_bytes(const xcorr_plan *p)
+{
+    const int64_t row = (int64_t)p->nr * p->nfreq;
+
+    return (int64_t)p->ncomp * p->ncomp * row * (int64_t)sizeof(float2) +
+           (int64_t)p->nr * (int64_t)(sizeof(int2) + sizeof(float2)) +
+           (int64_t)sizeof(int);
+}
+
+static int64_t fixed_bytes(const xcorr_plan *p, int nbatch)
+{
+    const int64_t wsize = (int64_t)p->nr * p->nfreq * p->ncomp;
+
+    return 2 * (int64_t)nbatch * wsize * (int64_t)sizeof(float2) +
+           (int64_t)p->ncomp * p->nfreq * (int64_t)sizeof(float) +
+           (int64_t)p->nwin * (int64_t)sizeof(double);
+}
+
+/* masters device d holds beside the window buffers, from its free
+ * memory less the headroom; zero when not even one. */
+static int device_cap(const xcorr_plan *p, int d, int nbatch, int *cap,
+                      char *msg, size_t msgn)
+{
+    size_t  freeb = 0, totalb = 0;
+    int64_t usable;
+
+    CK(cudaSetDevice(d));
+    CK(cudaMemGetInfo(&freeb, &totalb));
+    usable = (int64_t)((double)freeb * HEADROOM) - fixed_bytes(p, nbatch);
+    *cap   = usable > 0 ? (int)(usable / master_bytes(p)) : 0;
+    if (*cap > p->nm) *cap = p->nm;
+    return 0;
+}
+
+/* the plan the batch runs under: the devices, the window batch,
+ * and each device's capacity. a device that cannot hold one master
+ * beside the window batch gets the batch dropped to one window for
+ * every device (the arithmetic stays the same across devices), and
+ * a device that still cannot is the failure named. */
+static int size_up(const xcorr_plan *p, int *ndev, int *nbatch, int *cap,
+                   char *msg, size_t msgn)
+{
+    int d, tries;
+
+    if (device_count(p, ndev, msg, msgn) != 0) return -1;
+    *nbatch = window_batch(p);
+    for (tries = 0; tries < 2; tries++) {
+        int short_dev = -1;
+
+        for (d = 0; d < *ndev; d++) {
+            if (device_cap(p, d, *nbatch, &cap[d], msg, msgn) != 0) return -1;
+            if (cap[d] < 1 && short_dev < 0) short_dev = d;
+        }
+        if (short_dev < 0) return 0;
+        if (*nbatch == 1) {
+            snprintf(msg, msgn, "cuda device %d cannot hold one master's "
+                     "rows (%.1f GB) beside one window", short_dev,
+                     (double)master_bytes(p) / 1073741824.0);
+            return -1;
+        }
+        *nbatch = 1;
+    }
+    return 0;
+}
+
+extern "C" int xcorr_cuda_capacity(const xcorr_plan *p, char *msg,
+                                   size_t msgn)
+{
+    int     cap[MAX_DEV];
+    int     ndev, nbatch, d;
+    int64_t total = 0;
+
+    if (size_up(p, &ndev, &nbatch, cap, msg, msgn) != 0) return -1;
+    for (d = 0; d < ndev; d++) total += cap[d];
+    if (total > p->nm) total = p->nm;
+    return (int)total;
+}
+
+/* ---- host code: the batch ------------------------------------- */
 
 /* masters to devices by balanced summed row length (spec sect. 7):
- * rows sorted longest first, each to the least loaded device. the
- * row of master m is nr - m under the shortcut, nr otherwise. */
-static void partition(const xcorr_plan *p, int ndev, int *owner)
+ * rows sorted longest first, each to the least loaded device with
+ * room for it. the row of master m is nr - m under the shortcut, nr
+ * otherwise. */
+static int partition(const xcorr_plan *p, int m0, int nb, int ndev,
+                     const int *cap, int *owner, int *local,
+                     char *msg, size_t msgn)
 {
-    int    *order = (int *)malloc((size_t)p->nm * sizeof *order);
-    int64_t load[64];
-    int     k, d, mi;
+    int    *order = (int *)malloc((size_t)nb * sizeof *order);
+    int64_t load[MAX_DEV];
+    int     count[MAX_DEV];
+    int     k, d;
 
-    for (mi = 0; mi < p->nm; mi++) order[mi] = mi;
+    if (order == NULL) {
+        snprintf(msg, msgn, "out of memory");
+        return -1;
+    }
+    for (k = 0; k < nb; k++) order[k] = k;
     /* insertion sort by row length, descending, stable */
-    for (k = 1; k < p->nm; k++) {
+    for (k = 1; k < nb; k++) {
         int cur = order[k], j = k - 1;
-        int64_t lc = p->sym_on ? p->nr - p->masters[cur] : p->nr;
+        int64_t lc = p->sym_on ? p->nr - p->masters[m0 + cur] : p->nr;
 
         while (j >= 0) {
-            int64_t lj = p->sym_on ? p->nr - p->masters[order[j]] : p->nr;
+            int64_t lj = p->sym_on ? p->nr - p->masters[m0 + order[j]] : p->nr;
 
             if (lj >= lc) break;
             order[j + 1] = order[j];
@@ -251,17 +395,28 @@ static void partition(const xcorr_plan *p, int ndev, int *owner)
         }
         order[j + 1] = cur;
     }
-    for (d = 0; d < ndev; d++) load[d] = 0;
-    for (k = 0; k < p->nm; k++) {
-        int     mi  = order[k];
-        int     best = 0;
-        int64_t row = p->sym_on ? p->nr - p->masters[mi] : p->nr;
+    for (d = 0; d < ndev; d++) { load[d] = 0; count[d] = 0; }
+    for (k = 0; k < nb; k++) {
+        int     cur  = order[k];
+        int     best = -1;
+        int64_t row  = p->sym_on ? p->nr - p->masters[m0 + cur] : p->nr;
 
-        for (d = 1; d < ndev; d++) if (load[d] < load[best]) best = d;
-        owner[mi]   = best;
-        load[best] += row;
+        for (d = 0; d < ndev; d++)
+            if (count[d] < cap[d] && (best < 0 || load[d] < load[best]))
+                best = d;
+        if (best < 0) {
+            free(order);
+            snprintf(msg, msgn, "the devices' free memory shrank since "
+                     "the batch was sized");
+            return -1;
+        }
+        owner[cur]   = best;
+        local[cur]   = count[best];
+        load[best]  += row;
+        count[best] += 1;
     }
     free(order);
+    return 0;
 }
 
 static void teardown(run_state *rs)
@@ -284,16 +439,18 @@ static void teardown(run_state *rs)
         if (ds->pref)  cudaFree(ds->pref);
         if (ds->ss)    cudaFree(ds->ss);
         if (ds->stream) cudaStreamDestroy(ds->stream);
-        free(ds->mi_of);
     }
     for (k = 0; k < 2; k++) if (rs->host[k]) cudaFreeHost(rs->host[k]);
     free(rs->dev);
     free(rs->stage);
-    free(rs->sshost);
+    free(rs->rowd);
+    free(rs->part);
     free(rs->pref32);
     free(rs->pairs);
     free(rs->rot);
     free(rs->mrecv);
+    free(rs->owner);
+    free(rs->local);
     (void)cudaGetLastError();
 }
 
@@ -306,8 +463,8 @@ static void launch(const dev_state *ds, const xcorr_plan *p, int nb,
         ds->rot, p->rotate, p->decon, eps, ds->pref, ds->nm_dev, ds->acc);
 }
 
-static int run(const xcorr_plan *p, run_state *rs, double *accd,
-               float *rmscurve, char *msg, size_t msgn)
+static int run(const xcorr_plan *p, run_state *rs, int m0, int nbm,
+               char *msg, size_t msgn)
 {
     const int     ncomp   = p->ncomp;
     const int     nfreq   = p->nfreq;
@@ -316,49 +473,36 @@ static int run(const xcorr_plan *p, run_state *rs, double *accd,
     const size_t  slab    = (size_t)nr * nfreq;          /* per component */
     const size_t  wsize   = slab * (size_t)ncomp;        /* per window    */
     const float   eps     = (float)p->eps;
-    int          *owner   = NULL;
-    int           nvis = 0, ndev, nb = 0, nbatch, d, k, mi, r, c, f, w;
+    int           cap[MAX_DEV];
+    int           ndev, nb = 0, nbatch, d, k, r, c, f, w, b;
     dim3          grid;
 
-    CK(cudaGetDeviceCount(&nvis));
-    if (nvis < 1) {
-        snprintf(msg, msgn, "no cuda device found");
-        return -1;
-    }
-    if (p->ngpu < 0 || p->ngpu > nvis) {
-        snprintf(msg, msgn, "ngpu=%d but %d cuda device%s visible",
-                 p->ngpu, nvis, nvis == 1 ? " is" : "s are");
-        return -1;
-    }
-    ndev = p->ngpu == 0 ? nvis : p->ngpu;
-    if (ndev > 64) ndev = 64;
-    if (ndev > p->nm) ndev = p->nm;
+    if (size_up(p, &ndev, &nbatch, cap, msg, msgn) != 0) return -1;
 
-    /* the batch: shape-dependent only (see the file comment). */
-    nbatch = p->nwin < BATCH_WINDOWS ? p->nwin : BATCH_WINDOWS;
-    while (nbatch > 1 && (size_t)nbatch * wsize * sizeof(float2) > BATCH_BYTES)
-        nbatch--;
-    if (p->rms) nbatch = 1;
-
-    rs->ndev = ndev;
-    rs->dev  = (dev_state *)calloc((size_t)ndev, sizeof *rs->dev);
-    owner    = (int *)malloc((size_t)p->nm * sizeof *owner);
-    rs->pairs  = (int2 *)malloc((size_t)p->nm * nr * sizeof *rs->pairs);
-    rs->rot    = (float2 *)malloc((size_t)p->nm * nr * sizeof *rs->rot);
-    rs->mrecv  = (int *)malloc((size_t)p->nm * sizeof *rs->mrecv);
+    rs->ndev   = ndev;
+    rs->dev    = (dev_state *)calloc((size_t)ndev, sizeof *rs->dev);
+    rs->owner  = (int *)malloc((size_t)nbm * sizeof *rs->owner);
+    rs->local  = (int *)malloc((size_t)nbm * sizeof *rs->local);
+    rs->pairs  = (int2 *)malloc((size_t)nbm * nr * sizeof *rs->pairs);
+    rs->rot    = (float2 *)malloc((size_t)nbm * nr * sizeof *rs->rot);
+    rs->mrecv  = (int *)malloc((size_t)nbm * sizeof *rs->mrecv);
     rs->pref32 = (float *)calloc((size_t)ncomp * nfreq, sizeof *rs->pref32);
-    rs->sshost = (double *)calloc((size_t)p->nwin, sizeof *rs->sshost);
-    if (rs->dev == NULL || owner == NULL || rs->pairs == NULL ||
-        rs->rot == NULL || rs->mrecv == NULL || rs->pref32 == NULL ||
-        rs->sshost == NULL) {
-        free(owner);
+    rs->stage  = (float2 *)malloc(slab * sizeof *rs->stage);
+    rs->rowd   = (double *)malloc(2 * slab * sizeof *rs->rowd);
+    rs->part   = (double *)malloc((size_t)p->nwin * sizeof *rs->part);
+    if (rs->dev == NULL || rs->owner == NULL || rs->local == NULL ||
+        rs->pairs == NULL || rs->rot == NULL || rs->mrecv == NULL ||
+        rs->pref32 == NULL || rs->stage == NULL || rs->rowd == NULL ||
+        rs->part == NULL) {
         snprintf(msg, msgn, "out of memory");
         return -1;
     }
     if (p->decon)
         for (c = 0; c < ncomp * nfreq; c++)
             rs->pref32[c] = (float)p->pref[c];
-    partition(p, ndev, owner);
+    if (partition(p, m0, nbm, ndev, cap, rs->owner, rs->local,
+                  msg, msgn) != 0)
+        return -1;
 
     for (k = 0; k < 2; k++)
         CK(cudaHostAlloc((void **)&rs->host[k],
@@ -369,7 +513,7 @@ static int run(const xcorr_plan *p, run_state *rs, double *accd,
      * its accumulator, its window buffers. */
     for (d = 0; d < ndev; d++) {
         dev_state *ds = &rs->dev[d];
-        size_t     stage_n;
+        size_t     acc_n;
 
         ds->id = d;
         CK(cudaSetDevice(d));
@@ -381,22 +525,15 @@ static int run(const xcorr_plan *p, run_state *rs, double *accd,
                           (size_t)nbatch * wsize * sizeof(float2)));
         }
         ds->nm_dev = 0;
-        for (mi = 0; mi < p->nm; mi++) if (owner[mi] == d) ds->nm_dev++;
-        ds->mi_of = (int *)malloc((size_t)ds->nm_dev * sizeof *ds->mi_of);
-        if (ds->mi_of == NULL) {
-            free(owner);
-            snprintf(msg, msgn, "out of memory");
-            return -1;
-        }
-        k = 0;
-        ds->npair = 0;
-        for (mi = 0; mi < p->nm; mi++) {
-            const int m = p->masters[mi];
+        ds->npair  = 0;
+        for (k = 0; k < nbm; k++) {
+            const int m = p->masters[m0 + k];
 
-            if (owner[mi] != d) continue;
-            ds->mi_of[k] = mi;
+            if (rs->owner[k] != d) continue;
+            rs->mrecv[rs->local[k]] = m;
+            ds->nm_dev++;
             for (r = p->sym_on ? m : 0; r < nr; r++) {
-                rs->pairs[ds->npair] = make_int2(k, r);
+                rs->pairs[ds->npair] = make_int2(rs->local[k], r);
                 if (p->rotate) {
                     const double th = xcorr_pair_angle(p, m, r);
 
@@ -405,16 +542,13 @@ static int run(const xcorr_plan *p, run_state *rs, double *accd,
                 }
                 ds->npair++;
             }
-            k++;
         }
-        stage_n = (size_t)nblocks * ds->nm_dev * slab;
-        CK(cudaMalloc((void **)&ds->acc, stage_n * sizeof(float2)));
-        CK(cudaMemset(ds->acc, 0, stage_n * sizeof(float2)));
+        acc_n = (size_t)nblocks * ds->nm_dev * slab;
+        CK(cudaMalloc((void **)&ds->acc, acc_n * sizeof(float2)));
+        CK(cudaMemset(ds->acc, 0, acc_n * sizeof(float2)));
         CK(cudaMalloc((void **)&ds->pairs, (size_t)ds->npair * sizeof(int2)));
         CK(cudaMemcpy(ds->pairs, rs->pairs, (size_t)ds->npair * sizeof(int2),
                       cudaMemcpyHostToDevice));
-        for (k = 0; k < ds->nm_dev; k++)
-            rs->mrecv[k] = p->masters[ds->mi_of[k]];
         CK(cudaMalloc((void **)&ds->mrecv, (size_t)ds->nm_dev * sizeof(int)));
         CK(cudaMemcpy(ds->mrecv, rs->mrecv, (size_t)ds->nm_dev * sizeof(int),
                       cudaMemcpyHostToDevice));
@@ -434,15 +568,14 @@ static int run(const xcorr_plan *p, run_state *rs, double *accd,
             CK(cudaMemset(ds->ss, 0, (size_t)p->nwin * sizeof(double)));
         }
     }
-    free(owner);
-    owner = NULL;
 
     grid.x = (unsigned)((nfreq + THREADS - 1) / THREADS);
     grid.z = 1;
 
     /* the stream of batches: read once into the free host buffer,
      * broadcast to every device, launch; the event on each device
-     * guards the host buffer's reuse two batches later. */
+     * guards the host buffer's reuse two batches later, and the
+     * device buffer's reuse is the stream's own order. */
     for (w = 0, k = 0; w < p->nwin; w += nb, k++) {
         float2 *hb = rs->host[k & 1];
         int     i;
@@ -484,71 +617,58 @@ static int run(const xcorr_plan *p, run_state *rs, double *accd,
             }
         }
     }
-
-    /* gather: each device's float32 accumulator widens into the host
-     * double complex volume at its masters' slots; the rms partials
-     * sum across devices. */
     for (d = 0; d < ndev; d++) {
-        dev_state *ds = &rs->dev[d];
-        size_t     stage_n = (size_t)nblocks * ds->nm_dev * slab;
-        int        b;
+        CK(cudaSetDevice(rs->dev[d].id));
+        CK(cudaStreamSynchronize(rs->dev[d].stream));
+    }
 
-        CK(cudaSetDevice(ds->id));
-        CK(cudaStreamSynchronize(ds->stream));
-        free(rs->stage);
-        rs->stage = (float2 *)malloc(stage_n * sizeof(float2));
-        if (rs->stage == NULL) {
-            snprintf(msg, msgn, "out of memory");
-            return -1;
-        }
-        CK(cudaMemcpy(rs->stage, ds->acc, stage_n * sizeof(float2),
-                      cudaMemcpyDeviceToHost));
-        for (b = 0; b < nblocks; b++) {
-            for (k = 0; k < ds->nm_dev; k++) {
-                const float2 *src = rs->stage + ((size_t)b * ds->nm_dev + k) * slab;
-                double       *dst = accd + 2 * (((size_t)b * p->nm + ds->mi_of[k]) * slab);
+    /* the rows out, in the output's order (block, then master): each
+     * leaves its device as float2, widens on the host, and goes to
+     * the sink; the rms partials sum across devices. */
+    for (b = 0; b < nblocks; b++) {
+        for (k = 0; k < nbm; k++) {
+            const dev_state *ds  = &rs->dev[rs->owner[k]];
+            const float2    *src = ds->acc +
+                ((size_t)b * ds->nm_dev + rs->local[k]) * slab;
 
-                for (r = 0; r < nr; r++) {
-                    for (f = 0; f < nfreq; f++) {
-                        const size_t at = (size_t)r * nfreq + f;
+            CK(cudaSetDevice(ds->id));
+            CK(cudaMemcpy(rs->stage, src, slab * sizeof(float2),
+                          cudaMemcpyDeviceToHost));
+            for (r = 0; r < nr; r++) {
+                for (f = 0; f < nfreq; f++) {
+                    const size_t at = (size_t)r * nfreq + f;
 
-                        dst[2 * at]     = src[at].x;
-                        dst[2 * at + 1] = src[at].y;
-                    }
+                    rs->rowd[2 * at]     = rs->stage[at].x;
+                    rs->rowd[2 * at + 1] = rs->stage[at].y;
                 }
             }
-        }
-        if (p->rms) {
-            double *part = (double *)malloc((size_t)p->nwin * sizeof *part);
-
-            if (part == NULL) {
-                snprintf(msg, msgn, "out of memory");
+            if (p->emit(p->ectx, b, m0 + k, rs->rowd) != 0) {
+                snprintf(msg, msgn, "placing block %d master %d failed",
+                         b, m0 + k);
                 return -1;
             }
-            if (cudaMemcpy(part, ds->ss, (size_t)p->nwin * sizeof(double),
-                           cudaMemcpyDeviceToHost) != cudaSuccess) {
-                free(part);
-                snprintf(msg, msgn, "cuda: copying the rms partials failed");
-                return -1;
-            }
-            for (w = 0; w < p->nwin; w++) rs->sshost[w] += part[w];
-            free(part);
         }
     }
-    if (p->rms)
-        for (w = 0; w < p->nwin; w++)
-            rmscurve[w] = (float)(sqrt(rs->sshost[w]) / (double)(w + 1));
+    if (p->rms) {
+        for (d = 0; d < ndev; d++) {
+            CK(cudaSetDevice(rs->dev[d].id));
+            CK(cudaMemcpy(rs->part, rs->dev[d].ss,
+                          (size_t)p->nwin * sizeof(double),
+                          cudaMemcpyDeviceToHost));
+            for (w = 0; w < p->nwin; w++) p->ss[w] += rs->part[w];
+        }
+    }
     return 0;
 }
 
-extern "C" int xcorr_cuda_run(const xcorr_plan *p, double *acc,
-                              float *rmscurve, char *msg, size_t msgn)
+extern "C" int xcorr_cuda_run(const xcorr_plan *p, int m0, int nb,
+                              char *msg, size_t msgn)
 {
     run_state rs;
     int       rc;
 
     memset(&rs, 0, sizeof rs);
-    rc = run(p, &rs, acc, rmscurve, msg, msgn);
+    rc = run(p, &rs, m0, nb, msg, msgn);
     teardown(&rs);
     return rc;
 }

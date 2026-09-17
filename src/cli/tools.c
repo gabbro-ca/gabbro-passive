@@ -205,6 +205,11 @@ static const gb_param params_xcorr[] = {
     { "masters", "string", NULL,
       "int, 0-based receiver indices to use as masters; default "
       "every receiver" },
+    { "mem",     "float",  "70 percent of the memory limit",
+      "gigabytes the tool may hold at once, which sizes the master "
+      "batches on the cpu and the product's home on both backends; "
+      "the default is 70 percent of the tightest of the cgroup, "
+      "SLURM, and node limits" },
     { "ngpu",    "int",    "0",
       "cuda backend: devices to use, 0 means all visible" },
     { "device",  "string", "auto",
@@ -235,7 +240,14 @@ static const char desc_xcorr[] =
     "domain=time inverse-transforms each block to lags: positive lag is\n"
     "energy arriving at the master later. rms=y also writes the\n"
     "convergence curve of the stack to rmsout=. The tool never windows,\n"
-    "tapers, or whitens; that is the QC chain upstream.\n";
+    "tapers, or whitens; that is the QC chain upstream.\n"
+    "\n"
+    "Memory: the masters run in batches sized to what the backend holds\n"
+    "(mem= on the cpu, the cards' free memory on cuda), one pass over\n"
+    "the input per batch, so a second batch needs inputs that are\n"
+    "files. The product lives in memory when a quarter of mem= holds\n"
+    "it, else each trace is written at its place in out= as it is\n"
+    "finished, which needs out= to be a file.\n";
 static const char *const usage_xcorr[] = {
     "" GB_CLI_PREFIX "xcorr Z.rsf out=c.rsf",
     "" GB_CLI_PREFIX "xcorr N.rsf E.rsf Z.rsf rotate=y recs=recs.rsf out=c.rsf",

@@ -49,6 +49,26 @@ confirms them or adds what the record does not show.
              vendored PocketFFT, compiled from the core checkout at
              the pin.
 
+### tools/xcorr/ (the master batches), docs/specs/xcorr-v1.md sect. 7 addendum
+- source:    the maintainer's design notes on the multi-GPU
+             cross-correlation of the surviving variant,
+             `~/xcorr_multigpu_notes.md` on the development
+             workstation (a prose description of the
+             parallelization strategy: masters partitioned across
+             devices, per-device inner batches sized from free
+             memory, one pass over the windows per batch, the
+             result assembled by global master offset, the RMS
+             partials reduced by host summation). the notes name
+             CWP_CTEAM files as the reference implementation; none
+             was opened.
+- consulted: 2026-09-17
+- by:        aaronjgirard
+- what:      the batch axis and its sizing, the pass per batch, and
+             the host-side assembly; the placing by row and the
+             on-arrival involution fill are this repository's own.
+- copied?:   no. strategy only, from prose; the code is written
+             against the spec and the existing backends.
+
 ### benchmarks/xcorr_roofline.py, docs/roofline/ (reconstructed)
 - source:    measurements of this repository's own stack kernel with
              NVIDIA Nsight Compute, on a Tesla V100-SXM2-32GB

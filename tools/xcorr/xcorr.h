@@ -24,18 +24,20 @@
 
 /* the two-backend shape of docs/specs/xcorr-v1.md sect. 1 and the
  * device story: main.c parses, validates, builds the decon reference,
- * fills the involution, and writes the output; a backend does the
- * stack over windows and nothing else. the cpu backend is the
- * reference and the fallback; the cuda backend is dispatch and memory
- * movement around the same arithmetic in float32.
+ * places every row of the product (and the rows the involution
+ * fills), and writes the output; a backend does the stack over
+ * windows for one batch of masters and nothing else. the cpu backend
+ * is the reference and the fallback; the cuda backend is dispatch
+ * and memory movement around the same arithmetic in float32.
  *
- * the accumulator layout, one linear rule shared by every stage:
- * ((block * nm + master) * nr + receiver) * nfreq + frequency, the
- * output's axis order (1 = frequency or lag, 2 = receiver, 3 = master,
- * 4 = block). a backend receives it as interleaved doubles (re, im),
- * which is the layout of a C99 double complex array, so the cpu
- * backend and main.c use it as one and the cuda backend, compiled as
- * C++, writes the pairs. */
+ * the batches (spec sect. 7, the 2026-09-17 addendum): the masters
+ * are cut into contiguous batches sized to what the backend's memory
+ * holds, each batch one pass over every window, and no host buffer
+ * ever holds the whole stack. a backend hands each finished row,
+ * (block, master) over [nr][nfreq], to main.c through the sink as
+ * interleaved doubles (re, im), which is the layout of a C99 double
+ * complex array, so the cpu backend passes its rows through and the
+ * cuda backend, compiled as C++, widens its float32 rows into it. */
 
 #ifndef GB_XCORR_H
 #define GB_XCORR_H
@@ -52,9 +54,17 @@ extern "C" {
 
 /* fills one window, every component, into slab: component c's
  * spectra sit at slab + c * nfreq * nr, receiver-major, frequency
- * fastest. windows are requested in order, 0 to nwin - 1, once each.
- * returns 0, or -1 after recording the failure in ctx. */
+ * fastest. windows are requested in order, 0 to nwin - 1, once per
+ * pass; a request for window 0 opens a pass, and a second pass
+ * rewinds the inputs. returns 0, or -1 after recording the failure
+ * in ctx. */
 typedef int (*xcorr_reader)(void *ctx, int w, gb_complex *slab);
+
+/* takes one finished row of the stack: block b, master slot mi
+ * (into the plan's masters), the row [nr][nfreq] interleaved (re,
+ * im). under the shortcut the receivers below the master are unset.
+ * returns 0, or -1 after recording the failure in ctx. */
+typedef int (*xcorr_sink)(void *ctx, int b, int mi, const double *row);
 
 typedef struct {
     int            ncomp;      /* components per station: 1, 3, or 4 */
@@ -66,14 +76,19 @@ typedef struct {
     int            rotate;     /* rotate horizontals per pair */
     int            decon;      /* divide by the master's power */
     int            sym_on;     /* compute r >= m only; main.c fills */
-    int            rms;        /* fill the convergence curve */
+    int            rms;        /* fill the convergence partials */
     double         eps;        /* decon water level, dimensionless */
     double         dth;        /* [rad] added to every pair azimuth */
     const float   *coords;     /* [2 * nr] x, y per receiver, or NULL */
     const double  *pref;       /* [ncomp * nfreq] mean master power */
     int            ngpu;       /* cuda: devices to use, 0 = all visible */
+    int64_t        budget;     /* host bytes the backend may hold */
     xcorr_reader   read;
     void          *ctx;
+    xcorr_sink     emit;
+    void          *ectx;
+    double        *ss;         /* [nwin] rms partials, summed across
+                                * batches and devices, when rms */
 } xcorr_plan;
 
 /* the pair azimuth (spec sect. 3): atan2 of receiver minus master,
@@ -96,15 +111,23 @@ static inline double xcorr_swap_sign(int rotate, int ci, int cj)
     return (h % 2 == 0) ? 1.0 : -1.0;
 }
 
-/* the stack. acc is [nblocks][nm][nr][nfreq] interleaved (re, im),
- * zeroed by the caller; rmscurve is [nwin] when p->rms, else NULL.
- * returns 0, or -1 with msg filled (a reader failure says so in msg
- * and leaves the detail in p->ctx). */
-int xcorr_cpu_run(const xcorr_plan *p, double *acc, float *rmscurve,
+/* the masters one batch holds: for the cpu backend within the
+ * plan's host budget, for the cuda backend within the devices' free
+ * memory (the host budget bounds its pinned window buffers). at
+ * least one, or -1 with msg filled. */
+int xcorr_cpu_capacity(const xcorr_plan *p, char *msg, size_t msgn);
+
+/* the stack over one batch: masters m0 to m0 + nb - 1 of the plan,
+ * one pass over every window, each finished row through p->emit,
+ * the rms partials added into p->ss. returns 0, or -1 with msg
+ * filled (a reader or sink failure says so in msg and leaves the
+ * detail in its ctx). */
+int xcorr_cpu_run(const xcorr_plan *p, int m0, int nb,
                   char *msg, size_t msgn);
 
 #ifdef GB_WITH_CUDA
-int xcorr_cuda_run(const xcorr_plan *p, double *acc, float *rmscurve,
+int xcorr_cuda_capacity(const xcorr_plan *p, char *msg, size_t msgn);
+int xcorr_cuda_run(const xcorr_plan *p, int m0, int nb,
                    char *msg, size_t msgn);
 #endif
 

@@ -33,7 +33,9 @@
 
 /* the reference the cpu/gpu agreement gate holds the cuda backend to,
  * and the path a machine without a card runs. accumulation is double
- * throughout (the spec's rtol 1e-6 against numpy rests on it). */
+ * throughout (the spec's rtol 1e-6 against numpy rests on it). the
+ * batch's accumulator is [nblocks][nb][nr][nfreq]; its rows go out
+ * through the sink when the pass is done. */
 
 #include <complex.h>
 #include <math.h>
@@ -65,22 +67,40 @@ static double complex comp_at(const gb_complex **raw, int64_t at,
                     : n * cth - e * sth;
 }
 
-int xcorr_cpu_run(const xcorr_plan *p, double *accd, float *rmscurve,
+int xcorr_cpu_capacity(const xcorr_plan *p, char *msg, size_t msgn)
+{
+    const int64_t row   = (int64_t)p->nr * p->nfreq;
+    const int64_t bpm   = (int64_t)p->ncomp * p->ncomp * row * 16;
+    const int64_t fixed = (int64_t)p->ncomp * row * 8;
+    int64_t       cap;
+
+    (void)msg;
+    (void)msgn;
+    cap = (p->budget - fixed) / bpm;
+    if (cap < 1) cap = 1;
+    if (cap > p->nm) cap = p->nm;
+    return (int)cap;
+}
+
+int xcorr_cpu_run(const xcorr_plan *p, int m0, int nb,
                   char *msg, size_t msgn)
 {
-    double complex *acc     = (double complex *)accd;
     const int       ncomp   = p->ncomp;
     const int       nfreq   = p->nfreq;
     const int       nr      = p->nr;
-    const int       nm      = p->nm;
     const int       nblocks = ncomp * ncomp;
     const int64_t   slabn   = (int64_t)nfreq * nr;
+    const int64_t   accn    = (int64_t)nblocks * nb * slabn;
+    double complex *acc;
     gb_complex     *slab;
-    int             w, mi, r, b, f, c, i, j;
+    int             w, k, r, b, f, c, i, j;
 
     slab = malloc((size_t)(slabn * ncomp) * sizeof *slab);
-    if (slab == NULL) {
+    acc  = calloc((size_t)accn, sizeof *acc);
+    if (slab == NULL || acc == NULL) {
         snprintf(msg, msgn, "out of memory");
+        free(slab);
+        free(acc);
         return -1;
     }
 
@@ -96,12 +116,13 @@ int xcorr_cpu_run(const xcorr_plan *p, double *accd, float *rmscurve,
         if (p->read(p->ctx, w, slab) != 0) {
             snprintf(msg, msgn, "reading window %d failed", w);
             free(slab);
+            free(acc);
             return -1;
         }
         for (c = 0; c < ncomp; c++) raw[c] = slab + (int64_t)c * slabn;
 
-        for (mi = 0; mi < nm; mi++) {
-            const int m  = p->masters[mi];
+        for (k = 0; k < nb; k++) {
+            const int m  = p->masters[m0 + k];
             const int r0 = p->sym_on ? m : 0;
 
             for (r = r0; r < nr; r++) {
@@ -115,7 +136,7 @@ int xcorr_cpu_run(const xcorr_plan *p, double *accd, float *rmscurve,
                 }
                 for (b = 0; b < nblocks; b++) {
                     double complex *dst = acc +
-                        (((int64_t)b * nm + mi) * nr + r) * nfreq;
+                        (((int64_t)b * nb + k) * nr + r) * nfreq;
 
                     i = b / ncomp;
                     j = b % ncomp;
@@ -143,31 +164,51 @@ int xcorr_cpu_run(const xcorr_plan *p, double *accd, float *rmscurve,
         /* the convergence curve (spec sect. 5): the running
          * Frobenius norm of the stacked single-component (or ZZ)
          * block over every pair and frequency, divided by the
-         * window count. under the shortcut the missing half mirrors
-         * the computed half in magnitude, so off-diagonal pairs
-         * count twice. */
+         * window count. this batch's masters contribute their
+         * pairs' squared norm to the partial; main.c takes the
+         * root over every batch. under the shortcut the missing
+         * half mirrors the computed half in magnitude, so
+         * off-diagonal pairs count twice. */
         if (p->rms) {
             const int zc = ncomp == 1 ? 0 : 2;
             const int zb = zc * ncomp + zc;
             double    ss = 0.0;
 
-            for (mi = 0; mi < nm; mi++) {
-                for (r = p->sym_on ? p->masters[mi] : 0; r < nr; r++) {
+            for (k = 0; k < nb; k++) {
+                const int m = p->masters[m0 + k];
+
+                for (r = p->sym_on ? m : 0; r < nr; r++) {
                     const double complex *src = acc +
-                        (((int64_t)zb * nm + mi) * nr + r) * nfreq;
+                        (((int64_t)zb * nb + k) * nr + r) * nfreq;
                     double rowss = 0.0;
 
                     for (f = 0; f < nfreq; f++)
                         rowss += creal(src[f]) * creal(src[f]) +
                                  cimag(src[f]) * cimag(src[f]);
-                    ss += (p->sym_on && r != p->masters[mi]) ? 2.0 * rowss
-                                                             : rowss;
+                    ss += (p->sym_on && r != m) ? 2.0 * rowss : rowss;
                 }
             }
-            rmscurve[w] = (float)(sqrt(ss) / (double)(w + 1));
+            p->ss[w] += ss;
+        }
+    }
+
+    /* the rows out, in the output's order: block, then master. */
+    for (b = 0; b < nblocks; b++) {
+        for (k = 0; k < nb; k++) {
+            const double *row = (const double *)(acc +
+                ((int64_t)b * nb + k) * nr * nfreq);
+
+            if (p->emit(p->ectx, b, m0 + k, row) != 0) {
+                snprintf(msg, msgn, "placing block %d master %d failed",
+                         b, m0 + k);
+                free(slab);
+                free(acc);
+                return -1;
+            }
         }
     }
 
     free(slab);
+    free(acc);
     return 0;
 }
