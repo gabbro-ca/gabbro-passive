@@ -1,0 +1,377 @@
+#!/usr/bin/env python3
+# the hvsr anchors: docs/specs/hvsr-v1.md sect. 3, H1 to H4.
+#
+# Written by Aaron Girard, Center for Wave Phenomena,
+# Colorado School of Mines, September 2026.
+#
+# Copyright 2026 The gabbro authors
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 The gabbro authors
+# Provenance: original work.
+'''
+the hvsr anchors: docs/specs/hvsr-v1.md sect. 3, H1 to H4.
+
+H1 holds the tapers the tool writes to orthonormality, to the Thomson
+tridiagonal eigenproblem, to band concentration, and to scipy's dpss
+when scipy is importable. H2 runs three proportional components and
+holds every output to its closed form and to a numpy construction of
+the whole chain. H3 holds the STA/LTA rejection and the nmin= floor.
+H4 holds the Konno-Ohmachi smoothing to numpy. Then the refusals.
+
+    tests/test_hvsr.py --build build --core <core checkout>
+'''
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+fails  = []
+checks = 0
+RTOL   = 1e-6
+
+
+def check(name, ok, detail=''):
+    global checks
+    checks += 1
+    if not ok:
+        fails.append(name)
+        print(f'FAIL {name}\n  {detail}', file=sys.stderr)
+
+
+class harness:
+    def __init__(self, build, core, work):
+        self.bin  = str(Path(build).resolve() / 'gbhvsr')
+        self.work = Path(work)
+        self.env  = dict(os.environ, GB_DATAPATH=str(self.work / 'datapath'))
+        (self.work / 'datapath').mkdir(parents=True, exist_ok=True)
+        sys.path.insert(0, str(Path(core) / 'python'))
+        from gabbro.io import rsf
+        self.rsf = rsf
+        self.n = 0
+
+    def write(self, name, arr, d1=1.0):
+        '''arr in numpy order (windows, receivers, samples).'''
+        path = self.work / name
+        axes = [(arr.shape[-1], d1, 0.0)] + \
+               [(n, 1.0, 0.0) for n in arr.shape[-2::-1]]
+        with self.rsf.create(path, axes, dtype='float32', pack=True) as g:
+            g[:] = arr.astype('=f4')
+        return str(path)
+
+    def run(self, args, expect_fail=False):
+        p = subprocess.run([self.bin] + args, capture_output=True,
+                           env=self.env, cwd=self.work)
+        if expect_fail:
+            return p
+        if p.returncode != 0:
+            raise RuntimeError(f'hvsr {" ".join(args)}: {p.stderr.decode()}')
+        return p
+
+    def out(self):
+        self.n += 1
+        return f'out{self.n}.rsf'
+
+    def read(self, name):
+        return self.rsf.open(self.work / name)
+
+
+## ---- numpy constructions of sect. 1 -------------------------------------
+
+def ko_smooth(y, f0, df, b):
+    if b <= 0:
+        return y.copy()
+    n = len(y)
+    f = f0 + df * np.arange(n)
+    out = y.copy()
+    for ic in range(n):
+        fc = f[ic]
+        if fc <= 0:
+            continue
+        m = f > 0
+        x = b * np.log10(f[m] / fc)
+        w = np.where(np.abs(x) < 1e-6, 1.0, (np.sin(x) / np.where(np.abs(x) < 1e-6, 1.0, x)) ** 4)
+        out[ic] = np.sum(w * y[m]) / np.sum(w)
+    return out
+
+
+def stalta_max(x, sta_n, lta_n):
+    n = len(x)
+    if n < lta_n:
+        return -1.0
+    c = np.concatenate([[0.0], np.cumsum(np.abs(x.astype('=f8')))])
+    i = np.arange(lta_n, n + 1)
+    lta = (c[i] - c[i - lta_n]) / lta_n
+    sta = (c[i] - c[i - sta_n]) / sta_n
+    if np.any(lta < 1e-12):
+        return -1.0
+    return float(np.max(sta / lta))
+
+
+def chain(z, h1, h2, tapers, d1, fmin, fmax, sta, lta, sthr, nmin, kob, mode):
+    '''the whole chain in numpy; z, h1, h2 are (windows, receivers, n1).'''
+    n3, n2, n1 = z.shape
+    nf = n1 // 2 + 1
+    df = 1.0 / (n1 * d1)
+    ilo = int(np.ceil(fmin / df - 1e-9))
+    ihi = int(np.floor(fmax / df + 1e-9))
+    ilo, ihi = max(ilo, 0), min(ihi, nf - 1)
+    nfreq = ihi - ilo + 1
+    sta_n = max(1, int(sta / d1))
+    lta_n = int(lta / d1)
+    lta_n = min(max(lta_n, sta_n + 1), n1)
+    sta_n = min(sta_n, lta_n - 1)
+    comb = {'nakamura': lambda a, b: np.sqrt(a * a + b * b),
+            'geomean':  lambda a, b: np.sqrt(a * b),
+            'rms':      lambda a, b: np.sqrt(0.5 * (a * a + b * b)),
+            'max':      lambda a, b: np.maximum(a, b)}[mode]
+    out = np.zeros((4, n2, nfreq))
+    kept = np.zeros(n2, dtype=int)
+    for ir in range(n2):
+        hov = np.zeros((n3, nfreq, 2))
+        valid = np.zeros(n3, dtype=bool)
+        for iw in range(n3):
+            spec = []
+            for comp in (z, h1, h2):
+                s = np.abs(np.fft.rfft(comp[iw, ir].astype('=f8')[None, :] * tapers, axis=-1))
+                spec.append(s[:, ilo:ihi + 1])
+            vz = np.maximum(spec[0], 1e-30)
+            hov[iw, :, 0] = np.exp(np.mean(np.log(spec[1] / vz + 1e-300), axis=0))
+            hov[iw, :, 1] = np.exp(np.mean(np.log(spec[2] / vz + 1e-300), axis=0))
+            rs = [stalta_max(comp[iw, ir], sta_n, lta_n) for comp in (z, h1, h2)]
+            valid[iw] = all(r >= 0 for r in rs) and max(rs) <= sthr
+        nvalid = int(valid.sum())
+        kept[ir] = nvalid
+        if nvalid < nmin:
+            continue
+        f0 = ilo * df
+        a = np.exp(np.mean(np.log(hov[valid, :, 0] + 1e-300), axis=0))
+        b = np.exp(np.mean(np.log(hov[valid, :, 1] + 1e-300), axis=0))
+        a = ko_smooth(a, f0, df, kob)
+        b = ko_smooth(b, f0, df, kob)
+        c = comb(a, b)
+        lsd = np.zeros(nfreq)
+        if nvalid > 1:
+            cw = comb(hov[valid, :, 0], hov[valid, :, 1])
+            lsd = np.sqrt(np.mean((np.log(cw + 1e-300) - np.log(c + 1e-300)[None, :]) ** 2, axis=0))
+            lsd = ko_smooth(lsd, f0, df, kob)
+        out[0, ir] = c
+        out[1, ir] = a
+        out[2, ir] = b
+        out[3, ir] = lsd
+    return out, kept, ilo, df
+
+
+## ---- the anchors ----------------------------------------------------------
+
+def h1_tapers(h):
+    for n1 in (256, 1000):
+        z = np.random.default_rng(1).standard_normal((6, 1, n1))
+        zp = h.write(f'h1z{n1}.rsf', z, d1=0.01)
+        hp = h.write(f'h1h{n1}.rsf', 2 * z, d1=0.01)
+        o = h.out()
+        h.run([zp, f'h1={hp}', f'h2={hp}', f'out={o}', f'taperout=tap{n1}.rsf',
+               'ntaper=5', 'nw=3', 'fmin=1', 'fmax=40'])
+        T = np.array(h.read(f'tap{n1}.rsf').array, dtype='=f8')     # (5, n1)
+        G = T @ T.T
+        check(f'H1 n1={n1} tapers orthonormal',
+              np.allclose(G, np.eye(5), atol=1e-6), f'max off {np.abs(G - np.eye(5)).max()}')
+        w = 3.0 / n1
+        i = np.arange(n1)
+        d = np.cos(2 * np.pi * w) * ((n1 - 1) / 2.0 - i) ** 2
+        e = 0.5 * np.arange(1, n1) * (n1 - np.arange(1, n1))
+        Tm = np.diag(d) + np.diag(e, 1) + np.diag(e, -1)
+        lam = np.array([t @ Tm @ t for t in T])
+        res = [np.linalg.norm(Tm @ t - l * t) / np.linalg.norm(Tm @ t) for t, l in zip(T, lam)]
+        check(f'H1 n1={n1} each taper is an eigenvector of the Thomson matrix',
+              max(res) < 1e-5, f'max residual {max(res)}')
+        check(f'H1 n1={n1} eigenvalues descend', np.all(np.diff(lam) < 0), repr(lam))
+        f = np.fft.rfftfreq(4 * n1, 1.0)
+        conc = []
+        for t in T:
+            S = np.abs(np.fft.rfft(t, 4 * n1)) ** 2
+            conc.append(S[f <= w].sum() / S.sum())
+        check(f'H1 n1={n1} the first three tapers concentrate above 0.99',
+              all(c > 0.99 for c in conc[:3]), repr(conc))
+        try:
+            from scipy.signal.windows import dpss
+            D = dpss(n1, 3, 5)
+            ok = all(min(np.abs(D[k] - T[k]).max(), np.abs(D[k] + T[k]).max()) < 1e-5
+                     for k in range(5))
+            check(f'H1 n1={n1} tapers agree with scipy up to sign', ok)
+        except ImportError:
+            print('H1: scipy not importable, tapers unchecked against it',
+                  file=sys.stderr)
+
+
+def h2_known_ratio(h):
+    rng = np.random.default_rng(2)
+    n3, n2, n1 = 8, 3, 400
+    d1 = 0.01
+    base = np.cumsum(rng.standard_normal((n3, n2, n1)), axis=-1)
+    base -= base.mean(axis=-1, keepdims=True)
+    zp = h.write('h2z.rsf', base, d1=d1)
+    p1 = h.write('h2h1.rsf', 2 * base, d1=d1)
+    p2 = h.write('h2h2.rsf', 3 * base, d1=d1)
+    for mode, want in (('nakamura', np.sqrt(13.0)), ('geomean', np.sqrt(6.0)),
+                       ('rms', np.sqrt(6.5)), ('max', 3.0)):
+        o = h.out()
+        h.run([zp, f'h1={p1}', f'h2={p2}', f'out={o}', f'combine={mode}',
+               'fmin=1', 'fmax=40', 'kob=40', 'sthr=1e9'])
+        got = np.array(h.read(o).array, dtype='=f8')        # (4, n2, nfreq)
+        check(f'H2 {mode}: h1/v and h2/v are 2 and 3 everywhere',
+              np.allclose(got[1], 2.0, rtol=RTOL) and np.allclose(got[2], 3.0, rtol=RTOL),
+              f'{got[1].min()} {got[1].max()} {got[2].min()} {got[2].max()}')
+        check(f'H2 {mode}: combined is {want:.4f}',
+              np.allclose(got[0], want, rtol=RTOL), f'{got[0].min()} {got[0].max()}')
+        check(f'H2 {mode}: the log std is zero', np.all(got[3] < 1e-6), f'{got[3].max()}')
+    ## a random fixture against the numpy chain, with the tool's tapers
+    o = h.out()
+    h1r = base + 0.3 * rng.standard_normal(base.shape)
+    h2r = 0.5 * base + 0.7 * rng.standard_normal(base.shape)
+    q1 = h.write('h2r1.rsf', h1r, d1=d1)
+    q2 = h.write('h2r2.rsf', h2r, d1=d1)
+    h.run([zp, f'h1={q1}', f'h2={q2}', f'out={o}', 'taperout=h2tap.rsf',
+           'fmin=1', 'fmax=40', 'kob=40', 'sthr=1e9', 'keptout=h2kept.rsf'])
+    got = np.array(h.read(o).array, dtype='=f8')
+    T = np.array(h.read('h2tap.rsf').array, dtype='=f8')
+    ref, kept, ilo, df = chain(base, h1r, h2r, T, d1, 1.0, 40.0, 1.0, 10.0,
+                               1e9, 5, 40.0, 'nakamura')
+    check('H2 random fixture matches the numpy chain',
+          got.shape == ref.shape and np.allclose(got, ref, rtol=1e-5, atol=1e-6),
+          f'{got.shape} vs {ref.shape}, max rel {np.abs(got - ref).max() / np.abs(ref).max()}')
+    ax = h.read(o).axes[0]
+    check('H2 frequency axis',
+          ax.n == ref.shape[2] and abs(ax.o - ilo * df) < 1e-9 and abs(ax.d - df) < 1e-12
+          and ax.label == 'Frequency' and ax.unit == 'Hz', repr(ax))
+    k = np.array(h.read('h2kept.rsf').array)
+    check('H2 keptout= counts every window', np.array_equal(k, [n3] * n2), repr(k))
+
+
+def h3_rejection(h):
+    rng = np.random.default_rng(3)
+    n3, n2, n1 = 8, 2, 400
+    d1 = 0.01
+    z = rng.standard_normal((n3, n2, n1))
+    h1 = rng.standard_normal((n3, n2, n1))
+    h2 = rng.standard_normal((n3, n2, n1))
+    h1[5, 0, 200] += 60.0                       # a spike in one window of receiver 0
+    ## the sliding maximum only visits positions where the LTA fits, so
+    ## the LTA must be shorter than the window for a mid-window spike
+    zp, p1, p2 = (h.write(f'h3{c}.rsf', a, d1=d1) for c, a in (('z', z), ('1', h1), ('2', h2)))
+    o = h.out()
+    h.run([zp, f'h1={p1}', f'h2={p2}', f'out={o}', 'fmin=1', 'fmax=40',
+           'sta=0.1', 'lta=1', 'sthr=3', 'kob=0', 'keptout=h3kept.rsf'])
+    got = np.array(h.read(o).array, dtype='=f8')
+    kept = np.array(h.read('h3kept.rsf').array)
+    check('H3 the spiked window is dropped from receiver 0 only',
+          np.array_equal(kept, [n3 - 1, n3]), repr(kept))
+    keep = np.ones(n3, dtype=bool)
+    keep[5] = False
+    o2 = h.out()
+    zq, q1, q2 = (h.write(f'h3b{c}.rsf', a[keep], d1=d1) for c, a in (('z', z), ('1', h1), ('2', h2)))
+    h.run([zq, f'h1={q1}', f'h2={q2}', f'out={o2}', 'fmin=1', 'fmax=40',
+           'sta=0.1', 'lta=1', 'sthr=1e9', 'kob=0'])
+    got2 = np.array(h.read(o2).array, dtype='=f8')
+    check('H3 receiver 0 equals the run without that window',
+          np.allclose(got[:, 0], got2[:, 0], rtol=1e-5, atol=1e-7),
+          f'max diff {np.abs(got[:, 0] - got2[:, 0]).max()}')
+    o3 = h.out()
+    h.run([zp, f'h1={p1}', f'h2={p2}', f'out={o3}', 'fmin=1', 'fmax=40',
+           'sta=0.1', 'lta=1', 'sthr=3', 'nmin=8', 'kob=0'])
+    got3 = np.array(h.read(o3).array, dtype='=f8')
+    check('H3 a receiver under nmin= is zero, the other untouched',
+          np.all(got3[:, 0] == 0.0) and np.allclose(got3[:, 1], got[:, 1]),
+          f'{np.abs(got3[:, 0]).max()}')
+
+
+def h4_smoothing(h):
+    rng = np.random.default_rng(4)
+    n3, n2, n1 = 6, 1, 256
+    d1 = 0.01
+    z = rng.standard_normal((n3, n2, n1))
+    h1 = rng.standard_normal((n3, n2, n1))
+    h2 = rng.standard_normal((n3, n2, n1))
+    zp, p1, p2 = (h.write(f'h4{c}.rsf', a, d1=d1) for c, a in (('z', z), ('1', h1), ('2', h2)))
+    o0, o1 = h.out(), h.out()
+    h.run([zp, f'h1={p1}', f'h2={p2}', f'out={o0}', 'fmin=2', 'fmax=40', 'kob=0',
+           'sthr=1e9', 'taperout=h4tap.rsf'])
+    h.run([zp, f'h1={p1}', f'h2={p2}', f'out={o1}', 'fmin=2', 'fmax=40', 'kob=40',
+           'sthr=1e9'])
+    g0 = np.array(h.read(o0).array, dtype='=f8')
+    g1 = np.array(h.read(o1).array, dtype='=f8')
+    ax = h.read(o0).axes[0]
+    for comp in (1, 2):
+        want = ko_smooth(g0[comp, 0], ax.o, ax.d, 40.0)
+        check(f'H4 kob=40 on component {comp} equals numpy Konno-Ohmachi of kob=0',
+              np.allclose(g1[comp, 0], want, rtol=1e-5, atol=1e-7),
+              f'max diff {np.abs(g1[comp, 0] - want).max()}')
+    check('H4 combined is the combination of the smoothed parts',
+          np.allclose(g1[0, 0], np.sqrt(g1[1, 0] ** 2 + g1[2, 0] ** 2), rtol=1e-6))
+    T = np.array(h.read('h4tap.rsf').array, dtype='=f8')
+    ref, _, _, _ = chain(z, h1, h2, T, d1, 2.0, 40.0, 1.0, 10.0, 1e9, 5, 0.0, 'nakamura')
+    check('H4 kob=0 equals the unsmoothed numpy chain',
+          np.allclose(g0, ref, rtol=1e-5, atol=1e-7),
+          f'max rel {np.abs(g0 - ref).max() / np.abs(ref).max()}')
+
+
+def refusals(h):
+    z = np.random.default_rng(5).standard_normal((6, 1, 128))
+    zp = h.write('rz.rsf', z, d1=0.01)
+    hp = h.write('rh.rsf', z, d1=0.01)
+    short = h.write('rs.rsf', z[:, :, :64], d1=0.01)
+    o = h.out()
+    for args, why in (
+        ([zp, f'out={o}'], 'missing h1= and h2='),
+        ([zp, f'h1={hp}', f'h2={short}', f'out={o}'], 'a horizontal of another shape'),
+        ([zp, f'h1={hp}', f'h2={hp}', f'out={o}', 'combine=mean'], 'an unknown combine='),
+        ([zp, f'h1={hp}', f'h2={hp}', f'out={o}', 'fmin=60', 'fmax=70'], 'an empty band above nyquist'),
+        ([zp, f'h1={hp}', f'h2={hp}', f'out={o}', 'sta=10', 'lta=1'], 'sta above lta'),
+    ):
+        p = h.run(args, expect_fail=True)
+        check(f'refuses {why}', p.returncode != 0 and not (h.work / o).exists(),
+              p.stderr.decode()[-120:])
+
+
+def body(h):
+    h1_tapers(h)
+    h2_known_ratio(h)
+    h3_rejection(h)
+    h4_smoothing(h)
+    refusals(h)
+    print(f'test_hvsr: {checks} checks, {len(fails)} failed', file=sys.stderr)
+    return 1 if fails else 0
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--build', default='build')
+    ap.add_argument('--core', default='build-core')
+    args = ap.parse_args()
+    work = Path(tempfile.mkdtemp(prefix='gb-hvsr-'))
+    try:
+        rc = body(harness(args.build, args.core, work))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return rc
+
+
+if __name__ == '__main__':
+    sys.exit(main())
