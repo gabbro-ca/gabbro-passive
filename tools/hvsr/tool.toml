@@ -1,0 +1,173 @@
+# the hvsr tool: Multitaper H/V spectral ratio per receiver from three windowed components.
+#
+# Written by Aaron Girard, Center for Wave Phenomena,
+# Colorado School of Mines, September 2026.
+#
+# Copyright 2026 The gabbro authors
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 The gabbro authors
+# Provenance: derived from O'Connell (2026), CC-BY-4.0, see third_party/hvsr/MANIFEST.toml
+# Algorithm:  Thomson (1982), Proc. IEEE 70(9):1055-1096; Nakamura
+#             (1989), QR RTRI 30(1):25-33; Konno and Ohmachi (1998),
+#             BSSA 88(1):228-241; O'Connell and Girard (2026),
+#             Seismica, submitted; the port after Girard (2026),
+#             hvsr_DRHO, github.com/aaronjgirard/hvsr_DRHO.
+# Attribution: the method is O'Connell, D. (2026), HVSR code for 2023
+#             Kilauea horizontal-component signal/noise assessment of a
+#             large three-component nodal array, Zenodo,
+#             doi:10.5281/zenodo.19929263, CC-BY-4.0.
+
+name    = "hvsr"
+summary = "Multitaper H/V spectral ratio per receiver from three windowed components."
+
+usage = [
+    "{gb}hvsr h1=n.rsf h2=e.rsf [ntaper=5] [nw=3] [fmin=0.1] [fmax=45] [sta=1] [lta=10] [sthr=2.5] [nmin=5] [kob=40] [combine=nakamura] [keptout=kept.rsf] [taperout=tapers.rsf] z.rsf out.rsf",
+    "{gb}hvsr h1=n.rsf h2=e.rsf combine=geomean < z.rsf > hv.rsf",
+]
+
+description = """
+The horizontal-to-vertical spectral ratio of O'Connell and Girard
+(2026) as the maintainer's hvsr_DRHO port carries it
+(docs/specs/hvsr-v1.md): the vertical component is the input and
+h1= and h2= the horizontals, all windowed volumes of the same
+shape, time on axis 1, receivers on axis 2, windows on axis 3.
+Per window and receiver every component is multiplied by each of
+ntaper= Slepian tapers at time-bandwidth nw= (Thomson 1982),
+transformed, and its magnitude kept; the window's H/V for each
+horizontal is the geometric mean over tapers of the per-taper
+ratios. A window whose short-term over long-term average of |x|
+(sta= and lta= in seconds) peaks above sthr= on any component is
+dropped, and a receiver with fewer than nmin= kept windows is
+written as zeros. The receiver's two ratios are the log-mean over
+kept windows, Konno-Ohmachi smoothed in log frequency with
+bandwidth kob= (0 leaves them alone), and combined by combine=:
+nakamura sqrt(H1^2 + H2^2)/V, geomean sqrt(H1 H2)/V, rms
+sqrt((H1^2 + H2^2)/2)/V, or max; the peak frequency is the same
+under all four. The uncertainty is the standard deviation over
+kept windows of the log of the per-window combined ratio, smoothed
+the same way. Output: frequency on axis 1, the bins from fmin= to
+fmax=, receivers on axis 2, and four components on axis 3:
+combined, H1/V, H2/V, log standard deviation. keptout= writes the
+kept-window count per receiver (int); taperout= writes the tapers
+(n1 = samples, n2 = ntaper) for inspection. CC-AR weighting is not
+here; the port replaced it. Float data only; run dd first for
+anything else.
+"""
+
+references = [
+    "Thomson, D. J., 1982, Spectrum estimation and harmonic analysis: Proceedings of the IEEE, 70, 1055-1096.",
+    "Nakamura, Y., 1989, A method for dynamic characteristics estimation of subsurface using microtremor on the ground surface: Quarterly Report of RTRI, 30, 25-33.",
+    "Konno, K., and Ohmachi, T., 1998, Ground-motion characteristics estimated from spectral ratio between horizontal and vertical components of microtremor: Bulletin of the Seismological Society of America, 88, 228-241.",
+    "O'Connell, D. R. H., 2026, HVSR code for 2023 Kilauea horizontal-component signal/noise assessment of a large three-component nodal array: Zenodo, doi:10.5281/zenodo.19929263 (CC-BY-4.0).",
+    "O'Connell, D. R. H., and Girard, A. J., 2026, 2023 Kilauea horizontal-component signal/noise assessment of a large three-component nodal array: Seismica, submitted.",
+]
+
+[[input]]
+name   = "z.rsf"
+count  = "one"
+format = "float"
+doc    = "the vertical component, windowed: time, receivers, windows; stdin when no file is named"
+
+[[example]]
+title   = "Horizontals at twice and three times the vertical give H/V of 2 and 3, combined sqrt(13)"
+cmd     = "{gb}spike n1=64 n2=1 n3=8 d1=0.01 | {gb}noise seed=7 var=1 > z.rsf; {gb}scale dscale=2 < z.rsf > n.rsf; {gb}scale dscale=3 < z.rsf > e.rsf; {gb}hvsr h1=n.rsf h2=e.rsf fmin=10 fmax=20 kob=0 < z.rsf | {gb}window n1=1 f1=3 | {gb}threshold value=1e-6 | {gb}disfil"
+expect  = "0:     3.6055512            2            3            0"
+
+[[example]]
+title   = "The horizontals must be named"
+cmd     = "{gb}spike n1=64 n2=1 n3=8 d1=0.01 | {gb}hvsr"
+expect  = "h1= and h2= must be given"
+refuses = true
+
+[[param]]
+name = "h1"
+type = "string"
+doc  = "the first horizontal component, the vertical's shape; must be given"
+
+[[param]]
+name = "h2"
+type = "string"
+doc  = "the second horizontal component, the vertical's shape; must be given"
+
+[[param]]
+name = "ntaper"
+type = "int"
+default = "5"
+doc  = "Slepian tapers per window"
+
+[[param]]
+name = "nw"
+type = "int"
+default = "3"
+doc  = "the tapers' time-bandwidth product"
+
+[[param]]
+name = "fmin"
+type = "float"
+default = "0.1"
+doc  = "the lowest output frequency, Hz"
+
+[[param]]
+name = "fmax"
+type = "float"
+default = "45"
+doc  = "the highest output frequency, Hz"
+
+[[param]]
+name = "sta"
+type = "float"
+default = "1"
+doc  = "the short-term average's length, s"
+
+[[param]]
+name = "lta"
+type = "float"
+default = "10"
+doc  = "the long-term average's length, s"
+
+[[param]]
+name = "sthr"
+type = "float"
+default = "2.5"
+doc  = "a window whose sta/lta peaks above this on any component is dropped"
+
+[[param]]
+name = "nmin"
+type = "int"
+default = "5"
+doc  = "a receiver with fewer kept windows is written as zeros"
+
+[[param]]
+name = "kob"
+type = "float"
+default = "40"
+doc  = "Konno-Ohmachi bandwidth; 0 disables the smoothing"
+
+[[param]]
+name = "combine"
+type = "enum"
+default = "nakamura"
+doc  = "how the horizontals combine: nakamura, geomean, rms, or max"
+
+[[param]]
+name = "keptout"
+type = "string"
+doc  = "where to write the kept-window count per receiver: int, n1 = receivers"
+
+[[param]]
+name = "taperout"
+type = "string"
+doc  = "where to write the tapers: float, n1 = samples, n2 = ntaper"

@@ -1,0 +1,318 @@
+/* the hvsr tool: Multitaper H/V spectral ratio per receiver from three windowed components.
+ *
+ * Written by Aaron Girard, Center for Wave Phenomena,
+ * Colorado School of Mines, September 2026.
+ *
+ * Copyright 2026 The gabbro authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 The gabbro authors
+ * Provenance: derived from O'Connell (2026), CC-BY-4.0, see third_party/hvsr/MANIFEST.toml
+ * Algorithm:  Thomson (1982), Proc. IEEE 70(9):1055-1096; Nakamura
+ *             (1989), QR RTRI 30(1):25-33; Konno and Ohmachi (1998),
+ *             BSSA 88(1):228-241; O'Connell and Girard (2026),
+ *             Seismica, submitted; the port after Girard (2026),
+ *             hvsr_DRHO, github.com/aaronjgirard/hvsr_DRHO.
+ * Attribution: the method is O'Connell, D. (2026), HVSR code for 2023
+ *             Kilauea horizontal-component signal/noise assessment of a
+ *             large three-component nodal array, Zenodo,
+ *             doi:10.5281/zenodo.19929263, CC-BY-4.0.
+ */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "gb/file.h"
+#include "fmt.h"
+#include "gbcli.h"
+#include "gbutil.h"
+#include "tools.h"
+#include "hvsr.h"
+
+static int fail_msg(const char *msg)
+{
+    fprintf(stderr, "hvsr: %s\n", msg);
+    return 1;
+}
+
+static int is_float(const gb_file *f)
+{
+    gb_format fm = gb_format_get(f);
+
+    return fm == GB_NATIVE_FLOAT || fm == GB_XDR_FLOAT || fm == GB_ASCII_FLOAT;
+}
+
+static int read_all(gb_file *f, float *buf, int64_t n, const char *what,
+                    gb_error *e)
+{
+    ssize_t got = gb_read_floats(f, buf, (size_t)n, e);
+
+    if (got < 0) return gbcli_fail("hvsr", e);
+    if (got < (ssize_t)n) {
+        fprintf(stderr, "hvsr: %s ended early\n", what);
+        return 1;
+    }
+    return 0;
+}
+
+int gb_tool_hvsr(int argc, char **argv)
+{
+    gb_args     a;
+    gb_error    e;
+    gb_file    *fz = NULL, *f1 = NULL, *f2 = NULL, *out = NULL;
+    gb_file    *kf = NULL, *tf = NULL;
+    float      *z = NULL, *h1 = NULL, *h2 = NULL, *res = NULL, *tapf = NULL;
+    double     *tapers = NULL, *eig = NULL;
+    int32_t    *kept = NULL;
+    hvsr_plan   p;
+    gb_axis     ax1, ax2, ax3, oax;
+    const char *p1, *p2, *comb, *kpath, *tpath;
+    double      fmin, fmax, sta, lta, df;
+    int         nf, ihi, k, rc = 0;
+    int64_t     total;
+    char        msg[256];
+
+    gb_error_clear(&e);
+    if (gbcli_parse(&a, gb_tool_find("hvsr"), argc, argv, &e) != 0) {
+        gbcli_free(&a);
+        return gbcli_fail("hvsr", &e);
+    }
+    if (a.describe) {
+        gbcli_describe(gb_tool_find("hvsr"));
+        gbcli_free(&a);
+        return 0;
+    }
+    if (a.version) {
+        printf("hvsr %s\n", GB_VERSION);
+        gbcli_free(&a);
+        return 0;
+    }
+    if (gbcli_wants_usage(&a, argc)) {
+        gbcli_usage(gb_tool_find("hvsr"), a.help);
+        rc = a.help ? 0 : 1;
+        gbcli_free(&a);
+        return rc;
+    }
+
+    p1    = gbcli_str(&a, "h1", NULL);
+    p2    = gbcli_str(&a, "h2", NULL);
+    kpath = gbcli_str(&a, "keptout",  NULL);
+    tpath = gbcli_str(&a, "taperout", NULL);
+    comb  = gbcli_str(&a, "combine", "nakamura");
+    if (p1 == NULL || p2 == NULL) {
+        rc = fail_msg("h1= and h2= must be given, the horizontal components");
+        goto done;
+    }
+    memset(&p, 0, sizeof p);
+    p.ntaper = gbcli_int  (&a, "ntaper", 5);
+    p.nw     = gbcli_int  (&a, "nw",     3);
+    fmin     = gbcli_float(&a, "fmin",   0.1);
+    fmax     = gbcli_float(&a, "fmax",   45.0);
+    sta      = gbcli_float(&a, "sta",    1.0);
+    lta      = gbcli_float(&a, "lta",    10.0);
+    p.sthr   = gbcli_float(&a, "sthr",   2.5);
+    p.nmin   = gbcli_int  (&a, "nmin",   5);
+    p.kob    = gbcli_float(&a, "kob",    40.0);
+    if (strcmp(comb, "nakamura") == 0)     p.combine = HVSR_NAKAMURA;
+    else if (strcmp(comb, "geomean") == 0) p.combine = HVSR_GEOMEAN;
+    else if (strcmp(comb, "rms") == 0)     p.combine = HVSR_RMS;
+    else if (strcmp(comb, "max") == 0)     p.combine = HVSR_MAX;
+    else {
+        fprintf(stderr, "hvsr: combine=%s is not nakamura, geomean, rms, "
+                "or max\n", comb);
+        rc = 1;
+        goto done;
+    }
+    if (p.ntaper < 1 || p.nw < 1) {
+        rc = fail_msg("ntaper= and nw= must be at least 1");
+        goto done;
+    }
+    if (!(0.0 <= fmin && fmin < fmax)) {
+        rc = fail_msg("need 0 <= fmin < fmax");
+        goto done;
+    }
+    if (!(sta > 0.0) || !(lta > sta) || p.sthr <= 0.0 || p.nmin < 1 ||
+        p.kob < 0.0) {
+        rc = fail_msg("need 0 < sta < lta, positive sthr, nmin at least 1, "
+                      "and kob not negative");
+        goto done;
+    }
+
+    fz = gb_open_read(gbcli_input(&a, 0), &e);
+    if (fz == NULL) { rc = gbcli_fail("hvsr", &e); goto done; }
+    f1 = gb_open_read(p1, &e);
+    if (f1 == NULL) { rc = gbcli_fail("hvsr", &e); goto done; }
+    f2 = gb_open_read(p2, &e);
+    if (f2 == NULL) { rc = gbcli_fail("hvsr", &e); goto done; }
+    if (!is_float(fz) || !is_float(f1) || !is_float(f2)) {
+        rc = fail_msg("float data only; run dd first");
+        goto done;
+    }
+    ax1 = gb_axis_get(fz, 1);
+    ax2 = gb_axis_get(fz, 2);
+    ax3 = gb_axis_get(fz, 3);
+    p.n1 = ax1.n;
+    p.n2 = gb_ndim(fz) >= 2 ? ax2.n : 1;
+    p.n3 = gb_ndim(fz) >= 3 ? ax3.n : 1;
+    p.d1 = ax1.d;
+    total = gb_size(fz);
+    if (p.n1 < 4 || total != (int64_t)p.n1 * p.n2 * p.n3) {
+        rc = fail_msg("the vertical needs time, receivers, and windows on "
+                      "axes 1 to 3 and at least four samples");
+        goto done;
+    }
+    if (!(p.d1 > 0.0)) {
+        rc = fail_msg("d1 must be positive");
+        goto done;
+    }
+    if (gb_size(f1) != total || gb_size(f2) != total ||
+        gb_axis_get(f1, 1).n != p.n1 || gb_axis_get(f2, 1).n != p.n1) {
+        rc = fail_msg("h1= and h2= must have the vertical's shape");
+        goto done;
+    }
+    if (p.ntaper > p.n1) {
+        rc = fail_msg("ntaper= exceeds the samples per window");
+        goto done;
+    }
+    p.sta_n = (int)(sta / p.d1);
+    p.lta_n = (int)(lta / p.d1);
+    if (p.sta_n < 1) p.sta_n = 1;
+    if (p.lta_n <= p.sta_n) p.lta_n = p.sta_n + 1;
+    if (p.lta_n > p.n1) p.lta_n = p.n1;
+    if (p.sta_n >= p.lta_n) p.sta_n = p.lta_n - 1;   /* short windows */
+
+    nf     = p.n1 / 2 + 1;
+    df     = 1.0 / ((double)p.n1 * p.d1);
+    p.ilo  = (int)ceil(fmin / df - 1e-9);
+    ihi    = (int)floor(fmax / df + 1e-9);
+    if (p.ilo < 0) p.ilo = 0;
+    if (ihi > nf - 1) ihi = nf - 1;
+    if (ihi < p.ilo) {
+        rc = fail_msg("no frequency bin lies between fmin= and fmax=");
+        goto done;
+    }
+    p.nfreq = ihi - p.ilo + 1;
+
+    z      = malloc((size_t)total * sizeof *z);
+    h1     = malloc((size_t)total * sizeof *h1);
+    h2     = malloc((size_t)total * sizeof *h2);
+    res    = malloc((size_t)4 * (size_t)p.n2 * (size_t)p.nfreq * sizeof *res);
+    tapers = malloc((size_t)p.ntaper * (size_t)p.n1 * sizeof *tapers);
+    eig    = malloc((size_t)p.ntaper * sizeof *eig);
+    kept   = malloc((size_t)p.n2 * sizeof *kept);
+    if (z == NULL || h1 == NULL || h2 == NULL || res == NULL ||
+        tapers == NULL || eig == NULL || kept == NULL) {
+        rc = fail_msg("out of memory");
+        goto done;
+    }
+    if ((rc = read_all(fz, z,  total, "the vertical", &e)) != 0) goto done;
+    if ((rc = read_all(f1, h1, total, "h1=", &e)) != 0) goto done;
+    if ((rc = read_all(f2, h2, total, "h2=", &e)) != 0) goto done;
+    p.z = z; p.h1 = h1; p.h2 = h2;
+
+    if (hvsr_dpss(p.n1, p.ntaper, p.nw, tapers, eig) != 0) {
+        rc = fail_msg("the tapers did not converge");
+        goto done;
+    }
+    /* cpu is the only backend so far; the [device] table and the cuda
+     * dispatch arrive with hvsr_cuda.cu, as xcorr's did */
+    if (hvsr_cpu_run(&p, tapers, res, kept, msg, sizeof msg) != 0) {
+        rc = fail_msg(msg);
+        goto done;
+    }
+
+    out = gb_open_write(gbcli_output(&a, 1), &e);
+    if (out == NULL) { rc = gbcli_fail("hvsr", &e); goto done; }
+    if (gbcli_stamp(out, gb_tool_find("hvsr"), &a, 1, &e) != 0 ||
+        gb_copy_meta(fz, out, &e) != 0) {
+        rc = gbcli_fail("hvsr", &e);
+        goto done;
+    }
+    oax.n = p.nfreq; oax.d = gb_snap(df); oax.o = gb_snap(p.ilo * df);
+    oax.label = "Frequency"; oax.unit = "Hz";
+    if (gb_axis_set(out, 1, oax, &e) != 0) { rc = gbcli_fail("hvsr", &e); goto done; }
+    if (gb_ndim(fz) < 2) {
+        ax2.n = 1; ax2.d = 1.0; ax2.o = 0.0; ax2.label = "Receiver"; ax2.unit = NULL;
+        if (gb_axis_set(out, 2, ax2, &e) != 0) { rc = gbcli_fail("hvsr", &e); goto done; }
+    }
+    oax.n = 4; oax.d = 1.0; oax.o = 0.0; oax.label = "Component"; oax.unit = NULL;
+    if (gb_axis_set(out, 3, oax, &e) != 0 ||
+        gb_put_int(out, "hvsr_ntaper", p.ntaper, &e) != 0 ||
+        gb_put_int(out, "hvsr_nw", p.nw, &e) != 0 ||
+        gb_put_float(out, "hvsr_sthr", p.sthr, &e) != 0 ||
+        gb_put_float(out, "hvsr_kob", p.kob, &e) != 0 ||
+        gb_put_string(out, "hvsr_combine", comb, &e) != 0 ||
+        gb_put_string(out, "hvsr_components", "combined,h1/v,h2/v,lnstd", &e) != 0 ||
+        gb_write_floats(out, res, (size_t)4 * (size_t)p.n2 * (size_t)p.nfreq, &e) < 0) {
+        rc = gbcli_fail("hvsr", &e);
+        goto done;
+    }
+
+    if (kpath != NULL) {
+        gb_axis kax;
+
+        kax.n = p.n2; kax.d = 1.0; kax.o = 0.0; kax.label = "Receiver"; kax.unit = NULL;
+        kf = gb_open_write(kpath, &e);
+        if (kf == NULL) { rc = gbcli_fail("hvsr", &e); goto done; }
+        if (gbcli_stamp(kf, gb_tool_find("hvsr"), &a, 1, &e) != 0 ||
+            gb_format_set(kf, GB_NATIVE_INT, &e) != 0 ||
+            gb_axis_set(kf, 1, kax, &e) != 0 ||
+            gb_write_ints(kf, kept, (size_t)p.n2, &e) < 0) {
+            rc = gbcli_fail("hvsr", &e);
+            goto done;
+        }
+    }
+    if (tpath != NULL) {
+        gb_axis tax;
+        size_t  ntap = (size_t)p.ntaper * (size_t)p.n1;
+
+        tapf = malloc(ntap * sizeof *tapf);
+        if (tapf == NULL) { rc = fail_msg("out of memory"); goto done; }
+        for (k = 0; (size_t)k < ntap; k++) tapf[k] = (float)tapers[k];
+        tf = gb_open_write(tpath, &e);
+        if (tf == NULL) { rc = gbcli_fail("hvsr", &e); goto done; }
+        tax = ax1;
+        if (gbcli_stamp(tf, gb_tool_find("hvsr"), &a, 1, &e) != 0 ||
+            gb_axis_set(tf, 1, tax, &e) != 0) {
+            rc = gbcli_fail("hvsr", &e);
+            goto done;
+        }
+        tax.n = p.ntaper; tax.d = 1.0; tax.o = 0.0; tax.label = "Taper"; tax.unit = NULL;
+        if (gb_axis_set(tf, 2, tax, &e) != 0 ||
+            gb_write_floats(tf, tapf, ntap, &e) < 0) {
+            rc = gbcli_fail("hvsr", &e);
+            goto done;
+        }
+    }
+
+done:
+    free(z);
+    free(h1);
+    free(h2);
+    free(res);
+    free(tapers);
+    free(eig);
+    free(kept);
+    free(tapf);
+    gb_close(fz, &e);
+    gb_close(f1, &e);
+    gb_close(f2, &e);
+    gb_close(kf, &e);
+    gb_close(tf, &e);
+    if (gb_close(out, &e) != 0 && rc == 0) rc = gbcli_fail("hvsr", &e);
+    gbcli_free(&a);
+    return rc;
+}
