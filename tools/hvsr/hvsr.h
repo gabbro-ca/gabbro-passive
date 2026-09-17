@@ -70,10 +70,31 @@ int hvsr_dpss(int n, int ntaper, int nw, double *tapers, double *eig);
  * f0 at df, bandwidth b (b <= 0 leaves y alone) */
 void hvsr_ko_smooth(double *y, int nfreq, double f0, double df, double b);
 
+/* the per-window ratios of one receiver on the cpu: hov is
+ * [n3][nfreq][2], the geometric mean over tapers of h1/v and h2/v;
+ * 0 on success */
+int hvsr_ratios_cpu(const hvsr_plan *p, const double *tapers, int ir,
+                    double *hov, char *msg, size_t msgn);
+
+/* the rest of the chain for one receiver, shared by both backends:
+ * sta/lta rejection, the log-mean over kept windows, konno-ohmachi,
+ * the combine, the log std; writes the receiver's four rows of out
+ * ([4][n2][nfreq]) and kept[ir] */
+void hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
+                 int32_t *kept);
+
 /* the whole chain on the cpu: out is [4][n2][nfreq] (combined, h1/v,
  * h2/v, log std), kept is [n2]; 0 on success, else msg says why */
 int hvsr_cpu_run(const hvsr_plan *p, const double *tapers, float *out,
                  int32_t *kept, char *msg, size_t msgn);
+
+#ifdef GB_WITH_CUDA
+/* the same on the device: the taper products and the transforms are
+ * cuFFT's, batched over windows and tapers, receivers in batches that
+ * fit the card; the finish is the shared one above */
+int hvsr_cuda_run(const hvsr_plan *p, const double *tapers, float *out,
+                  int32_t *kept, char *msg, size_t msgn);
+#endif
 
 #ifdef __cplusplus
 }

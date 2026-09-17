@@ -92,7 +92,7 @@ CPPFLAGS  += -DGB_WITH_CUDA
 NVCCFLAGS += -O2 -g -std=c++14 -Wno-deprecated-gpu-targets \
              $(foreach a,$(CUDA_ARCH),-gencode arch=compute_$(a),code=sm_$(a)) \
              -Xcompiler -Wall,-Wextra$(if $(findstring 1,$(WERROR)),$(comma)-Werror,)
-LDLIBS    += -L$(CUDA_HOME)/lib64 -Wl,-rpath,$(CUDA_HOME)/lib64 -lcudart -lstdc++
+LDLIBS    += -L$(CUDA_HOME)/lib64 -Wl,-rpath,$(CUDA_HOME)/lib64 -lcufft -lcudart -lstdc++
 endif
 comma = ,
 
@@ -175,12 +175,14 @@ test: all
 	@$(PYTHON) -B tests/test_ellipticity.py --build $(BUILD) --core $(CORE)
 	@$(PYTHON) -B tests/test_hvsr.py --build $(BUILD) --core $(CORE)
 
-## A7, the cpu/gpu agreement gate (spec sect. 6): the cuda build, then
-## the whole suite against it, which runs A7 when a card is present
-## and says out loud when it skips.
+## A7 and H5, the cpu/gpu agreement gates (xcorr spec sect. 6, hvsr
+## spec sect. 3): the cuda build, then both suites against it, which
+## run the gate when a card is present and say out loud when they skip.
 agreement:
 	@$(MAKE) CORE=$(CORE) GB_WITH_CUDA=1 BUILD=build-cuda all
 	@$(PYTHON) -B tests/test_xcorr.py --build build-cuda --core $(CORE) \
+	    --require-cuda
+	@$(PYTHON) -B tests/test_hvsr.py --build build-cuda --core $(CORE) \
 	    --require-cuda
 
 ## the core's own tools, built in the core checkout and linked here so

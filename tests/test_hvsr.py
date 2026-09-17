@@ -29,11 +29,16 @@ tridiagonal eigenproblem, to band concentration, and to scipy's dpss
 when scipy is importable. H2 runs three proportional components and
 holds every output to its closed form and to a numpy construction of
 the whole chain. H3 holds the STA/LTA rejection and the nmin= floor.
-H4 holds the Konno-Ohmachi smoothing to numpy. Then the refusals.
+H4 holds the Konno-Ohmachi smoothing to numpy. H5 is the cpu/gpu
+agreement gate, run when the build carries the cuda backend and a
+card is visible, skipped out loud otherwise (--require-cuda makes the
+skip a failure, the agreement target's setting). Then the refusals.
+Every anchor but H5 runs the tool with device=cpu explicitly.
 
     tests/test_hvsr.py --build build --core <core checkout>
 '''
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -44,8 +49,10 @@ from pathlib import Path
 import numpy as np
 
 fails  = []
+skips  = []
 checks = 0
 RTOL   = 1e-6
+AGREE  = 1e-4                   # cuda against cpu, spec sect. 3 H5
 
 
 def check(name, ok, detail=''):
@@ -66,6 +73,19 @@ class harness:
         from gabbro.io import rsf
         self.rsf = rsf
         self.n = 0
+        ## what this build and this machine can do: cuda_built from
+        ## --describe, the card from a device=cuda run on a speck
+        d = subprocess.run([self.bin, '--describe'], capture_output=True,
+                           env=self.env, cwd=self.work)
+        self.cuda_built = json.loads(d.stdout)['device']['cuda_built']
+        self.card = False
+        if self.cuda_built:
+            z = np.random.default_rng(0).standard_normal((2, 1, 64))
+            zp = self.write('speck_z.rsf', z, d1=0.01)
+            r = self.run([zp, f'h1={zp}', f'h2={zp}', 'out=speck_out.rsf',
+                          'fmin=1', 'fmax=40', 'nmin=1', 'device=cuda'],
+                         expect_fail=True)
+            self.card = r.returncode == 0
 
     def write(self, name, arr, d1=1.0):
         '''arr in numpy order (windows, receivers, samples).'''
@@ -77,6 +97,9 @@ class harness:
         return str(path)
 
     def run(self, args, expect_fail=False):
+        '''runs the tool; device=cpu unless the caller says which.'''
+        if not any(a.startswith('device=') for a in args):
+            args = args + ['device=cpu']
         p = subprocess.run([self.bin] + args, capture_output=True,
                            env=self.env, cwd=self.work)
         if expect_fail:
@@ -332,6 +355,56 @@ def h4_smoothing(h):
           f'max rel {np.abs(g0 - ref).max() / np.abs(ref).max()}')
 
 
+def h5_agreement(h):
+    if not (h.cuda_built and h.card):
+        why = 'not a cuda build' if not h.cuda_built else 'no card visible'
+        print(f'H5: skipped, {why}', file=sys.stderr)
+        skips.append('H5')
+        ## the device story's refusals still hold on this machine
+        z = np.random.default_rng(9).standard_normal((6, 1, 128))
+        zp = h.write('h5z.rsf', z, d1=0.01)
+        o = h.out()
+        r = h.run([zp, f'h1={zp}', f'h2={zp}', f'out={o}', 'fmin=1', 'fmax=40',
+                   'device=cuda'], expect_fail=True)
+        want = b'not a cuda build' if not h.cuda_built else b'no cuda device found'
+        check('device=cuda refuses and says why', r.returncode != 0 and want in r.stderr,
+              r.stderr.decode()[-120:])
+        r = h.run([zp, f'h1={zp}', f'h2={zp}', f'out={h.out()}', 'fmin=1', 'fmax=40',
+                   'device=auto'], expect_fail=True)
+        check('device=auto falls back to the cpu and says so once',
+              r.returncode == 0 and r.stderr.decode().count('device=cpu') == 1,
+              r.stderr.decode()[-120:])
+        return
+    rng = np.random.default_rng(5)
+    for tag, (n3, n2, n1), sthr, kob in (('small', (8, 3, 400), 1e9, 40.0),
+                                         ('odd',   (7, 5, 333), 3.0, 0.0),
+                                         ('wide',  (40, 11, 2048), 2.5, 40.0)):
+        base = np.cumsum(rng.standard_normal((n3, n2, n1)), axis=-1)
+        base -= base.mean(axis=-1, keepdims=True)
+        h1 = base + 0.3 * rng.standard_normal(base.shape)
+        h2 = 0.5 * base + 0.7 * rng.standard_normal(base.shape)
+        if tag == 'odd':
+            h1[2, 1, n1 // 2] += 80.0                    # one window rejected
+        zp, p1, p2 = (h.write(f'h5{tag}{c}.rsf', a, d1=0.01)
+                      for c, a in (('z', base), ('1', h1), ('2', h2)))
+        args = [zp, f'h1={p1}', f'h2={p2}', 'fmin=1', 'fmax=40', f'sthr={sthr}',
+                f'kob={kob}', 'sta=0.1', 'lta=1']
+        oc, og = h.out(), h.out()
+        h.run(args + [f'out={oc}', 'keptout=h5kc.rsf', 'device=cpu'])
+        h.run(args + [f'out={og}', 'keptout=h5kg.rsf', 'device=cuda'])
+        cpu = np.array(h.read(oc).array, dtype='=f8')
+        gpu = np.array(h.read(og).array, dtype='=f8')
+        scale = np.abs(cpu).max()
+        mask = np.abs(cpu) > 1e-6 * scale
+        err = np.max(np.abs(gpu - cpu)[mask] / np.abs(cpu)[mask]) if mask.any() else 0.0
+        check(f'H5 {tag}: cuda agrees with cpu to {AGREE:g}', err <= AGREE,
+              f'max relative error {err:.3g}')
+        check(f'H5 {tag}: the kept counts agree',
+              np.array_equal(np.array(h.read('h5kc.rsf').array),
+                             np.array(h.read('h5kg.rsf').array)))
+    print('H5: ran on the card', file=sys.stderr)
+
+
 def refusals(h):
     z = np.random.default_rng(5).standard_normal((6, 1, 128))
     zp = h.write('rz.rsf', z, d1=0.01)
@@ -355,6 +428,7 @@ def body(h):
     h2_known_ratio(h)
     h3_rejection(h)
     h4_smoothing(h)
+    h5_agreement(h)
     refusals(h)
     print(f'test_hvsr: {checks} checks, {len(fails)} failed', file=sys.stderr)
     return 1 if fails else 0
@@ -364,12 +438,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--build', default='build')
     ap.add_argument('--core', default='build-core')
+    ap.add_argument('--require-cuda', action='store_true',
+                    help='a skipped H5 is a failure (the agreement gate)')
     args = ap.parse_args()
     work = Path(tempfile.mkdtemp(prefix='gb-hvsr-'))
     try:
         rc = body(harness(args.build, args.core, work))
     finally:
         shutil.rmtree(work, ignore_errors=True)
+    if args.require_cuda and 'H5' in skips:
+        print('hvsr anchors: --require-cuda but H5 skipped', file=sys.stderr)
+        return 1
     return rc
 
 
