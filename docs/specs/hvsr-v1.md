@@ -1,0 +1,185 @@
+# Multitaper H/V spectral ratio: spec, v1
+
+**Status: spec, written 2026-09-16, before any code here**, per the
+spec-before-code rule, with real data holding the veto. Sources:
+the core's `docs/design/cwp-cteam-audit.md` ("`hvsr/`", rows and
+findings; ADR 0017 for CC-BY-4.0), the maintainer's `hvsr_DRHO`
+repository (his own, opened in full: `README.md`, `doc/sfhvsr.md`,
+`Mhvsr.c`, `Mhvsr_gpu.c`, `Mhvsr_env.c`), and the papers of
+sect. 8. The landing is this repository, wholly, cpu backend
+included, on the correlator's precedent (the core's
+`surface-wave-v1.md` D5, proposed 2026-09-16 and acted on the same
+day; the maintainer can still move it).
+
+## 1. One tool, two backends, and what it derives from
+
+`hvsr` reads three windowed components (Z, H1, H2), the QC chain's
+layout, and writes the receiver-level horizontal-to-vertical
+spectral ratio with its two horizontal parts and its uncertainty.
+It is the audit's one `derived from`: a port of Stage 1 of
+O'Connell's IDL workflow (Zenodo, CC-BY-4.0), by way of the
+maintainer's C port, with the audit's finding 4 honoured: **one
+numerical core, two backends** (`hvsr_cpu.c` now, `hvsr_cuda.cu`
+later), never the 683-line twins of the tree. No `[device]` table until
+the cuda backend lands: the core's codegen refuses one that lists
+`cpu` alone, since that is the default, and `device=` appears with
+the second backend, as `xcorr`'s did.
+
+What the method is, as the port's README states it and the source
+does it:
+
+1. **DPSS tapers**: `ntaper=` Slepian sequences of length $n_1$ at
+   time-bandwidth `nw=` (Thomson 1982), from the tridiagonal
+   eigenproblem (Sturm bisection for the largest eigenvalues,
+   inverse iteration for the vectors), unit energy, sign fixed
+   (even tapers positive sum, odd tapers positive start).
+2. **Per-window multitaper amplitude spectra** of each component:
+   for every taper, the trace times the taper, transformed, its
+   magnitude kept.
+3. **The per-window ratio**: the geometric mean of the per-taper
+   ratios,
+   $$\frac{H}{V}(f) = \exp\!\Big(\frac{1}{K}\sum_{k=1}^{K}
+   \ln\frac{|H_k(f)|}{|V_k(f)|}\Big),$$
+   one for each horizontal, with $|V_k|$ floored at $10^{-30}$.
+4. **STA/LTA window rejection**: per window and component, the
+   maximum over the window of the short-term over long-term
+   average of $|x|$ (`sta=` and `lta=` in seconds, default 1 and
+   10); a window whose maximum on any component exceeds `sthr=`
+   (2.5), or whose LTA is ever zero, is dropped. A receiver with
+   fewer than `nmin=` (5) kept windows is written as zeros.
+5. **The receiver-level ratio**: the log-mean over kept windows
+   of each horizontal ratio; each is then **Konno-Ohmachi
+   smoothed** in log frequency with bandwidth `kob=` (40; 0
+   disables), $W(f, f_c) = \big(\sin(b\log_{10}(f/f_c)) /
+   (b\log_{10}(f/f_c))\big)^4$, normalised over the output band.
+6. **The combined ratio** from the two smoothed horizontals,
+   `combine=`: `nakamura` $\sqrt{H_1^2 + H_2^2}/V$ (default),
+   `geomean` $\sqrt{H_1 H_2}/V$, `rms` $\sqrt{(H_1^2+H_2^2)/2}/V$,
+   `max`. The peak frequency is the same under all four.
+7. **The uncertainty**: the standard deviation over kept windows
+   of the log of the per-window combined ratio about the log of
+   the receiver-level combined ratio, itself Konno-Ohmachi
+   smoothed.
+
+The CC-AR weighting of the paper's preferred scheme is not here:
+the maintainer replaced it in the port on 2026-05-20 (the audit
+records why), and this spec follows the port.
+
+## 2. Interface
+
+Inputs: the vertical component positional or on stdin, `h1=` and
+`h2=` the horizontals, all float with the same `n1` (samples per
+window), `n2` (receivers), `n3` (windows), and `d1`. Parameters:
+`ntaper=` (int, 5), `nw=` (int, 3), `fmin=`, `fmax=` (Hz, 0.1 and
+45), `sta=`, `lta=` (s, 1 and 10), `sthr=` (2.5), `nmin=` (5),
+`kob=` (40), `combine=` (enum, nakamura), plus the generated
+`device=`.
+
+Output: float, `n1` = frequency bins between `fmin=` and `fmax=`
+(`o1` the first bin, `d1 = 1/(n_1 \Delta t)`, `Frequency`, `Hz`),
+`n2` = receivers, `n3 = 4` (`Component`): combined, $H_1/V$,
+$H_2/V$, the log standard deviation. The header records `ntaper`,
+`nw`, `sthr`, `kob`, `combine`, and per receiver the kept-window
+count goes to `keptout=` (int, `n1` = receivers) when asked.
+
+## 3. Verification, the plan this spec is
+
+Numpy constructions from sect. 1 at `rtol=1e-6` (float32 data,
+float64 accumulation), the tapers held tighter:
+
+- **H1, the tapers**: for $n_1 \in \{256, 1000\}$, `nw=3`,
+  `ntaper=5`: orthonormal to $10^{-10}$; each an eigenvector of
+  the Thomson tridiagonal matrix to $10^{-8}$ (residual norm);
+  eigenvalues descending; concentration in the band
+  $|f| \le NW/n_1$ above 0.99 for the first three; equal to
+  scipy's `windows.dpss` to $10^{-8}$ up to sign when scipy is
+  importable, skipped out loud otherwise. Written by a `--tapers`
+  debug switch of the test harness, not a tool parameter.
+- **H2, a known ratio**: Z, H1, H2 as the same coloured noise
+  scaled by 1, 2, 3 in every window: the per-window ratios are
+  exactly 2 and 3 at every frequency; combined `nakamura`
+  $\sqrt{13}$, `geomean` $\sqrt 6$, `rms` $\sqrt{6.5}$, `max` 3;
+  the log-std is zero; against the numpy construction of the
+  whole chain at `rtol=1e-6`.
+- **H3, rejection**: a window with a spike on one horizontal is
+  dropped (its STA/LTA maximum above `sthr=`) and the result equals
+  the run without it; a receiver with fewer than `nmin=` kept
+  windows is zero; `keptout=` counts match.
+- **H4, smoothing**: `kob=0` returns the unsmoothed log-mean; a
+  single-bin peak under `kob=40` spreads with the Konno-Ohmachi
+  weights exactly as numpy computes them.
+- **H5, cpu/gpu agreement** (when the cuda backend lands): the
+  device story's gate, `rtol=1e-4` over elements above $10^{-6}$
+  of the maximum, on H2's and a random fixture.
+- **H6, the figure**: a panel of O'Connell and Girard (2026)
+  reproduced on the Kilauea data the maintainer supplies, black-box
+  in scratch, committed nowhere; real data holds the veto.
+
+## 4. `hvsr_env`, deferred
+
+The tree's percentile-envelope helper across receivers is the
+core's `quantile` along one axis plus a frequency remap; it gets
+its own short spec if the figure work (H6) needs it (D3).
+
+## 5. Provenance, attribution, and the manifest
+
+    Provenance: derived from O'Connell (2026), CC-BY-4.0, see
+                third_party/hvsr/MANIFEST.toml.
+    Algorithm:  Thomson (1982), Proc. IEEE 70(9):1055-1096
+                (multitaper); Nakamura (1989), QR RTRI 30(1):25-33
+                (the ratio); Konno and Ohmachi (1998), BSSA 88(1):
+                228-241 (the smoothing); O'Connell and Girard (2026),
+                Seismica, submitted; the port after Girard (2026),
+                hvsr_DRHO, github.com/aaronjgirard/hvsr_DRHO.
+
+Per ADR 0017: the attribution to O'Connell lives in every source
+file's header, not only the README; no patent grant travels with
+CC-BY, so the Apache-2.0 grant comes from the gabbro contributor
+alone; `third_party/hvsr/MANIFEST.toml` records the upstream
+(Zenodo doi:10.5281/zenodo.19929263, CC-BY-4.0, "cite, don't
+redistribute") with **no files listed**, since nothing of the IDL
+crosses, and NOTICE names it. The core's `check_third_party.py`
+accepts a manifest with zero `[[file]]` entries only if its
+`license` is on the permitted list; CC-BY-4.0 was admitted by ADR
+0017 and the script's list is updated with this port (D2). The
+authorship offer to O'Connell is the maintainer's and blocks
+nothing.
+
+## 6. Out of scope
+
+CC-AR weighting; the Garvey and others (2026, TLE) figures until
+that paper is out; `hvsr_env` (sect. 4); polarisation and
+rotation of the horizontals; any picking of the peak.
+
+## 7. Decisions taken here, and what is flagged
+
+- **D1, the landing**: this repository, wholly. Confirmed by
+  action, reversible by moving four files.
+- **D2, `check_third_party.py` learns CC-BY-4.0**: the script's
+  permitted list predates ADR 0017; the manifest here is valid
+  only once the core's list carries `CC-BY-4.0`. A one-line core
+  change, flagged rather than silently done here.
+- **D3, `hvsr_env` deferred** until the figure work asks for it.
+- **The DPSS eigenvalues** are reported from the tridiagonal
+  problem, not from the tree's asymptotic retention factors,
+  which the port computed and never used.
+- **The frequency band** keeps whole bins: `o1` is the first bin
+  at or above `fmin=`, the last is the last at or below `fmax=`,
+  as `psd` and `dispersion` do; the tree truncated toward zero.
+
+## 8. Papers
+
+- Thomson, D. J. (1982). Spectrum estimation and harmonic
+  analysis. Proc. IEEE 70(9), 1055-1096.
+- Nakamura, Y. (1989). A method for dynamic characteristics
+  estimation of subsurface using microtremor on the ground
+  surface. QR of RTRI 30(1), 25-33.
+- Konno, K. and Ohmachi, T. (1998). Ground-motion characteristics
+  estimated from spectral ratio between horizontal and vertical
+  components of microtremor. BSSA 88(1), 228-241.
+- O'Connell, D. R. H. (2026). HVSR code for 2023 Kilauea
+  horizontal-component signal/noise assessment of a large
+  three-component nodal array. Zenodo, doi:10.5281/zenodo.19929263.
+- O'Connell, D. R. H. and Girard, A. J. (2026). 2023 Kilauea
+  horizontal-component signal/noise assessment of a large
+  three-component nodal array. Seismica, submitted.
