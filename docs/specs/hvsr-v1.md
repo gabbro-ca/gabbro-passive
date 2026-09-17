@@ -20,10 +20,17 @@ It is the audit's one `derived from`: a port of Stage 1 of
 O'Connell's IDL workflow (Zenodo, CC-BY-4.0), by way of the
 maintainer's C port, with the audit's finding 4 honoured: **one
 numerical core, two backends** (`hvsr_cpu.c` now, `hvsr_cuda.cu`
-later), never the 683-line twins of the tree. No `[device]` table until
-the cuda backend lands: the core's codegen refuses one that lists
-`cpu` alone, since that is the default, and `device=` appears with
-the second backend, as `xcorr`'s did.
+later), never the 683-line twins of the tree. **The cuda backend landed
+2026-09-17** (`hvsr_cuda.cu`): the `[device]` table lists both, so
+`device=auto|cpu|cuda` is generated; the card does the taper
+products and the transforms (cuFFT, batched over components,
+tapers, and windows, receivers in batches sized to the card) and
+the per-window ratios; STA/LTA, the stacking, the smoothing, and
+the combine are `hvsr_finish`, one function both backends call.
+One device (`cudaSetDevice(0)`); the correlator's multi-GPU
+partitioning is not needed here, the work is per receiver and
+small. cuFFT is the first device FFT in the project and has its
+line in the core's dependency policy.
 
 What the method is, as the port's README states it and the source
 does it:
@@ -108,9 +115,14 @@ float64 accumulation), the tapers held tighter:
 - **H4, smoothing**: `kob=0` returns the unsmoothed log-mean; a
   single-bin peak under `kob=40` spreads with the Konno-Ohmachi
   weights exactly as numpy computes them.
-- **H5, cpu/gpu agreement** (when the cuda backend lands): the
-  device story's gate, `rtol=1e-4` over elements above $10^{-6}$
-  of the maximum, on H2's and a random fixture.
+- **H5, cpu/gpu agreement**: the device story's gate, `rtol=1e-4`
+  over elements above $10^{-6}$ of the maximum, on three fixtures
+  (small; odd $n_1$ with a rejected window and `kob=0`; wide, 40
+  windows by 11 receivers by 2048 samples, which spans more than
+  one batch on a small card), the kept counts equal; skipped out
+  loud without a cuda build or a card, and `--require-cuda` (the
+  `agreement` target, ci's gpu job) turns the skip into a failure.
+  Without a card the device story's refusals are checked instead.
 - **H6, the figure**: a panel of O'Connell and Girard (2026)
   reproduced on the Kilauea data the maintainer supplies, black-box
   in scratch, committed nowhere; real data holds the veto.

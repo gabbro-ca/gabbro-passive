@@ -1,0 +1,229 @@
+/* the hvsr tool's cuda backend: taper products and cuFFT transforms on the device, the finish shared with the cpu.
+ *
+ * Written by Aaron Girard, Center for Wave Phenomena,
+ * Colorado School of Mines, September 2026.
+ *
+ * Copyright 2026 The gabbro authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 The gabbro authors
+ * Provenance: derived from O'Connell (2026), CC-BY-4.0, see third_party/hvsr/MANIFEST.toml
+ * Algorithm:  Thomson (1982), Proc. IEEE 70(9):1055-1096; Nakamura
+ *             (1989), QR RTRI 30(1):25-33; Konno and Ohmachi (1998),
+ *             BSSA 88(1):228-241; O'Connell and Girard (2026),
+ *             Seismica, submitted; the port after Girard (2026),
+ *             hvsr_DRHO, github.com/aaronjgirard/hvsr_DRHO.
+ * Attribution: the method is O'Connell, D. (2026), HVSR code for 2023
+ *             Kilauea horizontal-component signal/noise assessment of a
+ *             large three-component nodal array, Zenodo,
+ *             doi:10.5281/zenodo.19929263, CC-BY-4.0.
+ */
+#include <cuda_runtime.h>
+#include <cufft.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "hvsr.h"
+
+#define THREADS      256
+#define BATCH_BYTES  (768u << 20)            /* device working set per batch */
+
+#define CK(call) do {                                                  \
+        cudaError_t err_ = (call);                                     \
+        if (err_ != cudaSuccess) {                                     \
+            snprintf(msg, msgn, "cuda: %s", cudaGetErrorString(err_)); \
+            rc = -1; goto done;                                        \
+        }                                                              \
+    } while (0)
+#define CF(call) do {                                                  \
+        cufftResult res_ = (call);                                     \
+        if (res_ != CUFFT_SUCCESS) {                                   \
+            snprintf(msg, msgn, "cufft: error %d", (int)res_);         \
+            rc = -1; goto done;                                        \
+        }                                                              \
+    } while (0)
+
+/* prod[((comp * nt + it) * nw + w) * n1 + i] = x[comp][w][i] * tap[it][i]
+ * for the nb receivers of the batch, receiver-major in front */
+__global__ void taper_kernel(const float *__restrict__ x, const float *__restrict__ tap,
+                             float *__restrict__ prod, int nb, int nw, int n1, int nt)
+{
+    long long idx  = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    long long per  = (long long)3 * nt * nw * n1;          /* per receiver */
+    long long tot  = per * nb;
+
+    if (idx >= tot) return;
+    int       b    = (int)(idx / per);
+    long long rem  = idx % per;
+    int       comp = (int)(rem / ((long long)nt * nw * n1));
+    rem            = rem % ((long long)nt * nw * n1);
+    int       it   = (int)(rem / ((long long)nw * n1));
+    rem            = rem % ((long long)nw * n1);
+    int       w    = (int)(rem / n1);
+    int       i    = (int)(rem % n1);
+
+    /* x is [b][comp][w][i] */
+    float v = x[(((long long)b * 3 + comp) * nw + w) * n1 + i];
+    prod[idx] = v * tap[(long long)it * n1 + i];
+}
+
+/* hov[(b * nw + w) * nfreq + ic][2]: the geometric mean over tapers of
+ * |h1|/|v| and |h2|/|v| at band bin ilo + ic; spec is [b][comp][it][w][nf] */
+__global__ void ratio_kernel(const cufftComplex *__restrict__ spec, float *__restrict__ hov,
+                             int nb, int nw, int nf, int nt, int ilo, int nfreq)
+{
+    long long idx = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    long long tot = (long long)nb * nw * nfreq;
+
+    if (idx >= tot) return;
+    int b  = (int)(idx / ((long long)nw * nfreq));
+    int r  = (int)(idx % ((long long)nw * nfreq));
+    int w  = r / nfreq;
+    int ic = r % nfreq;
+    int k  = ilo + ic;
+    float l1 = 0.0f, l2 = 0.0f;
+
+    for (int it = 0; it < nt; it++) {
+        long long base = (((long long)b * 3) * nt + it) * nw + w;
+        cufftComplex vz = spec[(base) * nf + k];
+        cufftComplex a1 = spec[(base + (long long)nt * nw) * nf + k];
+        cufftComplex a2 = spec[(base + 2LL * nt * nw) * nf + k];
+        float mv = sqrtf(vz.x * vz.x + vz.y * vz.y);
+        float m1 = sqrtf(a1.x * a1.x + a1.y * a1.y);
+        float m2 = sqrtf(a2.x * a2.x + a2.y * a2.y);
+
+        if (mv < 1e-30f) mv = 1e-30f;
+        l1 += logf(m1 / mv + 1e-30f);
+        l2 += logf(m2 / mv + 1e-30f);
+    }
+    hov[idx * 2]     = expf(l1 / nt);
+    hov[idx * 2 + 1] = expf(l2 / nt);
+}
+
+extern "C" int hvsr_cuda_run(const hvsr_plan *p, const double *tapers, float *out,
+                             int32_t *kept, char *msg, size_t msgn)
+{
+    const int n1 = p->n1, n2 = p->n2, n3 = p->n3, nt = p->ntaper;
+    const int nf = n1 / 2 + 1, nfreq = p->nfreq, ilo = p->ilo;
+    const float *src[3] = { p->z, p->h1, p->h2 };
+    float        *dx = NULL, *dtap = NULL, *dprod = NULL, *dhov = NULL;
+    cufftComplex *dspec = NULL;
+    float        *htap = NULL, *hhov = NULL;
+    double       *hov = NULL;
+    cufftHandle   plan = 0;
+    int           have_plan = 0, nb, nbatch, ir, b, comp, it, i, rc = 0;
+    size_t        per_in, per_prod, per_spec, per_hov, per_bytes;
+
+    /* receivers per batch: the input, the taper products, the spectra,
+     * and the ratios of one receiver, capped by BATCH_BYTES */
+    per_in    = (size_t)3 * n3 * n1;
+    per_prod  = (size_t)3 * nt * n3 * n1;
+    per_spec  = (size_t)3 * nt * n3 * nf;
+    per_hov   = (size_t)n3 * nfreq * 2;
+    per_bytes = per_in * 4 + per_prod * 4 + per_spec * sizeof(cufftComplex) + per_hov * 4;
+    nb = (int)(BATCH_BYTES / per_bytes);
+    if (nb < 1) nb = 1;
+    if (nb > n2) nb = n2;
+    nbatch = 3 * nt * n3;                              /* transforms per receiver */
+
+    CK(cudaSetDevice(0));
+    CK(cudaMalloc(&dx,    (size_t)nb * per_in * sizeof *dx));
+    CK(cudaMalloc(&dtap,  (size_t)nt * n1 * sizeof *dtap));
+    CK(cudaMalloc(&dprod, (size_t)nb * per_prod * sizeof *dprod));
+    CK(cudaMalloc(&dspec, (size_t)nb * per_spec * sizeof *dspec));
+    CK(cudaMalloc(&dhov,  (size_t)nb * per_hov * sizeof *dhov));
+    htap = (float *)malloc((size_t)nt * n1 * sizeof *htap);
+    hhov = (float *)malloc((size_t)nb * per_hov * sizeof *hhov);
+    hov  = (double *)malloc(per_hov * sizeof *hov);
+    if (htap == NULL || hhov == NULL || hov == NULL) {
+        snprintf(msg, msgn, "out of memory");
+        rc = -1;
+        goto done;
+    }
+    for (i = 0; i < nt * n1; i++) htap[i] = (float)tapers[i];
+    CK(cudaMemcpy(dtap, htap, (size_t)nt * n1 * sizeof *dtap, cudaMemcpyHostToDevice));
+    {
+        int n[1] = { n1 };
+        CF(cufftPlanMany(&plan, 1, n, NULL, 1, n1, NULL, 1, nf, CUFFT_R2C, nb * nbatch));
+        have_plan = 1;
+    }
+    (void)it; (void)comp;
+
+    for (ir = 0; ir < n2; ir += nb) {
+        int cur = (ir + nb <= n2) ? nb : n2 - ir;
+
+        /* gather the batch's windows: host [w][ir][i] to device [b][comp][w][i] */
+        for (b = 0; b < cur; b++) {
+            for (comp = 0; comp < 3; comp++) {
+                CK(cudaMemcpy2D(dx + (((size_t)b * 3 + comp) * n3) * n1, (size_t)n1 * sizeof(float),
+                                src[comp] + (size_t)(ir + b) * n1, (size_t)n2 * n1 * sizeof(float),
+                                (size_t)n1 * sizeof(float), (size_t)n3, cudaMemcpyHostToDevice));
+            }
+        }
+        {
+            long long tot = (long long)cur * per_prod;
+            int grid = (int)((tot + THREADS - 1) / THREADS);
+
+            taper_kernel<<<grid, THREADS>>>(dx, dtap, dprod, cur, n3, n1, nt);
+            CK(cudaGetLastError());
+        }
+        if (cur == nb) {
+            CF(cufftExecR2C(plan, dprod, dspec));
+        } else {
+            /* the last, shorter batch gets its own plan */
+            cufftHandle tail = 0;
+            int n[1] = { n1 };
+
+            CF(cufftPlanMany(&tail, 1, n, NULL, 1, n1, NULL, 1, nf, CUFFT_R2C, cur * nbatch));
+            {
+                cufftResult res_ = cufftExecR2C(tail, dprod, dspec);
+                cufftDestroy(tail);
+                if (res_ != CUFFT_SUCCESS) {
+                    snprintf(msg, msgn, "cufft: error %d", (int)res_);
+                    rc = -1;
+                    goto done;
+                }
+            }
+        }
+        {
+            long long tot = (long long)cur * n3 * nfreq;
+            int grid = (int)((tot + THREADS - 1) / THREADS);
+
+            ratio_kernel<<<grid, THREADS>>>(dspec, dhov, cur, n3, nf, nt, ilo, nfreq);
+            CK(cudaGetLastError());
+        }
+        CK(cudaMemcpy(hhov, dhov, (size_t)cur * per_hov * sizeof *hhov, cudaMemcpyDeviceToHost));
+        for (b = 0; b < cur; b++) {
+            const float *hb = hhov + (size_t)b * per_hov;
+
+            for (i = 0; (size_t)i < per_hov; i++) hov[i] = hb[i];
+            hvsr_finish(p, hov, ir + b, out, kept);
+        }
+    }
+
+done:
+    if (have_plan) cufftDestroy(plan);
+    cudaFree(dx);
+    cudaFree(dtap);
+    cudaFree(dprod);
+    cudaFree(dspec);
+    cudaFree(dhov);
+    free(htap);
+    free(hhov);
+    free(hov);
+    return rc;
+}

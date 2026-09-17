@@ -72,6 +72,7 @@ int gb_tool_hvsr(int argc, char **argv)
 {
     gb_args     a;
     gb_error    e;
+    gb_device   dev;
     gb_file    *fz = NULL, *f1 = NULL, *f2 = NULL, *out = NULL;
     gb_file    *kf = NULL, *tf = NULL;
     float      *z = NULL, *h1 = NULL, *h2 = NULL, *res = NULL, *tapf = NULL;
@@ -106,6 +107,7 @@ int gb_tool_hvsr(int argc, char **argv)
         gbcli_free(&a);
         return rc;
     }
+    if (gbcli_device_select(&a, &dev) != 0) { rc = 1; goto done; }
 
     p1    = gbcli_str(&a, "h1", NULL);
     p2    = gbcli_str(&a, "h2", NULL);
@@ -227,9 +229,14 @@ int gb_tool_hvsr(int argc, char **argv)
         rc = fail_msg("the tapers did not converge");
         goto done;
     }
-    /* cpu is the only backend so far; the [device] table and the cuda
-     * dispatch arrive with hvsr_cuda.cu, as xcorr's did */
-    if (hvsr_cpu_run(&p, tapers, res, kept, msg, sizeof msg) != 0) {
+#ifdef GB_WITH_CUDA
+    if (dev == GB_DEVICE_CUDA)
+        k = hvsr_cuda_run(&p, tapers, res, kept, msg, sizeof msg);
+    else
+#endif
+        k = hvsr_cpu_run(&p, tapers, res, kept, msg, sizeof msg);
+    (void)dev;
+    if (k != 0) {
         rc = fail_msg(msg);
         goto done;
     }

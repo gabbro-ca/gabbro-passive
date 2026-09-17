@@ -6,7 +6,7 @@
 Multitaper H/V spectral ratio per receiver from three windowed components.
 
 ```sh
-gbhvsr h1=n.rsf h2=e.rsf [ntaper=5] [nw=3] [fmin=0.1] [fmax=45] [sta=1] [lta=10] [sthr=2.5] [nmin=5] [kob=40] [combine=nakamura] [keptout=kept.rsf] [taperout=tapers.rsf] z.rsf out.rsf
+gbhvsr h1=n.rsf h2=e.rsf [device=auto] [ntaper=5] [nw=3] [fmin=0.1] [fmax=45] [sta=1] [lta=10] [sthr=2.5] [nmin=5] [kob=40] [combine=nakamura] [keptout=kept.rsf] [taperout=tapers.rsf] z.rsf out.rsf
 gbhvsr h1=n.rsf h2=e.rsf combine=geomean < z.rsf > hv.rsf
 ```
 
@@ -33,8 +33,11 @@ the same way. Output: frequency on axis 1, the bins from fmin= to
 fmax=, receivers on axis 2, and four components on axis 3:
 combined, H1/V, H2/V, log standard deviation. keptout= writes the
 kept-window count per receiver (int); taperout= writes the tapers
-(n1 = samples, n2 = ntaper) for inspection. CC-AR weighting is not
-here; the port replaced it. Float data only; run dd first for
+(n1 = samples, n2 = ntaper) for inspection. The cuda backend does
+the taper products and the transforms on the card with cuFFT,
+receivers in batches that fit it, and finishes as the cpu does; the
+agreement gate holds the two to 1e-4. CC-AR weighting is not here;
+the port replaced it. Float data only; run dd first for
 anything else.
 
 ## Inputs
@@ -61,6 +64,7 @@ anything else.
 | `combine=` | enum | nakamura | how the horizontals combine: nakamura, geomean, rms, or max |
 | `keptout=` | string | `-` | where to write the kept-window count per receiver: int, n1 = receivers |
 | `taperout=` | string | `-` | where to write the tapers: float, n1 = samples, n2 = ntaper |
+| `device=` | string | auto | backend: auto runs the gpu when one is usable, else the cpu with a stderr notice; cuda requires the gpu or refuses; cpu forces the cpu path |
 
 ## Examples
 
@@ -89,13 +93,5 @@ refuses with:
 ```
 h1= and h2= must be given
 ```
-
-## References
-
-- Thomson, D. J., 1982, Spectrum estimation and harmonic analysis: Proceedings of the IEEE, 70, 1055-1096.
-- Nakamura, Y., 1989, A method for dynamic characteristics estimation of subsurface using microtremor on the ground surface: Quarterly Report of RTRI, 30, 25-33.
-- Konno, K., and Ohmachi, T., 1998, Ground-motion characteristics estimated from spectral ratio between horizontal and vertical components of microtremor: Bulletin of the Seismological Society of America, 88, 228-241.
-- O'Connell, D. R. H., 2026, HVSR code for 2023 Kilauea horizontal-component signal/noise assessment of a large three-component nodal array: Zenodo, doi:10.5281/zenodo.19929263 (CC-BY-4.0).
-- O'Connell, D. R. H., and Girard, A. J., 2026, 2023 Kilauea horizontal-component signal/noise assessment of a large three-component nodal array: Seismica, submitted.
 
 Every tool also takes the universal options (`gbhvsr --help` lists them); `gbhvsr --describe` emits this whole reference as json, `gb doc hvsr` prints it.

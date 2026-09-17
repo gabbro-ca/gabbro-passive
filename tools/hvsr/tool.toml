@@ -34,7 +34,7 @@ name    = "hvsr"
 summary = "Multitaper H/V spectral ratio per receiver from three windowed components."
 
 usage = [
-    "{gb}hvsr h1=n.rsf h2=e.rsf [ntaper=5] [nw=3] [fmin=0.1] [fmax=45] [sta=1] [lta=10] [sthr=2.5] [nmin=5] [kob=40] [combine=nakamura] [keptout=kept.rsf] [taperout=tapers.rsf] z.rsf out.rsf",
+    "{gb}hvsr h1=n.rsf h2=e.rsf [device=auto] [ntaper=5] [nw=3] [fmin=0.1] [fmax=45] [sta=1] [lta=10] [sthr=2.5] [nmin=5] [kob=40] [combine=nakamura] [keptout=kept.rsf] [taperout=tapers.rsf] z.rsf out.rsf",
     "{gb}hvsr h1=n.rsf h2=e.rsf combine=geomean < z.rsf > hv.rsf",
 ]
 
@@ -62,10 +62,16 @@ the same way. Output: frequency on axis 1, the bins from fmin= to
 fmax=, receivers on axis 2, and four components on axis 3:
 combined, H1/V, H2/V, log standard deviation. keptout= writes the
 kept-window count per receiver (int); taperout= writes the tapers
-(n1 = samples, n2 = ntaper) for inspection. CC-AR weighting is not
-here; the port replaced it. Float data only; run dd first for
+(n1 = samples, n2 = ntaper) for inspection. The cuda backend does
+the taper products and the transforms on the card with cuFFT,
+receivers in batches that fit it, and finishes as the cpu does; the
+agreement gate holds the two to 1e-4. CC-AR weighting is not here;
+the port replaced it. Float data only; run dd first for
 anything else.
 """
+
+[device]
+kinds = ["cpu", "cuda"]
 
 references = [
     "Thomson, D. J., 1982, Spectrum estimation and harmonic analysis: Proceedings of the IEEE, 70, 1055-1096.",
