@@ -1,0 +1,21 @@
+{
+    "root"      : "${WA_DNR_ROOT}",
+    "comps"     : ["N", "E", "Z"],
+    "coords"    : "coords.rsf",
+    "catalog"   : "teleseisms.csv",
+    "win0"      : 1755388800,
+    "stations"  : {"first": 0, "count": 0},
+    "windows"   : {"first": 0, "count": 0},
+    "decimate"  : {"fhi": 10.0, "j1": 2},
+    "detrend"   : {"knot": 120.0, "smooth": 60.0, "npass": 3, "conv": 1e-6},
+    "select"    : {"keep": 95.0, "eq_thr": 0.0, "eq_coda": 3},
+    "xcorr"     : {"maxlag": 60.0, "eps": 1e-4},
+    "offsets"   : {"doff": 50.0, "maxoff": 6500.0, "maxgap": 3, "minfold": 1},
+    "bands"     : {"bb": [0.3, 10.0], "b1": [0.1, 0.3], "b2": [0.3, 0.6],
+                   "b3": [0.6, 1.0], "b4": [1.0, 2.0], "b5": [2.0, 5.0],
+                   "b6": [5.0, 8.0]},
+    "dispersion": {"vmin": 200.0, "vmax": 4000.0, "dv": 12.0,
+                   "fmin": 0.5, "fmax": 10.0},
+    "resources" : {"cpus": 8, "mem": "32G", "time": "04:00:00",
+                   "xcorr_gpus": 1}
+}

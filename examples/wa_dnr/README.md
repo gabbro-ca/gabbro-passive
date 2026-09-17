@@ -1,0 +1,50 @@
+# The WA DNR chain as a flow
+
+The nine-component ambient-noise chain of the WA DNR Phase I
+deliverable (core `docs/design/wa-dnr-reproduction.md`), written as
+one flow under the engine: `flow.py` declares it, `steps.py` holds
+the three python actions (the earthquake window list from a
+catalog, the complement of a survivor list, the fold-aware stack),
+`wa_dnr.json` carries every parameter with the deliverable's
+values, and `make_synthetic.py` writes a laptop-sized input set in
+the same layout so the whole graph runs anywhere.
+
+The raw directory holds `N.rsf`, `E.rsf`, `Z.rsf` as
+`[time][window][station]` cubes, `coords.rsf` (n1 = 2, x and y in
+metres, n2 = stations), and `teleseisms.csv` (columns mw, epoch,
+delta_deg). The layout is the core spec `chain-tools-v1.md`
+sect. 7: decimate, detrend each station's whole record, transpose
+to the QC layout, select windows on Z and apply that selection to
+all three, balance, spectra, the correlator, offset gathers,
+symmetrized stacks, band panels, dispersion panels, SEG-Y.
+
+```sh
+python3 make_synthetic.py /tmp/wa_raw                     # or the real inputs
+export WA_DNR_ROOT=/tmp/wa_raw                            # where the cubes are
+export WA_DNR_CONFIG=my.json                              # optional: a copy of wa_dnr.json
+gb plan --tree
+WA_DNR_GPUS=0 gb run --jobs 4                             # no card: the correlator falls back
+gb run --jobs 4                                           # inside a gpu allocation
+gb run --executor slurm                                   # the full run, one job per task
+```
+
+`PATH` must hold both the core build (`gbwindow`, `gbdetrend`, ...)
+and this repo's (`gbxcorr`). `stations.count` and `windows.count`
+of 0 mean all; the first run on real data is a subset (a few
+stations, a day of windows) to find the convention differences
+between the deliverable's programs and gabbro's tools.
+
+Conventions that differ from the deliverable, on purpose or by
+constraint, each a decision for the maintainer:
+
+- the window selection is decided on Z and applied to N and E, so
+  the three cubes stay congruent for the correlator;
+- the balance is `scale axis=1` (each trace to unit peak), a stand-in
+  for the temporal balance until its definition is confirmed;
+- the SEG-Y export starts its time axis at zero (zero lag at sample
+  round(maxlag / dt)) because the lag origin does not fit the
+  two-byte delay field, and the 40 ms interval goes to the rev 2
+  extended field, where the deliverable wrote it as an unsigned
+  two-byte value in rev 1;
+- the dispersion panels come out frequency by velocity; the
+  deliverable's are velocity by frequency (a transpose).
