@@ -23,8 +23,8 @@ python3 make_synthetic.py /tmp/wa_raw                     # or the real inputs
 export WA_DNR_ROOT=/tmp/wa_raw                            # where the cubes are
 export WA_DNR_CONFIG=my.json                              # optional: a copy of wa_dnr.json
 gb plan --tree
-WA_DNR_GPUS=0 gb run --jobs 4                             # no card: the correlator falls back
-gb run --jobs 4                                           # inside a gpu allocation
+WA_DNR_GPUS=0 gb run --jobs 8                             # no card: the correlator falls back
+gb run --jobs 24                                          # a gpu node: three pipelines at once
 gb run --executor slurm                                   # the full run, one job per task
 ```
 
@@ -33,6 +33,21 @@ and this repo's (`gbxcorr`). `stations.count` and `windows.count`
 of 0 mean all; the first run on real data is a subset (a few
 stations, a day of windows) to find the convention differences
 between the deliverable's programs and gabbro's tools.
+
+`--jobs` is a budget of cpus, and each task declares what its tool
+uses (core ADR 0018): the per-component pipelines (decimate,
+detrend, transpose, selection, balance, spectra, psd) take
+`resources.cpus` of the config each and run their tools on that
+many threads, since the engine exports `OMP_NUM_THREADS` from a
+task's cpus; the correlator takes the same cpus and
+`resources.xcorr_gpus`; `pickdisp` and `raytomo` take the cpus; and
+the small and single-threaded tasks (the receiver list, the
+earthquake list, the stack and its band panels, the 63 dispersion
+panels, the exports, the picks' reference) take one core each. On
+a 24-core node `--jobs 24` with `cpus` 8 runs three pipelines at
+once, each on eight threads, and the small tasks fill what is left;
+`--jobs 4` on a laptop runs one pipeline at a time. Under slurm
+each job asks for its task's cpus and the tools inherit the count.
 
 Conventions that differ from the deliverable, on purpose or by
 constraint, each a decision for the maintainer:
