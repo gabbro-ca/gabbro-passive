@@ -23,8 +23,9 @@ python3 make_synthetic.py /tmp/wa_raw                     # or the real inputs
 export WA_DNR_ROOT=/tmp/wa_raw                            # where the cubes are
 export WA_DNR_CONFIG=my.json                              # optional: a copy of wa_dnr.json
 gb plan --tree
-WA_DNR_GPUS=0 gb run --jobs 8                             # no card: the correlator falls back
-gb run --jobs 24                                          # a gpu node: three pipelines at once
+WA_DNR_GPUS=0 gb run                                      # no card: the correlator falls back
+gb run                                                    # a gpu node: the node's cores less two
+gb run --jobs 4                                           # a laptop: one pipeline at a time
 gb run --executor slurm                                   # the full run, one job per task
 ```
 
@@ -34,20 +35,33 @@ of 0 mean all; the first run on real data is a subset (a few
 stations, a day of windows) to find the convention differences
 between the deliverable's programs and gabbro's tools.
 
-`--jobs` is a budget of cpus, and each task declares what its tool
-uses (core ADR 0018): the per-component pipelines (decimate,
-detrend, transpose, selection, balance, spectra, psd) take
-`resources.cpus` of the config each and run their tools on that
-many threads, since the engine exports `OMP_NUM_THREADS` from a
-task's cpus; the correlator takes the same cpus and
-`resources.xcorr_gpus`; `pickdisp` and `raytomo` take the cpus; and
-the small and single-threaded tasks (the receiver list, the
-earthquake list, the stack and its band panels, the 63 dispersion
-panels, the exports, the picks' reference) take one core each. On
-a 24-core node `--jobs 24` with `cpus` 8 runs three pipelines at
-once, each on eight threads, and the small tasks fill what is left;
-`--jobs 4` on a laptop runs one pipeline at a time. Under slurm
-each job asks for its task's cpus and the tools inherit the count.
+The local budget is a count of cpus, by default the node's usable
+cores (bounded by a SLURM allocation and the cgroup cpuset) less
+two that the driver keeps for planning and for hashing outputs as
+they are written (core ADR 0019 and 0020); `gb run` prints it, and
+`--jobs N` bounds it. Each task declares what its tool uses (core
+ADR 0018): the per-component pipelines (decimate, detrend,
+transpose, selection, balance, spectra, psd) take `resources.cpus`
+of the config each and run their tools on that many threads, since
+the engine exports `OMP_NUM_THREADS` from a task's cpus; the
+correlator takes the same cpus and `resources.xcorr_gpus`;
+`pickdisp` and `raytomo` take the cpus; and the small and
+single-threaded tasks (the receiver list, the earthquake list, the
+stack and its band panels, the 63 dispersion panels, the exports,
+the picks' reference) take one core each. On a 24-core node the
+default budget of 22 with `cpus` 8 runs two pipelines at once, each
+on eight threads, and the small tasks fill what is left (`--jobs
+24` runs three); `--jobs 4` on a laptop runs one pipeline at a
+time. Under slurm each job asks for its task's cpus and the tools
+inherit the count.
+
+No task declares all of the budget (`Resources(cpus=0)`, which
+runs a task alone on the whole of it): the correlator's host side
+(`xcorr_cpu.c`) runs on one thread, and `pickdisp` and `raytomo`
+are python loops that never reach a threaded BLAS call, so the
+whole budget would idle the node while they run. A tool that
+scales across the node is the case for it, and the correlator's
+host side would be the first candidate once it is threaded.
 
 Conventions that differ from the deliverable, on purpose or by
 constraint, each a decision for the maintainer:

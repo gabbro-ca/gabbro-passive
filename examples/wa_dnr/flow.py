@@ -37,7 +37,8 @@ and windows.count of 0 mean all; a subset is the first run.
 
     export WA_DNR_ROOT=/path/to/inputs   # N.rsf E.rsf Z.rsf coords.rsf teleseisms.csv
     gb plan
-    gb run --jobs 4                      # WA_DNR_GPUS=0 on a machine without a card
+    gb run                               # the node's cores less two; --jobs N bounds it;
+                                         # WA_DNR_GPUS=0 on a machine without a card
 '''
 import importlib.util
 import json
@@ -101,7 +102,10 @@ def build(f):
     f.resources = Resources(cpus=res['cpus'], mem=res['mem'], time=res['time'])
     ## the per-component pipelines run their tools on cpus threads
     ## (the engine exports OMP_NUM_THREADS from a task's cpus); the
-    ## small and single-threaded tasks take one core of --jobs
+    ## small and single-threaded tasks take one core of the budget.
+    ## no task takes all of it (Resources(cpus=0), core ADR 0020):
+    ## the correlator's host side, pickdisp, and raytomo run on one
+    ## thread as they stand, so the whole budget would idle the node
     one = Resources(cpus=1, mem=res['mem'], time=res['time'])
 
     comps  = cfg['comps']
