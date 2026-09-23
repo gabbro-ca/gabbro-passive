@@ -37,7 +37,8 @@ and windows.count of 0 mean all; a subset is the first run.
 
     export WA_DNR_ROOT=/path/to/inputs   # N.rsf E.rsf Z.rsf coords.rsf teleseisms.csv
     gb plan
-    gb run --jobs 4                      # WA_DNR_GPUS=0 on a machine without a card
+    gb run                               # the node's cores less two; --jobs N bounds it;
+                                         # WA_DNR_GPUS=0 on a machine without a card
 '''
 import importlib.util
 import json
@@ -99,6 +100,13 @@ def build(f):
     root = Path(cfg['root'])
     res  = cfg['resources']
     f.resources = Resources(cpus=res['cpus'], mem=res['mem'], time=res['time'])
+    ## the per-component pipelines run their tools on cpus threads
+    ## (the engine exports OMP_NUM_THREADS from a task's cpus); the
+    ## small and single-threaded tasks take one core of the budget.
+    ## no task takes all of it (Resources(cpus=0), core ADR 0020):
+    ## the correlator's host side, pickdisp, and raytomo run on one
+    ## thread as they stand, so the whole budget would idle the node
+    one = Resources(cpus=1, mem=res['mem'], time=res['time'])
 
     comps  = cfg['comps']
     raw    = {c: f.fetch(str(root / f'{c}.rsf')) for c in comps}
@@ -119,7 +127,7 @@ def build(f):
     dtd = dt * j1
 
     ## the station coordinates of the subset (n1 = 2, n2 = stations)
-    recs = f.run('recs.rsf', inputs=[coords],
+    recs = f.run('recs.rsf', inputs=[coords], resources=one,
                  pipeline=[('window', dict(f2=s0, n2=ns))])
 
     ## per component: decimate, detrend each station whole, transpose
@@ -143,7 +151,7 @@ def build(f):
     ## the earthquake list, then the selection on Z, applied to all
     sel = cfg['select']
     eq = f.add(Task(name='eq', tool='eq_windows', inputs=[cat],
-                    output='eq.rsf', action=steps.eq_windows,
+                    output='eq.rsf', action=steps.eq_windows, resources=one,
                     params=dict(win0=cfg['win0'], wlen=wlen, first=w0, count=nw,
                                 thr=sel['eq_thr'], coda=sel['eq_coda'])))
     zc = comps[-1]
@@ -152,7 +160,7 @@ def build(f):
         ('winselect', dict(keep=sel['keep'], drop='eq.rsf', keepout=keep,
                            rmsout=f'rms_{zc}.rsf'))])
     drop = f.add(Task(name='drop', tool='complement', inputs=[selz.output],
-                      output='drop.rsf', action=steps.complement,
+                      output='drop.rsf', action=steps.complement, resources=one,
                       params=dict(count=nw, keep=keep)))
     selected = {zc: selz}
     for c in comps[:-1]:
@@ -178,15 +186,16 @@ def build(f):
 
     ## offset gathers with fold, the fold-aware stack, symmetrized
     off = cfg['offsets']
-    g9 = f.run('off9.rsf', inputs=[c9, recs], pipeline=[
+    g9 = f.run('off9.rsf', inputs=[c9, recs], resources=one, pipeline=[
         ('offgather', dict(recs='recs.rsf', doff=off['doff'], maxoff=off['maxoff'],
                            maxgap=off['maxgap'], minfold=off['minfold'],
                            foldout='fold9.rsf'))])
     stk = f.add(Task(name='stk9', tool='fold_stack', inputs=[g9.output],
-                     output='stk9.rsf', action=steps.fold_stack,
+                     output='stk9.rsf', action=steps.fold_stack, resources=one,
                      params=dict(fold='fold9.rsf')))
-    rev = f.run('rev9.rsf', inputs=[stk], pipeline=[('reverse', dict(which=1))])
-    sym = f.run('sym9.rsf', inputs=[stk, rev],
+    rev = f.run('rev9.rsf', inputs=[stk], resources=one,
+                pipeline=[('reverse', dict(which=1))])
+    sym = f.run('sym9.rsf', inputs=[stk, rev], resources=one,
                 pipeline=[('add', dict(scale='0.5,0.5'))])
 
     ## band panels of the symmetrized stack, and the dispersion of
@@ -197,10 +206,11 @@ def build(f):
     vmax = dp['vmin'] + (nv - 1) * dp['dv']
     panels = []                                          # broadband first
     for band, (flo, fhi) in cfg['bands'].items():
-        bp = f.run(f'sym9_{band}.rsf', inputs=[sym],
+        bp = f.run(f'sym9_{band}.rsf', inputs=[sym], resources=one,
                    pipeline=[('bandpass', dict(flo=flo, fhi=fhi))])
         for b, name in enumerate(blocks):
-            panels.append(f.run(f'disp_{name}_{band}.rsf', inputs=[bp], pipeline=[
+            panels.append(f.run(f'disp_{name}_{band}.rsf', inputs=[bp],
+                                resources=one, pipeline=[
                 ('window',     dict(min1=0, f3=b, n3=1)),
                 ('dispersion', dict(vmin=dp['vmin'], vmax=vmax, nv=nv,
                                     fmin=dp['fmin'], fmax=dp['fmax']))]))
@@ -217,12 +227,13 @@ def build(f):
         f.tool(f.resolver('convert'))
     sgy = []
     for b, name in enumerate(blocks):
-        blk = f.run(f'vsg_{name}.rsf', inputs=[c9],
+        blk = f.run(f'vsg_{name}.rsf', inputs=[c9], resources=one,
                     pipeline=[('window', dict(f4=b, n4=1)),
                               ('put',    dict(o1=0))])
         sgy.append(f.add(Task(name=f'sgy_{name}', tool='convert',
                               inputs=[blk.output], output=f'vsg_{name}.sgy',
-                              params={'from': 'rsf', 'to': 'segy'})))
+                              params={'from': 'rsf', 'to': 'segy'},
+                              resources=one)))
     f.result('segy', sgy)
     f.result('gathers', [g9, stk, sym])
 
@@ -236,11 +247,12 @@ def build(f):
         if t not in f.tools:
             f.tool(f.resolver(t))
     zz = blocks.index('ZZ')
-    curve = f.run('ref_curve.rsf', inputs=[panels[zz]], pipeline=[
+    curve = f.run('ref_curve.rsf', inputs=[panels[zz]], resources=one, pipeline=[
         ('pickpanel', dict(corr=pk['corr'], qmin=pk['qmin'],
                            vmin=pk['vmin'], vmax=pk['vmax']))])
     ref = f.add(Task(name='ref', tool='curve_to_ref', inputs=[curve.output],
-                     output='ref.rsf', action=steps.curve_to_ref))
+                     output='ref.rsf', action=steps.curve_to_ref,
+                     resources=one))
     picks = f.add(Task(name='picks', tool='pickdisp',
                        inputs=[c9.output, recs.output, ref.output],
                        output='curves.rsf',
