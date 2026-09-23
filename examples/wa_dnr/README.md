@@ -34,6 +34,11 @@ and this repo's (`gbxcorr`). `stations.count` and `windows.count`
 of 0 mean all; the first run on real data is a subset (a few
 stations, a day of windows) to find the convention differences
 between the deliverable's programs and gabbro's tools.
+`xcorr.norm` names the correlator's estimator: `decon` (the
+deliverable's deconvolution, the default), `coherency` (the
+cross-coherency of the xcorr spec sect. 3, for a like-for-like
+comparison against a product built with it), or `none`;
+`xcorr.eps` is the water level of either.
 
 The local budget is a count of cpus, by default the node's usable
 cores (bounded by a SLURM allocation and the cgroup cpuset) less
