@@ -182,13 +182,17 @@ static const gb_param params_xcorr[] = {
     { "dtheta",  "float",  "0",
       "added to every pair azimuth, degrees" },
     { "decon",   "bool",   "false",
-      "deconvolve by the master's power spectrum (virtual source)" },
+      "deconvolve by the master's power spectrum (virtual source); "
+      "the older spelling of norm=decon" },
+    { "norm",    "enum",   "none",
+      "per-window normalization: none, decon (the master's power), "
+      "or coherency (both amplitude spectra, phase only)" },
     { "eps",     "float",  "1e-4",
-      "decon water level, dimensionless against the per-frequency "
-      "mean master power" },
+      "water level of norm=decon and norm=coherency, dimensionless "
+      "against the per-frequency mean master power" },
     { "sym",     "bool",   "true",
       "fill half the pairs by the station-swap conjugate rule where "
-      "exact; inactive under decon=y or a masters= subset" },
+      "exact; inactive under norm=decon or a masters= subset" },
     { "domain",  "string", "freq",
       "freq: the native complex spectra; time: inverse transform "
       "each block to a lag axis" },
@@ -231,12 +235,18 @@ static const char desc_xcorr[] =
     "rotate=y turns horizontals to radial and transverse with the pair\n"
     "azimuth (radial points master to receiver, transverse 90 degrees\n"
     "counterclockwise from above, both stations with the same angle),\n"
-    "and needs recs=. decon=y divides by the master's power spectrum\n"
-    "plus eps times the per-frequency mean master power, the master as\n"
-    "a virtual source. sym=y computes half the pairs and fills the rest\n"
-    "by the station-swap conjugate rule wherever that is exact (full\n"
-    "master set and decon=n) and silently does nothing otherwise; RT\n"
-    "against TR at one pair is signal and is never symmetrized.\n"
+    "and needs recs=. norm= picks the per-window normalization:\n"
+    "norm=decon (decon=y is its older spelling) divides by the master's\n"
+    "power spectrum plus eps times the per-frequency mean master power,\n"
+    "the master as a virtual source; norm=coherency divides by both\n"
+    "amplitude spectra plus eps times the root of the two mean master\n"
+    "powers' product, so every window contributes unit-magnitude phase\n"
+    "and the stack carries no amplitude (the cross-coherency of Prieto,\n"
+    "Lawrence and Beroza, 2009). sym=y computes half the pairs and fills\n"
+    "the rest by the station-swap conjugate rule wherever that is exact\n"
+    "(full master set and not norm=decon) and silently does nothing\n"
+    "otherwise; RT against TR at one pair is signal and is never\n"
+    "symmetrized.\n"
     "domain=time inverse-transforms each block to lags: positive lag is\n"
     "energy arriving at the master later. rms=y also writes the\n"
     "convergence curve of the stack to rmsout=. The tool never windows,\n"
@@ -252,6 +262,7 @@ static const char *const usage_xcorr[] = {
     "" GB_CLI_PREFIX "xcorr Z.rsf out=c.rsf",
     "" GB_CLI_PREFIX "xcorr N.rsf E.rsf Z.rsf rotate=y recs=recs.rsf out=c.rsf",
     "" GB_CLI_PREFIX "xcorr N.rsf E.rsf Z.rsf P.rsf decon=y eps=1e-4 > c.rsf",
+    "" GB_CLI_PREFIX "xcorr Z.rsf norm=coherency out=c.rsf",
 };
 static const gb_input inputs_xcorr[] = {
     { "N.rsf E.rsf Z.rsf [P.rsf]", "one or more", "complex",
@@ -261,6 +272,9 @@ static const gb_example examples_xcorr[] = {
     { "Delta windows autocorrelate to the zero lag, once per window",
       "" GB_CLI_PREFIX "spike n1=8 d1=1 n2=2 n3=3 k1=4 | " GB_CLI_PREFIX "fft1 > w.rsf; " GB_CLI_PREFIX "xcorr w.rsf domain=time maxlag=1 out=c.rsf; " GB_CLI_PREFIX "disfil < c.rsf",
       "0:             0            3            0            0            3", 0 },
+    { "Coherency stacks phase alone: a window a hundred times louder counts once",
+      "" GB_CLI_PREFIX "spike n1=8 d1=1 n2=1 n3=2 nsp=2 k1=4,4 k3=1,2 mag=1,100 | " GB_CLI_PREFIX "fft1 > w.rsf; " GB_CLI_PREFIX "xcorr w.rsf norm=coherency eps=1e-12 domain=time maxlag=1 out=c.rsf; " GB_CLI_PREFIX "disfil < c.rsf",
+      "0:             0            2            0", 0 },
     { "Float input is refused; the tool wants spectra",
       "" GB_CLI_PREFIX "spike n1=8 n2=2 n3=2 | " GB_CLI_PREFIX "xcorr - out=c.rsf",
       "complex windowed spectra", 1 },

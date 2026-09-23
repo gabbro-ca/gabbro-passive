@@ -123,3 +123,28 @@ confirms them or adds what the record does not show.
              wave) and hold the tool to numpy's fft and a direct
              evaluation of the formula.
 - copied?:   no. original work.
+
+### tools/xcorr/ (norm=coherency), docs/specs/xcorr-v1.md sect. 3 and anchor A10
+- source:    Prieto, Lawrence and Beroza (2009), Journal of Geophysical
+             Research 114, B07303, doi:10.1029/2008JB006067; Bensen,
+             Ritzwoller, Barmin, Levshin, Lin, Moschetti, Shapiro and
+             Yang (2007), Geophysical Journal International
+             169(3):1239-1260, doi:10.1111/j.1365-246X.2007.03374.x;
+             bibliographic data checked by web search against the
+             publishers' pages.
+- consulted: 2026-09-23, 17:00 MDT
+- by:        aaronjgirard
+- what:      the cross-coherency estimator, the cross-spectrum of each
+             window normalized by both amplitude spectra so the stack
+             is phase alone, as the published formula states it;
+             Bensen and others (2007) is cited as the spectral
+             whitening the estimator applies per pair and window. the
+             water level's reference (the root of the mean master
+             powers' product), the sum convention, the norm=
+             parameter with decon=y as its synonym, and the shortcut's
+             standing under coherency are this repository's own, from
+             spec sect. 3 and 4.
+- copied?:   no. written from the formula, as the maintainer's brief
+             states it from the papers, against the existing backends;
+             neither paper's text was read for this entry, and the web
+             search verified the bibliographic data only.

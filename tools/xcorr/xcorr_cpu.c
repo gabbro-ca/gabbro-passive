@@ -107,7 +107,8 @@ int xcorr_cpu_run(const xcorr_plan *p, int m0, int nb,
     /* the stack. per window: read one slab per component, then for
      * every (master, receiver) pair and block accumulate
      * X_i,m conj(X_j,r), rotated per pair when asked, divided by the
-     * master's power plus the water level when asked. under the
+     * master's power (decon) or by both amplitudes (coherency) plus
+     * the water level when asked (spec sect. 3). under the
      * shortcut only the pairs r >= m are computed here; the rest are
      * filled by the involution in main.c. */
     for (w = 0; w < p->nwin; w++) {
@@ -149,11 +150,20 @@ int xcorr_cpu_run(const xcorr_plan *p, int m0, int nb,
                             comp_at(raw, fr, j, p->rotate, cth, sth);
                         double complex v = xm * conj(xr);
 
-                        if (p->decon) {
+                        if (p->norm == XCORR_NORM_DECON) {
                             double pw = creal(xm) * creal(xm) +
                                         cimag(xm) * cimag(xm);
 
                             v /= pw + p->eps * p->pref[i * nfreq + f];
+                        } else if (p->norm == XCORR_NORM_COHERENCY) {
+                            double am = sqrt(creal(xm) * creal(xm) +
+                                             cimag(xm) * cimag(xm));
+                            double ar = sqrt(creal(xr) * creal(xr) +
+                                             cimag(xr) * cimag(xr));
+
+                            v /= am * ar + p->eps *
+                                 sqrt(p->pref[i * nfreq + f] *
+                                      p->pref[j * nfreq + f]);
                         }
                         dst[f] += v;
                     }
