@@ -10,6 +10,11 @@ V100 and the RTX 4000; an A100 baseline waits on a card).**
 memory and the host holds the product alone (sect. 7, the memory
 addendum; anchor A9), after the WA DNR full run was cancelled for
 memory.**
+**2026-09-23, 17:00 MDT: the cross-coherency estimator joins
+deconvolution as `norm=coherency` (sect. 3, the estimator and its
+water level; sect. 4, the shortcut stays exact under it; anchor
+A10; sect. 11, item 5), so the correlator can be compared like for
+like against a reference product built with coherency.**
 
 **Corrections of 2026-09-14, from building the cpu backend the
 same day.** Recorded inline at their sections, dated, in the
@@ -116,7 +121,8 @@ Parameters, beyond the generated `device=`:
 | `rotate` | bool | `n` | per-pair rotation of horizontals to R, T ($n \ge 3$ only) |
 | `dtheta` | float | `0` | added to every pair azimuth, degrees |
 | `decon` | bool | `n` | deconvolve by the master's power spectrum |
-| `eps` | float | `1e-4` | decon water level, dimensionless (sect. 3) |
+| `norm` | enum | `none` | added 2026-09-23: the per-window normalization, `none`, `decon`, or `coherency` (sect. 3); `decon=y` is a synonym for `norm=decon` |
+| `eps` | float | `1e-4` | decon water level, dimensionless (sect. 3); from 2026-09-23 the coherency water level too, same meaning |
 | `sym` | bool | `y` | exploit Hermitian symmetry where exact (sect. 4) |
 | `domain` | string | `freq` | `freq`: native $C(\omega)$; `time`: inverse FFT to lags |
 | `maxlag` | float | full | `domain=time`: keep lags in $[-\tau, +\tau]$ seconds |
@@ -133,7 +139,10 @@ ZZ, and `rotate=y` renames N, E to R, T in that same order. The
 block names are recorded in the header (`xcorr_blocks=`), with
 `rotate`, `dtheta`, `decon`, `eps`, and `sym` alongside, so the
 volume is self-describing. `rmsout=` is an auxiliary output,
-`n1` = window count $1..N_W$, one curve (sect. 5).
+`n1` = window count $1..N_W$, one curve (sect. 5). Under
+`norm=coherency` (2026-09-23) the header adds `xcorr_norm=coherency`
+beside `xcorr_decon=0`; the two older modes' headers are unchanged,
+so a volume written before that date reads as it did.
 
 A single-component run is the degenerate case: one block, no
 rotation, and the naming carries no component letter.
@@ -191,6 +200,38 @@ and independent of the input's amplitude normalization. The
 denominator depends on which station plays the master, which is
 why no symmetry shortcut exists under `decon=y` (sect. 4).
 
+**Cross-coherency** (added 2026-09-23, 17:00 MDT). `norm=coherency`
+normalizes each window's cross-spectrum by both amplitude spectra,
+the coherency of Prieto, Lawrence and Beroza (2009); it is the
+spectral whitening of Bensen and others (2007) applied per pair
+and window, inside the stack, rather than per trace upstream:
+
+$$C^{coh}_{ij}(m, r;\ \omega) \;=\; \sum_{w}
+\frac{X_{i,m,w}(\omega)\, \overline{X_{j,r,w}(\omega)}}
+     {\;|X_{i,m,w}(\omega)|\,|X_{j,r,w}(\omega)| \;+\; \varepsilon\,
+      A_{ij}(\omega)\;}, \qquad
+A_{ij}(\omega) \;=\; \sqrt{P_i(\omega)\, P_j(\omega)}$$
+
+with $P_i(\omega)$ the per-frequency mean master power of the
+deconvolution paragraph (the horizontals sharing $(P_N + P_E)/2$
+under `rotate=y` as there), so $A_{ij}$ is the rms amplitude
+product over the masters and windows, both modes take their
+reference from the same first pass, and `eps=` keeps one meaning
+across modes: a fraction of the per-frequency mean level, never an
+absolute. Every window contributes a phasor of unit magnitude per
+frequency (to within the water level), so the stack is phase
+alone: the amplitude the raw stack carries and the virtual-source
+scaling of deconvolution are both removed, and $|C^{coh}| \le N_W$
+counts how consistently the pair's phase repeats across windows.
+Prieto and others write the estimator with $1/N_W$ in front; here
+the stack stays a sum like the other two modes, and the count
+enters through the RMS curve's $1/N_W$ (sect. 5). The denominator
+is symmetric in the pair: $|X_m|\,|X_r|$ and $\sqrt{P_i P_j}$ do
+not depend on which station is the master, and the station swap's
+rotation by $180°$ changes signs and not magnitudes, so the
+involution of sect. 4 holds under coherency and the shortcut stays
+available there (sect. 4, the addendum).
+
 ## 4. Symmetry, exactly as far as it is exact
 
 The audit's correction section is the authority; restated here as
@@ -230,6 +271,13 @@ cross-block relation above. The existing code's narrower
 diagonal-only `want_sym` is subsumed: the sign rule makes the
 cross-block fill exact, and anchor A4 proves it numerically
 before it is trusted.
+
+**Addendum, 2026-09-23, 17:00 MDT.** Condition 3 reads
+`norm=decon` off, not "no normalization": `norm=coherency` divides
+by a product the station swap leaves alone (sect. 3), so the
+involution is exact there and `sym=y` takes effect under it.
+Anchor A10 holds the shortcut to the brute force under coherency
+as A4 does under the raw stack.
 
 ## 5. The RMS convergence diagnostic
 
@@ -296,6 +344,21 @@ Anchors, each a fixture-scale test in ci:
   one-batch run bit for bit on every placing path (the shortcut's
   fill, lags, a `masters=` subset, the RMS curve), and a pipe on
   either side is refused, not garbled.
+- **A10, coherency** (added 2026-09-23): numpy exactness over A1's
+  grid with `norm=coherency` (component counts, rotation,
+  `domain=time`); the phase synthetic: windows of known amplitude
+  and phase, the amplitudes spanning three decades, at a water
+  level small against their products, whose stack equals the sum
+  over windows of the unit-magnitude cross-phases
+  $e^{i(\phi_m - \phi_r)}$ at `rtol=1e-6`; a station made $2^{10}$
+  times louder leaves that stack unchanged, and one window stacks
+  to unit magnitude at every frequency; `sym=y` equals `sym=n`
+  under coherency and the header says the shortcut ran; the RMS
+  curve equals numpy; the batches equal one batch bit for bit;
+  `decon=y` and `norm=decon` write equal volumes; `decon=y` beside
+  another `norm=`, an unknown `norm=`, and a zero `eps=` are each
+  refused. A7 carries the coherency cells, plain and rotated, and
+  the `ngpu=1` against `ngpu=2` comparison.
 - **A8, the figure**: the CC+S panel and convergence curve of
   Girard and Shragge (2020), reproduced on the maintainer's
   data, black-box in scratch, committed nowhere (the standing
@@ -651,6 +714,17 @@ in the tool's `references`, verified 2026-09-15:
     Lin, Tsai and Schmandt (2014), Geophysical Journal
         International 198(2):656-670, doi:10.1093/gji/ggu160.
 
+The coherency estimator of sect. 3 (2026-09-23) is written from its
+published formula; the two papers sit in the tool's `references`
+and in `PROVENANCE.md`, verified against the publishers' pages the
+same day:
+
+    Prieto, Lawrence and Beroza (2009), Journal of Geophysical
+        Research 114, B07303, doi:10.1029/2008JB006067;
+    Bensen, Ritzwoller, Barmin, Levshin, Lin, Moschetti, Shapiro
+        and Yang (2007), Geophysical Journal International
+        169(3):1239-1260, doi:10.1111/j.1365-246X.2007.03374.x.
+
 ## 11. Decisions taken here, and what is flagged
 
 Taken (consistent with the standing rulings, restated for the
@@ -686,3 +760,23 @@ Flagged for the maintainer before code:
    by construction for pairs whose arrivals sit clear of zero lag;
    `side=both`, the default, stays the frequency-domain ratio of
    the ruling that admitted the tool, with its one-way reading.
+5. **The coherency estimator, decided 2026-09-23, 17:00 MDT.** A
+   comparison against an external reference product built with
+   cross-coherency showed a frequency-dependent difference in the
+   array-median dispersion (about +12 percent at 0.5 Hz to -10
+   percent at 5 Hz) for which the estimator is the leading
+   candidate; `norm=coherency` is added so the two products can be
+   compared like for like, the flow's estimator a config key. The
+   parameter is `norm=` with `none`, `decon`, `coherency`, and
+   `decon=y` stays a synonym for `norm=decon`, so every existing
+   command line, header, and anchor means what it did and writes
+   the same bytes. The water level's reference is
+   $\sqrt{P_i P_j}$, the geometric mean of the mean master powers,
+   rather than the mean of the amplitude product itself: the two
+   modes share one first pass and `eps=` one meaning, and under
+   rotation the power reference is invariant where a mean
+   amplitude is not. The shortcut stays on under coherency (sect.
+   4, the addendum). Flagged, not done here: the ellipticity
+   consumer's refusal of `xcorr_decon=1` should extend to a
+   coherency volume, whose blocks carry no amplitude and so no
+   $H/V$; it reads `xcorr_norm=` off the header when it does.
