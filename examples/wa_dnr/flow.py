@@ -176,11 +176,13 @@ def build(f):
         if c == zc:
             f.run(f'psd_{c}.rsf', inputs=[bal], pipeline=[('psd', {})])
 
-    ## the correlator: nine blocks, rotated, deconvolved, at lags
+    ## the correlator: nine blocks, rotated, at lags, under the
+    ## estimator the config names (norm: decon is the deliverable's,
+    ## coherency the like-for-like against a coherency product)
     xc = cfg['xcorr']
     c9 = f.run('c9.rsf', inputs=[spec[c] for c in comps] + [recs], pipeline=[
-        ('xcorr', dict(rotate=True, decon=True, eps=xc['eps'], domain='time',
-                       maxlag=xc['maxlag'], recs='recs.rsf'))],
+        ('xcorr', dict(rotate=True, norm=xc.get('norm', 'decon'), eps=xc['eps'],
+                       domain='time', maxlag=xc['maxlag'], recs='recs.rsf'))],
         resources=Resources(cpus=res['cpus'], mem=res['mem'], time=res['time'],
                             gpus=int(os.environ.get('WA_DNR_GPUS', res['xcorr_gpus']))))
 

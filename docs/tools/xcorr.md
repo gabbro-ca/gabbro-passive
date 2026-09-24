@@ -9,6 +9,7 @@ Cross-correlate ambient windows between stations, stacked.
 gbxcorr Z.rsf out=c.rsf
 gbxcorr N.rsf E.rsf Z.rsf rotate=y recs=recs.rsf out=c.rsf
 gbxcorr N.rsf E.rsf Z.rsf P.rsf decon=y eps=1e-4 > c.rsf
+gbxcorr Z.rsf norm=coherency out=c.rsf
 ```
 
 Inputs are windowed spectra as gbfft1 writes them, one complex
@@ -24,12 +25,18 @@ component, receiver component) and named in xcorr_blocks=.
 rotate=y turns horizontals to radial and transverse with the pair
 azimuth (radial points master to receiver, transverse 90 degrees
 counterclockwise from above, both stations with the same angle),
-and needs recs=. decon=y divides by the master's power spectrum
-plus eps times the per-frequency mean master power, the master as
-a virtual source. sym=y computes half the pairs and fills the rest
-by the station-swap conjugate rule wherever that is exact (full
-master set and decon=n) and silently does nothing otherwise; RT
-against TR at one pair is signal and is never symmetrized.
+and needs recs=. norm= picks the per-window normalization:
+norm=decon (decon=y is its older spelling) divides by the master's
+power spectrum plus eps times the per-frequency mean master power,
+the master as a virtual source; norm=coherency divides by both
+amplitude spectra plus eps times the root of the two mean master
+powers' product, so every window contributes unit-magnitude phase
+and the stack carries no amplitude (the cross-coherency of Prieto,
+Lawrence and Beroza, 2009). sym=y computes half the pairs and fills
+the rest by the station-swap conjugate rule wherever that is exact
+(full master set and not norm=decon) and silently does nothing
+otherwise; RT against TR at one pair is signal and is never
+symmetrized.
 domain=time inverse-transforms each block to lags: positive lag is
 energy arriving at the master later. rms=y also writes the
 convergence curve of the stack to rmsout=. The tool never windows,
@@ -54,9 +61,10 @@ finished, which needs out= to be a file.
 |---|---|---|---|
 | `rotate=` | bool | false | rotate horizontals to R, T with the per-pair azimuth (three or four components; needs recs=) |
 | `dtheta=` | float | 0 | added to every pair azimuth, degrees |
-| `decon=` | bool | false | deconvolve by the master's power spectrum (virtual source) |
-| `eps=` | float | 1e-4 | decon water level, dimensionless against the per-frequency mean master power |
-| `sym=` | bool | true | fill half the pairs by the station-swap conjugate rule where exact; inactive under decon=y or a masters= subset |
+| `decon=` | bool | false | deconvolve by the master's power spectrum (virtual source); the older spelling of norm=decon |
+| `norm=` | enum | none | per-window normalization: none, decon (the master's power), or coherency (both amplitude spectra, phase only) |
+| `eps=` | float | 1e-4 | water level of norm=decon and norm=coherency, dimensionless against the per-frequency mean master power |
+| `sym=` | bool | true | fill half the pairs by the station-swap conjugate rule where exact; inactive under norm=decon or a masters= subset |
 | `domain=` | string | freq | freq: the native complex spectra; time: inverse transform each block to a lag axis |
 | `maxlag=` | float | the full lag range | domain=time: keep lags within this many seconds of zero |
 | `rms=` | bool | false | also write the RMS convergence curve of the stack to rmsout= |
@@ -81,6 +89,18 @@ prints:
 
 ```
 0:             0            3            0            0            3
+```
+
+**Coherency stacks phase alone: a window a hundred times louder counts once**
+
+```sh
+gbspike n1=8 d1=1 n2=1 n3=2 nsp=2 k1=4,4 k3=1,2 mag=1,100 | gbfft1 > w.rsf; gbxcorr w.rsf norm=coherency eps=1e-12 domain=time maxlag=1 out=c.rsf; gbdisfil < c.rsf
+```
+
+prints:
+
+```
+0:             0            2            0
 ```
 
 **Float input is refused; the tool wants spectra**

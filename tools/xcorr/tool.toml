@@ -28,6 +28,7 @@ usage = [
     "{gb}xcorr Z.rsf out=c.rsf",
     "{gb}xcorr N.rsf E.rsf Z.rsf rotate=y recs=recs.rsf out=c.rsf",
     "{gb}xcorr N.rsf E.rsf Z.rsf P.rsf decon=y eps=1e-4 > c.rsf",
+    "{gb}xcorr Z.rsf norm=coherency out=c.rsf",
 ]
 
 description = """
@@ -44,12 +45,18 @@ component, receiver component) and named in xcorr_blocks=.
 rotate=y turns horizontals to radial and transverse with the pair
 azimuth (radial points master to receiver, transverse 90 degrees
 counterclockwise from above, both stations with the same angle),
-and needs recs=. decon=y divides by the master's power spectrum
-plus eps times the per-frequency mean master power, the master as
-a virtual source. sym=y computes half the pairs and fills the rest
-by the station-swap conjugate rule wherever that is exact (full
-master set and decon=n) and silently does nothing otherwise; RT
-against TR at one pair is signal and is never symmetrized.
+and needs recs=. norm= picks the per-window normalization:
+norm=decon (decon=y is its older spelling) divides by the master's
+power spectrum plus eps times the per-frequency mean master power,
+the master as a virtual source; norm=coherency divides by both
+amplitude spectra plus eps times the root of the two mean master
+powers' product, so every window contributes unit-magnitude phase
+and the stack carries no amplitude (the cross-coherency of Prieto,
+Lawrence and Beroza, 2009). sym=y computes half the pairs and fills
+the rest by the station-swap conjugate rule wherever that is exact
+(full master set and not norm=decon) and silently does nothing
+otherwise; RT against TR at one pair is signal and is never
+symmetrized.
 domain=time inverse-transforms each block to lags: positive lag is
 energy arriving at the master later. rms=y also writes the
 convergence curve of the stack to rmsout=. The tool never windows,
@@ -85,19 +92,25 @@ doc     = "added to every pair azimuth, degrees"
 name    = "decon"
 type    = "bool"
 default = "false"
-doc     = "deconvolve by the master's power spectrum (virtual source)"
+doc     = "deconvolve by the master's power spectrum (virtual source); the older spelling of norm=decon"
+
+[[param]]
+name    = "norm"
+type    = "enum"
+default = "none"
+doc     = "per-window normalization: none, decon (the master's power), or coherency (both amplitude spectra, phase only)"
 
 [[param]]
 name    = "eps"
 type    = "float"
 default = "1e-4"
-doc     = "decon water level, dimensionless against the per-frequency mean master power"
+doc     = "water level of norm=decon and norm=coherency, dimensionless against the per-frequency mean master power"
 
 [[param]]
 name    = "sym"
 type    = "bool"
 default = "true"
-doc     = "fill half the pairs by the station-swap conjugate rule where exact; inactive under decon=y or a masters= subset"
+doc     = "fill half the pairs by the station-swap conjugate rule where exact; inactive under norm=decon or a masters= subset"
 
 [[param]]
 name    = "domain"
@@ -154,12 +167,19 @@ references = [
     "Girard (2020), Geophysical Prospecting 68, doi:10.1111/1365-2478.12792",
     "Girard, Shragge and Olofsson (2023), Geophysics 88(1):B21-B32, doi:10.1190/geo2021-0732.1",
     "Issa, Lumley and Pevzner (2017), Geophysical Journal International 209:1622",
+    "Prieto, Lawrence and Beroza (2009), Journal of Geophysical Research 114, B07303, doi:10.1029/2008JB006067 (norm=coherency)",
+    "Bensen and others (2007), Geophysical Journal International 169(3):1239-1260, doi:10.1111/j.1365-246X.2007.03374.x (spectral whitening)",
 ]
 
 [[example]]
 title  = "Delta windows autocorrelate to the zero lag, once per window"
 cmd    = "{gb}spike n1=8 d1=1 n2=2 n3=3 k1=4 | {gb}fft1 > w.rsf; {gb}xcorr w.rsf domain=time maxlag=1 out=c.rsf; {gb}disfil < c.rsf"
 expect = "0:             0            3            0            0            3"
+
+[[example]]
+title  = "Coherency stacks phase alone: a window a hundred times louder counts once"
+cmd    = "{gb}spike n1=8 d1=1 n2=1 n3=2 nsp=2 k1=4,4 k3=1,2 mag=1,100 | {gb}fft1 > w.rsf; {gb}xcorr w.rsf norm=coherency eps=1e-12 domain=time maxlag=1 out=c.rsf; {gb}disfil < c.rsf"
+expect = "0:             0            2            0"
 
 [[example]]
 title   = "Float input is refused; the tool wants spectra"

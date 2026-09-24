@@ -249,8 +249,8 @@ int gb_tool_xcorr(int argc, char **argv)
     gb_file        *mf     = NULL;
     gb_file        *out    = NULL;
     gb_file        *rout   = NULL;
-    gb_complex     *slab   = NULL;   /* one window, the decon pass    */
-    double         *pref   = NULL;   /* decon reference, [comp][freq] */
+    gb_complex     *slab   = NULL;   /* one window, the reference pass */
+    double         *pref   = NULL;   /* mean master power, [comp][freq] */
     float          *coords = NULL;
     int32_t        *masters = NULL;
     double         *ss     = NULL;   /* rms partials, [nwin]          */
@@ -263,13 +263,14 @@ int gb_tool_xcorr(int argc, char **argv)
     char            blocks[64];
     char            msg[128];
     int             ncomp, nfreq, nr, nwin, nm, nblocks;
-    int             rotate, decon, sym, rms, timedom, full_masters;
+    int             rotate, decon, norm, sym, rms, timedom, full_masters;
     int             sym_on, ntime = 0, nlag = 0, lmax = 0;
     int             cap, nbatch, m0;
     double          eps, dth, maxlag, dt = 0.0;
     int64_t         slabn, budget, left, prodn, prodb;
     int             c, b, f, w, mi, rc = 0;
     ssize_t         got;
+    const char     *normv;
 
     memset(&pr, 0, sizeof pr);
     gb_error_clear(&e);
@@ -346,7 +347,26 @@ int gb_tool_xcorr(int argc, char **argv)
     rotate = gbcli_bool(&a, "rotate", 0);
     dth    = gbcli_float(&a, "dtheta", 0.0) * PI / 180.0;
     decon  = gbcli_bool(&a, "decon", 0);
+    normv  = gbcli_str(&a, "norm", NULL);
     eps    = gbcli_float(&a, "eps", 1e-4);
+    /* the normalization (spec sect. 3): norm= names it, and decon=y
+     * stays the older spelling of norm=decon, so the two may only
+     * agree. */
+    if (normv == NULL)                        norm = decon ? XCORR_NORM_DECON
+                                                           : XCORR_NORM_NONE;
+    else if (strcmp(normv, "none") == 0)      norm = XCORR_NORM_NONE;
+    else if (strcmp(normv, "decon") == 0)     norm = XCORR_NORM_DECON;
+    else if (strcmp(normv, "coherency") == 0) norm = XCORR_NORM_COHERENCY;
+    else {
+        rc = fail_msg("norm= is none, decon, or coherency");
+        goto done;
+    }
+    if (decon && norm != XCORR_NORM_DECON) {
+        rc = fail_msg("decon=y is norm=decon; it cannot sit beside "
+                      "another norm=");
+        goto done;
+    }
+    decon = norm == XCORR_NORM_DECON;
     sym    = gbcli_bool(&a, "sym", 1);
     rms    = gbcli_bool(&a, "rms", 0);
     timedom = strcmp(gbcli_str(&a, "domain", "freq"), "time") == 0;
@@ -358,8 +378,8 @@ int gb_tool_xcorr(int argc, char **argv)
         rc = fail_msg("rotate=y needs the three-component inputs");
         goto done;
     }
-    if (decon && !(eps > 0.0)) {
-        rc = fail_msg("decon=y needs eps= above zero");
+    if (norm != XCORR_NORM_NONE && !(eps > 0.0)) {
+        rc = fail_msg("norm=decon and norm=coherency need eps= above zero");
         goto done;
     }
     if (rms && gbcli_str(&a, "rmsout", NULL) == NULL) {
@@ -403,9 +423,11 @@ int gb_tool_xcorr(int argc, char **argv)
     }
 
     /* the symmetry shortcut, exactly where it is exact (spec
-     * sect. 4): the full master set and no deconvolution. RT
-     * against TR at one pair is signal and is never symmetrized;
-     * the shortcut pairs (m, r) with (r, m) across blocks. */
+     * sect. 4): the full master set and no deconvolution; the
+     * coherency denominator is symmetric in the pair, so the
+     * shortcut stands under it. RT against TR at one pair is signal
+     * and is never symmetrized; the shortcut pairs (m, r) with
+     * (r, m) across blocks. */
     sym_on = sym && full_masters && !decon;
 
     if (rotate) {
@@ -461,12 +483,14 @@ int gb_tool_xcorr(int argc, char **argv)
         }
     }
 
-    /* decon reference: the per-frequency mean master power, over
-     * masters and windows, per raw component; a first pass over the
-     * input, so the water level is known before anything divides by
-     * it. rotated horizontals share the rotation-invariant half of
-     * the horizontal power, (P_N + P_E) / 2. */
-    if (decon) {
+    /* the water level's reference: the per-frequency mean master
+     * power, over masters and windows, per raw component; a first
+     * pass over the input, so the water level is known before
+     * anything divides by it. decon divides by it directly, coherency
+     * by the root of two components' product (spec sect. 3). rotated
+     * horizontals share the rotation-invariant half of the horizontal
+     * power, (P_N + P_E) / 2. */
+    if (norm != XCORR_NORM_NONE) {
         pref = calloc((size_t)ncomp * (size_t)nfreq, sizeof *pref);
         slab = malloc((size_t)(slabn * ncomp) * sizeof *slab);
         if (pref == NULL || slab == NULL) {
@@ -568,6 +592,13 @@ int gb_tool_xcorr(int argc, char **argv)
         rc = gbcli_fail("xcorr", &e);
         goto done;
     }
+    /* the coherency volume says so; the two older modes' headers
+     * are unchanged, xcorr_decon= alone telling them apart. */
+    if (norm == XCORR_NORM_COHERENCY &&
+        gb_put_string(out, "xcorr_norm", "coherency", &e) != 0) {
+        rc = gbcli_fail("xcorr", &e);
+        goto done;
+    }
 
     /* the product's home: memory when a quarter of the budget holds
      * it, else its place in the output file, which must then be
@@ -636,7 +667,7 @@ int gb_tool_xcorr(int argc, char **argv)
     xp.nm      = nm;
     xp.masters = masters;
     xp.rotate  = rotate;
-    xp.decon   = decon;
+    xp.norm    = norm;
     xp.sym_on  = sym_on;
     xp.rms     = rms;
     xp.eps     = eps;

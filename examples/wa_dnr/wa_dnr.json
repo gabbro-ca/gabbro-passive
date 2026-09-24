@@ -33,7 +33,8 @@
     },
     "xcorr": {
         "maxlag": 60.0,
-        "eps": 0.0001
+        "eps": 0.0001,
+        "norm": "decon"
     },
     "offsets": {
         "doff": 50.0,

@@ -27,11 +27,12 @@ the xcorr anchors: docs/specs/xcorr-v1.md sect. 6, A1 through A7.
 A1 holds the cpu backend to an independent numpy construction of the
 spec's sect. 3 math over the parameter grid; A2 pins the lag sign
 with a plane wave; A3 the rotation; A4 the involution and the sym
-shortcut; A5 rides A1's decon cells; A6 the RMS curve. A7 is the
-cpu/gpu agreement gate: it runs when the build carries the cuda
-backend and a card is visible, and says out loud when it skips, so
-the suite passes on a cpu-only machine. A8 (the published figure) is
-a maintainer-run check on real data and never sits in ci.
+shortcut; A5 rides A1's decon cells; A6 the RMS curve; A9 the
+master batches; A10 the coherency estimator. A7 is the cpu/gpu
+agreement gate: it runs when the build carries the cuda backend and
+a card is visible, and says out loud when it skips, so the suite
+passes on a cpu-only machine. A8 (the published figure) is a
+maintainer-run check on real data and never sits in ci.
 
 every anchor but A7 runs the tool with device=cpu explicitly, so a
 cuda build on a card machine still measures the reference path.
@@ -100,11 +101,14 @@ def rotated(X, c, theta, rotate):
 
 
 def reference(X, recs=None, masters=None, rotate=False, dtheta=0.0,
-              decon=False, eps=1e-4):
+              decon=False, eps=1e-4, norm=None):
     '''X: list of (nwin, nr, nfreq) complex arrays, one per
-    component. returns (nblocks, nm, nr, nfreq) complex128.'''
+    component. returns (nblocks, nm, nr, nfreq) complex128. norm is
+    none, decon, or coherency (spec sect. 3); decon=True is the
+    older spelling of norm='decon'.'''
     ncomp = len(X)
     nwin, nr, nfreq = X[0].shape
+    norm  = norm or ('decon' if decon else 'none')
     if masters is None:
         masters = list(range(nr))
     if recs is not None:
@@ -113,7 +117,7 @@ def reference(X, recs=None, masters=None, rotate=False, dtheta=0.0,
     acc = np.zeros((ncomp * ncomp, nm, nr, nfreq), dtype=np.complex128)
 
     pref = None
-    if decon:
+    if norm != 'none':
         pref = [np.mean(np.abs(X[c][:, masters, :].astype(np.complex128))
                         ** 2, axis=(0, 1)) for c in range(ncomp)]
         if rotate:
@@ -136,8 +140,11 @@ def reference(X, recs=None, masters=None, rotate=False, dtheta=0.0,
             for i in range(ncomp):
                 for j in range(ncomp):
                     v = Xm[i] * np.conj(Xr[j])
-                    if decon:
+                    if norm == 'decon':
                         v = v / (np.abs(Xm[i]) ** 2 + eps * pref[i])
+                    elif norm == 'coherency':
+                        v = v / (np.abs(Xm[i]) * np.abs(Xr[j]) +
+                                 eps * np.sqrt(pref[i] * pref[j]))
                     acc[i * ncomp + j, mi, r, :] = v.sum(axis=0)
     return acc
 
@@ -148,10 +155,11 @@ def reference_time(acc, ntime, lmax):
     return ct[..., lag].astype(np.float64)
 
 
-def reference_rms(X, masters=None, decon=False, eps=1e-4):
+def reference_rms(X, masters=None, decon=False, eps=1e-4, norm=None):
     '''the running curve on the single-component (or ZZ) block.'''
     ncomp = len(X)
     zc    = 0 if ncomp == 1 else 2
+    norm  = norm or ('decon' if decon else 'none')
     nwin, nr, nfreq = X[0].shape
     if masters is None:
         masters = list(range(nr))
@@ -159,12 +167,15 @@ def reference_rms(X, masters=None, decon=False, eps=1e-4):
     out = np.zeros(nwin)
     S   = np.zeros((len(masters), nr, nfreq), dtype=np.complex128)
     pref = None
-    if decon:
+    if norm != 'none':
         pref = np.mean(np.abs(Z[:, masters, :]) ** 2, axis=(0, 1))
     for w in range(nwin):
         v = Z[w, masters, None, :] * np.conj(Z[w, None, :, :])
-        if decon:
+        if norm == 'decon':
             v = v / (np.abs(Z[w, masters, None, :]) ** 2 + eps * pref)
+        elif norm == 'coherency':
+            v = v / (np.abs(Z[w, masters, None, :]) *
+                     np.abs(Z[w, None, :, :]) + eps * pref)
         S += v
         out[w] = np.sqrt(np.sum(np.abs(S) ** 2)) / (w + 1)
     return out
@@ -271,10 +282,11 @@ def body(h):
         paths = [h.write(f'c{ncomp}{c}.rsf', X[c], d1=df,
                          keys={'fft1_n': ntime}) for c in range(ncomp)]
         grid  = [dict()]
-        grid += [dict(decon=True)]
+        grid += [dict(decon=True), dict(norm='coherency')]
         if ncomp >= 3:
             grid += [dict(rotate=True), dict(rotate=True, decon=True),
-                     dict(rotate=True, dtheta=15.0)]
+                     dict(rotate=True, dtheta=15.0),
+                     dict(rotate=True, norm='coherency')]
         for g in grid:
             argv = list(paths)
             o    = h.out()
@@ -285,6 +297,8 @@ def body(h):
                 argv += [f'dtheta={g["dtheta"]}']
             if g.get('decon'):
                 argv += ['decon=y', 'eps=1e-3']
+            if g.get('norm'):
+                argv += [f'norm={g["norm"]}', 'eps=1e-3']
             h.run(argv)
             want = reference(X, recs=recs, eps=1e-3, **g)
             close(f'A1 ncomp={ncomp} {g or "plain"}', h.read(o), want)
@@ -461,6 +475,8 @@ def body(h):
             (p3, ['rotate=y', f'recs={rpath}', 'sym=n'], 'three no sym'),
             (p3, ['rotate=y', f'recs={rpath}', 'decon=y', 'eps=1e-3'],
              'three decon'),
+            (p3, ['rotate=y', f'recs={rpath}', 'norm=coherency', 'eps=1e-3'],
+             'three coherency'),
             (p3, ['domain=time', 'rms=y', 'rmsout=b_rms1.rsf'],
              'three time rms')]:
         o1 = h.out()
@@ -488,6 +504,93 @@ def body(h):
     check('A9 stdout cannot take the product out of order',
           r.returncode != 0 and b'name out= a file' in r.stderr,
           r.stderr.decode())
+
+    ## ---- A10: coherency ------------------------------------------
+    ## windows of known amplitude and phase, the amplitudes over
+    ## three decades: the stack is the sum of the unit-magnitude
+    ## cross-phases, whatever the amplitudes were, at a water level
+    ## small against every amplitude product (spec sect. 3).
+    nwin, nr = 6, 3
+    amp = 10.0 ** rng.uniform(-1.5, 1.5, (nwin, nr, nfreq))
+    phs = rng.uniform(-np.pi, np.pi, (nwin, nr, nfreq))
+    Xc  = (amp * np.exp(1j * phs)).astype(np.complex64)
+    ph  = np.angle(Xc.astype(np.complex128))
+    p   = h.write('a10.rsf', Xc, d1=df, keys={'fft1_n': ntime})
+    o   = h.out()
+    h.run([p, f'out={o}', 'norm=coherency', 'eps=1e-12'])
+    want = np.sum(np.exp(1j * (ph[:, :, None, :] - ph[:, None, :, :])),
+                  axis=0)[None]
+    close('A10 the stack is the sum of unit cross-phases', h.read(o), want)
+    close('A10 and equals the numpy reference', h.read(o),
+          reference([Xc], norm='coherency', eps=1e-12))
+    ## a station 2^10 times louder (exact in float32) changes nothing.
+    ## the water level is a fraction of the mean level, which the
+    ## loud station raises by 2^20 / 3, so eps sits far below the
+    ## quietest product's share of it; at the default it would bite,
+    ## which is the water level working as defined.
+    Xl = Xc.copy()
+    Xl[:, 1, :] *= 1024.0
+    p2 = h.write('a10loud.rsf', Xl, d1=df, keys={'fft1_n': ntime})
+    o2 = h.out()
+    h.run([p2, f'out={o2}', 'norm=coherency', 'eps=1e-20'])
+    close('A10 amplitude is removed', h.read(o2), want)
+    close('A10 and the loud run equals the numpy reference', h.read(o2),
+          reference([Xl], norm='coherency', eps=1e-20))
+    ## one window: unit magnitude at every frequency and pair.
+    p1 = h.write('a10one.rsf', Xc[:1], d1=df, keys={'fft1_n': ntime})
+    o1 = h.out()
+    h.run([p1, f'out={o1}', 'norm=coherency', 'eps=1e-12'])
+    close('A10 one window stacks to unit magnitude',
+          np.abs(h.read(o1)), np.ones((1, nr, nr, nfreq)))
+
+    ## the involution holds under coherency (the denominator is
+    ## symmetric in the pair), so the shortcut runs and equals the
+    ## brute force; the header says it ran.
+    X3    = fixture(rng, 3, nwin=4, nr=4, ntime=ntime)
+    paths = [h.write(f'a10r{c}.rsf', X3[c], d1=df,
+                     keys={'fft1_n': ntime}) for c in range(3)]
+    on  = h.out()
+    oy  = h.out()
+    h.run(paths + [f'out={on}', 'rotate=y', f'recs={rpath}',
+                   'norm=coherency', 'eps=1e-3', 'sym=n'])
+    h.run(paths + [f'out={oy}', 'rotate=y', f'recs={rpath}',
+                   'norm=coherency', 'eps=1e-3', 'sym=y'])
+    close('A10 sym=y equals the brute force under coherency',
+          h.read(oy), h.read(on))
+    hdr = h.rsf.RsfFile(h.work / oy).header
+    check('A10 the shortcut ran under coherency',
+          hdr.get('xcorr_sym') == '1' and hdr.get('xcorr_norm') == 'coherency'
+          and hdr.get('xcorr_decon') == '0', str(hdr))
+    close('A10 sym=n equals the numpy reference', h.read(on),
+          reference(X3, recs=recs, rotate=True, norm='coherency', eps=1e-3))
+
+    ## the RMS curve under coherency.
+    X  = fixture(rng, 1, nwin=12, nr=3, ntime=ntime)
+    p  = h.write('a10rms.rsf', X[0], d1=df, keys={'fft1_n': ntime})
+    o  = h.out()
+    h.run([p, f'out={o}', 'norm=coherency', 'eps=1e-3', 'rms=y',
+           'rmsout=a10rms_out.rsf'])
+    close('A10 the RMS curve equals numpy', h.read('a10rms_out.rsf'),
+          reference_rms(X, norm='coherency', eps=1e-3))
+
+    ## the synonym: decon=y and norm=decon write the same volume.
+    od = h.out()
+    on = h.out()
+    h.run([p, f'out={od}', 'decon=y', 'eps=1e-3'])
+    h.run([p, f'out={on}', 'norm=decon', 'eps=1e-3'])
+    check('A10 decon=y equals norm=decon bit for bit',
+          np.array_equal(h.read(od), h.read(on)))
+    r = h.run([p, f'out={h.out()}', 'decon=y', 'norm=coherency'],
+              expect_fail=True)
+    check('A10 decon=y beside norm=coherency is refused',
+          r.returncode != 0 and b'norm=' in r.stderr, r.stderr.decode())
+    r = h.run([p, f'out={h.out()}', 'norm=whitened'], expect_fail=True)
+    check('A10 an unknown norm= is refused',
+          r.returncode != 0 and b'coherency' in r.stderr, r.stderr.decode())
+    r = h.run([p, f'out={h.out()}', 'norm=coherency', 'eps=0'],
+              expect_fail=True)
+    check('A10 norm=coherency needs eps above zero',
+          r.returncode != 0 and b'eps' in r.stderr, r.stderr.decode())
 
     ## ---- refusals and the device story ----------------------------
     p = h.write('ref.rsf', X[0], d1=df)
@@ -560,10 +663,12 @@ def agreement(h, rng, ntime, df, rpath):
         X     = fixture(rng, ncomp, nwin=nwin, ntime=ntime)
         paths = [h.write(f'a7c{ncomp}{c}.rsf', X[c], d1=df,
                          keys={'fft1_n': ntime}) for c in range(ncomp)]
-        grid  = [dict(), dict(decon=True), dict(sym=False)]
+        grid  = [dict(), dict(decon=True), dict(sym=False),
+                 dict(norm='coherency')]
         if ncomp >= 3:
             grid += [dict(rotate=True), dict(rotate=True, decon=True),
-                     dict(rotate=True, dtheta=15.0)]
+                     dict(rotate=True, dtheta=15.0),
+                     dict(rotate=True, norm='coherency')]
         for g in grid:
             argv = list(paths)
             if g.get('rotate'):
@@ -572,6 +677,8 @@ def agreement(h, rng, ntime, df, rpath):
                 argv += [f'dtheta={g["dtheta"]}']
             if g.get('decon'):
                 argv += ['decon=y', 'eps=1e-3']
+            if g.get('norm'):
+                argv += [f'norm={g["norm"]}', 'eps=1e-3']
             if g.get('sym') is False:
                 argv += ['sym=n']
             n += 1
@@ -619,7 +726,7 @@ def agreement(h, rng, ntime, df, rpath):
                       [0.0, 40.0,  5.0, 90.0, 20.0]], dtype=np.float32)
     r5    = h.write('recs5.rsf', recs5.T.copy())
     for g in ([], ['rotate=y', f'recs={r5}'], ['decon=y'], ['sym=n'],
-              ['rms=y', 'rmsout=a7g_rms1.rsf']):
+              ['norm=coherency'], ['rms=y', 'rmsout=a7g_rms1.rsf']):
         o1 = h.out(tag='a7g1')
         o2 = h.out(tag='a7g2')
         g2 = [a.replace('rms1', 'rms2') for a in g]

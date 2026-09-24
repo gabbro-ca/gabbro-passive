@@ -133,7 +133,7 @@ __global__ void stack_kernel(const float2 *__restrict__ win, int nb,
                              const int2  *__restrict__ pairs, int npair,
                              const int   *__restrict__ mrecv,
                              const float2 *__restrict__ rot, int rotate,
-                             int decon, float eps,
+                             int norm, float eps,
                              const float *__restrict__ pref,
                              int nm_dev, float2 *__restrict__ acc)
 {
@@ -149,10 +149,21 @@ __global__ void stack_kernel(const float2 *__restrict__ win, int nb,
         const int  m   = mrecv[mi];
         float      cth = 1.0f, sth = 0.0f;
         float2     sum[NC * NC];
+        float      wl[NC * NC];
         int        w, c, i, j;
 
         if (rotate) { cth = rot[pi].x; sth = rot[pi].y; }
-        for (i = 0; i < NC * NC; i++) sum[i] = make_float2(0.0f, 0.0f);
+        for (i = 0; i < NC * NC; i++) {
+            sum[i] = make_float2(0.0f, 0.0f);
+            wl[i]  = 0.0f;
+        }
+        /* the coherency water level per block, eps times the root of
+         * the mean master powers' product (spec sect. 3): window
+         * independent, so once per thread. */
+        if (norm == XCORR_NORM_COHERENCY)
+            for (i = 0; i < NC * NC; i++)
+                wl[i] = eps * sqrtf(pref[(i / NC) * nfreq + f] *
+                                    pref[(i % NC) * nfreq + f]);
 
         for (w = 0; w < nb; w++) {
             const float2 *base = win + (size_t)w * NC * slab;
@@ -179,15 +190,24 @@ __global__ void stack_kernel(const float2 *__restrict__ win, int nb,
             }
             for (i = 0; i < NC; i++) {
                 float inv = 1.0f;
+                float am  = 0.0f;
 
-                if (decon) {
+                if (norm == XCORR_NORM_DECON) {
                     const float pw = xm[i].x * xm[i].x + xm[i].y * xm[i].y;
 
                     inv = 1.0f / (pw + eps * pref[i * nfreq + f]);
+                } else if (norm == XCORR_NORM_COHERENCY) {
+                    am = sqrtf(xm[i].x * xm[i].x + xm[i].y * xm[i].y);
                 }
                 for (j = 0; j < NC; j++) {
                     float2 v = cmul_conj(xm[i], xr[j]);
 
+                    if (norm == XCORR_NORM_COHERENCY) {
+                        const float ar = sqrtf(xr[j].x * xr[j].x +
+                                               xr[j].y * xr[j].y);
+
+                        inv = 1.0f / (am * ar + wl[i * NC + j]);
+                    }
                     sum[i * NC + j].x += v.x * inv;
                     sum[i * NC + j].y += v.y * inv;
                 }
@@ -460,7 +480,7 @@ static void launch(const dev_state *ds, const xcorr_plan *p, int nb,
 {
     stack_kernel<NC><<<grid, THREADS, 0, ds->stream>>>(
         ds->win[0], nb, p->nfreq, p->nr, ds->pairs, ds->npair, ds->mrecv,
-        ds->rot, p->rotate, p->decon, eps, ds->pref, ds->nm_dev, ds->acc);
+        ds->rot, p->rotate, p->norm, eps, ds->pref, ds->nm_dev, ds->acc);
 }
 
 static int run(const xcorr_plan *p, run_state *rs, int m0, int nbm,
@@ -497,7 +517,7 @@ static int run(const xcorr_plan *p, run_state *rs, int m0, int nbm,
         snprintf(msg, msgn, "out of memory");
         return -1;
     }
-    if (p->decon)
+    if (p->norm != XCORR_NORM_NONE)
         for (c = 0; c < ncomp * nfreq; c++)
             rs->pref32[c] = (float)p->pref[c];
     if (partition(p, m0, nbm, ndev, cap, rs->owner, rs->local,
@@ -557,7 +577,7 @@ static int run(const xcorr_plan *p, run_state *rs, int m0, int nbm,
             CK(cudaMemcpy(ds->rot, rs->rot, (size_t)ds->npair * sizeof(float2),
                           cudaMemcpyHostToDevice));
         }
-        if (p->decon) {
+        if (p->norm != XCORR_NORM_NONE) {
             CK(cudaMalloc((void **)&ds->pref, (size_t)ncomp * nfreq * sizeof(float)));
             CK(cudaMemcpy(ds->pref, rs->pref32,
                           (size_t)ncomp * nfreq * sizeof(float),

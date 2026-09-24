@@ -66,6 +66,15 @@ typedef int (*xcorr_reader)(void *ctx, int w, gb_complex *slab);
  * returns 0, or -1 after recording the failure in ctx. */
 typedef int (*xcorr_sink)(void *ctx, int b, int mi, const double *row);
 
+/* the per-window normalization (spec sect. 3): the raw product, the
+ * product over the master's power (deconvolution), or the product
+ * over both amplitude spectra (cross-coherency). */
+enum {
+    XCORR_NORM_NONE      = 0,
+    XCORR_NORM_DECON     = 1,
+    XCORR_NORM_COHERENCY = 2
+};
+
 typedef struct {
     int            ncomp;      /* components per station: 1, 3, or 4 */
     int            nfreq;      /* frequencies per spectrum */
@@ -74,13 +83,15 @@ typedef struct {
     int            nm;         /* masters */
     const int32_t *masters;    /* [nm] receiver index of each master */
     int            rotate;     /* rotate horizontals per pair */
-    int            decon;      /* divide by the master's power */
+    int            norm;       /* XCORR_NORM_*, the per-window division */
     int            sym_on;     /* compute r >= m only; main.c fills */
     int            rms;        /* fill the convergence partials */
-    double         eps;        /* decon water level, dimensionless */
+    double         eps;        /* water level of norm, dimensionless */
     double         dth;        /* [rad] added to every pair azimuth */
     const float   *coords;     /* [2 * nr] x, y per receiver, or NULL */
-    const double  *pref;       /* [ncomp * nfreq] mean master power */
+    const double  *pref;       /* [ncomp * nfreq] mean master power,
+                                * the water level's reference of both
+                                * normalizations; NULL under none */
     int            ngpu;       /* cuda: devices to use, 0 = all visible */
     int64_t        budget;     /* host bytes the backend may hold */
     xcorr_reader   read;
