@@ -190,14 +190,13 @@ __global__ void stack_kernel(const float2 *__restrict__ win, int nb,
                                     nn.y * cth - ee.y * sth);
             }
             for (i = 0; i < NC; i++) {
-                float inv = 1.0f;
+                float den = 1.0f;
                 float am  = 0.0f;
 
                 if (norm == XCORR_NORM_DECON) {
-                    const float pw  = xm[i].x * xm[i].x + xm[i].y * xm[i].y;
-                    const float den = pw + eps * pref[i * nfreq + f];
+                    const float pw = xm[i].x * xm[i].x + xm[i].y * xm[i].y;
 
-                    inv = den > 0.0f ? 1.0f / den : 0.0f;
+                    den = pw + eps * pref[i * nfreq + f];
                 } else if (norm == XCORR_NORM_WHITEN) {
                     am = sqrtf(xm[i].x * xm[i].x + xm[i].y * xm[i].y);
                 }
@@ -205,14 +204,19 @@ __global__ void stack_kernel(const float2 *__restrict__ win, int nb,
                     float2 v = cmul_conj(xm[i], xr[j]);
 
                     if (norm == XCORR_NORM_WHITEN) {
-                        const float ar  = sqrtf(xr[j].x * xr[j].x +
-                                                xr[j].y * xr[j].y);
-                        const float den = am * ar + wl[i * NC + j];
+                        const float ar = sqrtf(xr[j].x * xr[j].x +
+                                               xr[j].y * xr[j].y);
 
-                        inv = den > 0.0f ? 1.0f / den : 0.0f;
+                        den = am * ar + wl[i * NC + j];
                     }
-                    sum[i * NC + j].x += v.x * inv;
-                    sum[i * NC + j].y += v.y * inv;
+                    /* the quotient, as the host takes it, never a
+                     * reciprocal: a denominator subnormal in float32 has
+                     * none that is finite, and 0 * inf is a nan; a
+                     * zero-power bin adds nothing */
+                    if (den > 0.0f) {
+                        sum[i * NC + j].x += v.x / den;
+                        sum[i * NC + j].y += v.y / den;
+                    }
                 }
             }
         }
