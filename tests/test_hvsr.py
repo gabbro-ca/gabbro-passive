@@ -584,9 +584,14 @@ def h5_agreement(h):
               r.stderr.decode()[-120:])
         return
     rng = np.random.default_rng(5)
-    for tag, (n3, n2, n1), sthr, kob in (('small', (8, 3, 400), 1e9, 40.0),
-                                         ('odd',   (7, 5, 333), 3.0, 0.0),
-                                         ('wide',  (40, 11, 2048), 2.5, 40.0)):
+    ## small0 and wide0 are small and wide unsmoothed: with kob= off the
+    ## card's ratios reach the output only at their own bins, so a
+    ## disagreement in one but not the other points at the smoothing.
+    for tag, (n3, n2, n1), sthr, kob in (('small',  (8, 3, 400), 1e9, 40.0),
+                                         ('small0', (8, 3, 400), 1e9, 0.0),
+                                         ('odd',    (7, 5, 333), 3.0, 0.0),
+                                         ('wide',   (40, 11, 2048), 2.5, 40.0),
+                                         ('wide0',  (40, 11, 2048), 2.5, 0.0)):
         base = np.cumsum(rng.standard_normal((n3, n2, n1)), axis=-1)
         base -= base.mean(axis=-1, keepdims=True)
         h1 = base + 0.3 * rng.standard_normal(base.shape)
@@ -604,9 +609,17 @@ def h5_agreement(h):
         gpu = np.array(h.read(og).array, dtype='=f8')
         scale = np.abs(cpu).max()
         mask = np.abs(cpu) > 1e-6 * scale
-        err = np.max(np.abs(gpu - cpu)[mask] / np.abs(cpu)[mask]) if mask.any() else 0.0
+        rel  = np.where(mask, np.abs(gpu - cpu) / np.where(mask, np.abs(cpu), 1.0), 0.0)
+        err  = rel.max() if mask.any() else 0.0
+        ## where the worst disagreement sits: the row (0 combined, 1 h1/v,
+        ## 2 h2/v, 3 log std), the receiver, and the frequency
+        at   = np.unravel_index(np.argmax(rel), rel.shape)
+        fbin = h.read(oc).axes[0]
+        rows = ', '.join(f'row {r} {rel[r].max():.3g}' for r in range(rel.shape[0]))
         check(f'H5 {tag}: cuda agrees with cpu to {AGREE:g}', err <= AGREE,
-              f'max relative error {err:.3g}')
+              f'max relative error {err:.3g} at row {at[0]}, receiver {at[1]}, '
+              f'{fbin.o + fbin.d * at[-1]:.4g} Hz (cpu {cpu[at]:.6g}, cuda '
+              f'{gpu[at]:.6g}); by row: {rows}')
         check(f'H5 {tag}: the kept counts agree',
               np.array_equal(np.array(h.read('h5kc.rsf').array),
                              np.array(h.read('h5kg.rsf').array)))

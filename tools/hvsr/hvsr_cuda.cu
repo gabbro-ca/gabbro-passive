@@ -66,8 +66,8 @@
 
 /* prod[((comp * nt + it) * nw + w) * n1 + i] = x[comp][w][i] * tap[it][i]
  * for the nb receivers of the batch, receiver-major in front */
-__global__ void taper_kernel(const float *__restrict__ x, const float *__restrict__ tap,
-                             float *__restrict__ prod, int nb, int nw, int n1, int nt)
+__global__ void taper_kernel(const float *__restrict__ x, const double *__restrict__ tap,
+                             double *__restrict__ prod, int nb, int nw, int n1, int nt)
 {
     long long idx  = (long long)blockIdx.x * blockDim.x + threadIdx.x;
     long long per  = (long long)3 * nt * nw * n1;          /* per receiver */
@@ -84,13 +84,13 @@ __global__ void taper_kernel(const float *__restrict__ x, const float *__restric
     int       i    = (int)(rem % n1);
 
     /* x is [b][comp][w][i] */
-    float v = x[(((long long)b * 3 + comp) * nw + w) * n1 + i];
+    double v = (double)x[(((long long)b * 3 + comp) * nw + w) * n1 + i];
     prod[idx] = v * tap[(long long)it * n1 + i];
 }
 
 /* hov[(b * nw + w) * nfreq + ic][2]: the geometric mean over tapers of
  * |h1|/|v| and |h2|/|v| at band bin ilo + ic; spec is [b][comp][it][w][nf] */
-__global__ void ratio_kernel(const cufftComplex *__restrict__ spec, float *__restrict__ hov,
+__global__ void ratio_kernel(const cufftDoubleComplex *__restrict__ spec, double *__restrict__ hov,
                              int nb, int nw, int nf, int nt, int ilo, int nfreq)
 {
     long long idx = (long long)blockIdx.x * blockDim.x + threadIdx.x;
@@ -102,23 +102,23 @@ __global__ void ratio_kernel(const cufftComplex *__restrict__ spec, float *__res
     int w  = r / nfreq;
     int ic = r % nfreq;
     int k  = ilo + ic;
-    float l1 = 0.0f, l2 = 0.0f;
+    double l1 = 0.0, l2 = 0.0;
 
     for (int it = 0; it < nt; it++) {
         long long base = (((long long)b * 3) * nt + it) * nw + w;
-        cufftComplex vz = spec[(base) * nf + k];
-        cufftComplex a1 = spec[(base + (long long)nt * nw) * nf + k];
-        cufftComplex a2 = spec[(base + 2LL * nt * nw) * nf + k];
-        float mv = sqrtf(vz.x * vz.x + vz.y * vz.y);
-        float m1 = sqrtf(a1.x * a1.x + a1.y * a1.y);
-        float m2 = sqrtf(a2.x * a2.x + a2.y * a2.y);
+        cufftDoubleComplex vz = spec[(base) * nf + k];
+        cufftDoubleComplex a1 = spec[(base + (long long)nt * nw) * nf + k];
+        cufftDoubleComplex a2 = spec[(base + 2LL * nt * nw) * nf + k];
+        double mv = sqrt(vz.x * vz.x + vz.y * vz.y);
+        double m1 = sqrt(a1.x * a1.x + a1.y * a1.y);
+        double m2 = sqrt(a2.x * a2.x + a2.y * a2.y);
 
-        if (mv < 1e-30f) mv = 1e-30f;
-        l1 += logf(m1 / mv + 1e-30f);
-        l2 += logf(m2 / mv + 1e-30f);
+        if (mv < 1e-30) mv = 1e-30;
+        l1 += log(m1 / mv + 1e-300);
+        l2 += log(m2 / mv + 1e-300);
     }
-    hov[idx * 2]     = expf(l1 / nt);
-    hov[idx * 2 + 1] = expf(l2 / nt);
+    hov[idx * 2]     = exp(l1 / nt);
+    hov[idx * 2 + 1] = exp(l2 / nt);
 }
 
 extern "C" int hvsr_cuda_run(const hvsr_plan *p, const double *tapers, float *out,
@@ -127,10 +127,10 @@ extern "C" int hvsr_cuda_run(const hvsr_plan *p, const double *tapers, float *ou
     const int n1 = p->n1, n2 = p->n2, n3 = p->n3, nt = p->ntaper;
     const int nf = n1 / 2 + 1, nfreq = p->nfreq, ilo = p->ilo;
     const float *src[3] = { p->z, p->h1, p->h2 };
-    float        *dx = NULL, *dtap = NULL, *dprod = NULL, *dhov = NULL;
-    cufftComplex *dspec = NULL;
-    float        *htap = NULL, *hhov = NULL;
-    double       *hov = NULL;
+    float              *dx = NULL;
+    double             *dtap = NULL, *dprod = NULL, *dhov = NULL;
+    cufftDoubleComplex *dspec = NULL;
+    double             *hhov = NULL, *hov = NULL;
     cufftHandle   plan = 0;
     int           have_plan = 0, nb, nbatch, ir, b, comp, it, i, rc = 0;
     size_t        per_in, per_prod, per_spec, per_hov, per_bytes;
@@ -141,7 +141,8 @@ extern "C" int hvsr_cuda_run(const hvsr_plan *p, const double *tapers, float *ou
     per_prod  = (size_t)3 * nt * n3 * n1;
     per_spec  = (size_t)3 * nt * n3 * nf;
     per_hov   = (size_t)n3 * nfreq * 2;
-    per_bytes = per_in * 4 + per_prod * 4 + per_spec * sizeof(cufftComplex) + per_hov * 4;
+    per_bytes = per_in * sizeof(float) + per_prod * sizeof(double)
+              + per_spec * sizeof(cufftDoubleComplex) + per_hov * sizeof(double);
     nb = (int)(BATCH_BYTES / per_bytes);
     if (nb < 1) nb = 1;
     if (nb > n2) nb = n2;
@@ -153,19 +154,17 @@ extern "C" int hvsr_cuda_run(const hvsr_plan *p, const double *tapers, float *ou
     CK(cudaMalloc(&dprod, (size_t)nb * per_prod * sizeof *dprod));
     CK(cudaMalloc(&dspec, (size_t)nb * per_spec * sizeof *dspec));
     CK(cudaMalloc(&dhov,  (size_t)nb * per_hov * sizeof *dhov));
-    htap = (float *)malloc((size_t)nt * n1 * sizeof *htap);
-    hhov = (float *)malloc((size_t)nb * per_hov * sizeof *hhov);
+    hhov = (double *)malloc((size_t)nb * per_hov * sizeof *hhov);
     hov  = (double *)malloc(per_hov * sizeof *hov);
-    if (htap == NULL || hhov == NULL || hov == NULL) {
+    if (hhov == NULL || hov == NULL) {
         snprintf(msg, msgn, "out of memory");
         rc = -1;
         goto done;
     }
-    for (i = 0; i < nt * n1; i++) htap[i] = (float)tapers[i];
-    CK(cudaMemcpy(dtap, htap, (size_t)nt * n1 * sizeof *dtap, cudaMemcpyHostToDevice));
+    CK(cudaMemcpy(dtap, tapers, (size_t)nt * n1 * sizeof *dtap, cudaMemcpyHostToDevice));
     {
         int n[1] = { n1 };
-        CF(cufftPlanMany(&plan, 1, n, NULL, 1, n1, NULL, 1, nf, CUFFT_R2C, nb * nbatch));
+        CF(cufftPlanMany(&plan, 1, n, NULL, 1, n1, NULL, 1, nf, CUFFT_D2Z, nb * nbatch));
         have_plan = 1;
     }
     (void)it; (void)comp;
@@ -189,15 +188,15 @@ extern "C" int hvsr_cuda_run(const hvsr_plan *p, const double *tapers, float *ou
             CK(cudaGetLastError());
         }
         if (cur == nb) {
-            CF(cufftExecR2C(plan, dprod, dspec));
+            CF(cufftExecD2Z(plan, dprod, dspec));
         } else {
             /* the last, shorter batch gets its own plan */
             cufftHandle tail = 0;
             int n[1] = { n1 };
 
-            CF(cufftPlanMany(&tail, 1, n, NULL, 1, n1, NULL, 1, nf, CUFFT_R2C, cur * nbatch));
+            CF(cufftPlanMany(&tail, 1, n, NULL, 1, n1, NULL, 1, nf, CUFFT_D2Z, cur * nbatch));
             {
-                cufftResult res_ = cufftExecR2C(tail, dprod, dspec);
+                cufftResult res_ = cufftExecD2Z(tail, dprod, dspec);
                 cufftDestroy(tail);
                 if (res_ != CUFFT_SUCCESS) {
                     snprintf(msg, msgn, "cufft: error %d", (int)res_);
@@ -215,7 +214,7 @@ extern "C" int hvsr_cuda_run(const hvsr_plan *p, const double *tapers, float *ou
         }
         CK(cudaMemcpy(hhov, dhov, (size_t)cur * per_hov * sizeof *hhov, cudaMemcpyDeviceToHost));
         for (b = 0; b < cur; b++) {
-            const float *hb = hhov + (size_t)b * per_hov;
+            const double *hb = hhov + (size_t)b * per_hov;
 
             for (i = 0; (size_t)i < per_hov; i++) hov[i] = hb[i];
             hvsr_finish(p, hov, ir + b, out, kept);
@@ -229,7 +228,6 @@ done:
     cudaFree(dprod);
     cudaFree(dspec);
     cudaFree(dhov);
-    free(htap);
     free(hhov);
     free(hov);
     return rc;

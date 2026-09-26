@@ -1,6 +1,6 @@
 # Multitaper H/V spectral ratio: spec, v1
 
-Updated 2026-09-26 11:09 MDT
+Updated 2026-09-26 11:21 MDT
 
 **Status: spec, written 2026-09-16, before any code here**, per the
 spec-before-code rule, with real data holding the veto. Sources:
@@ -29,6 +29,14 @@ products and the transforms (cuFFT, batched over components,
 tapers, and windows, receivers in batches sized to the card) and
 the per-window ratios; STA/LTA, the stacking, the smoothing, and
 the combine are `hvsr_finish`, one function both backends call.
+*Amended 2026-09-26 11:04 MDT: the card's taper products, transforms
+(cuFFT `D2Z`) and per-window ratios are double precision. The log
+std row is the spread of the per-window ratios, unsmoothed (first
+review 4.6, kept by the maintainer's ruling of 2026-09-26), so it
+carries each window's own rounding; with float32 transforms the
+card missed H5 on that row alone (1.3e-4 on small, 3.7e-4 on wide,
+5.4e-4 on wide unsmoothed, against 1e-4), while every smoothed row
+agreed to about 2e-6.*
 One device (`cudaSetDevice(0)`); the correlator's multi-GPU
 partitioning is not needed here, the work is per receiver and
 small. cuFFT is the first device FFT in the project and has its
