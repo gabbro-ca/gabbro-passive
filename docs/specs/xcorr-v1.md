@@ -10,6 +10,12 @@ V100 and the RTX 4000; an A100 baseline waits on a card).**
 memory and the host holds the product alone (sect. 7, the memory
 addendum; anchor A9), after the WA DNR full run was cancelled for
 memory.**
+**2026-09-24, 21:41 MDT: sect. 11 item 6 flags the normalization
+denominator's variance.** Both `norm=decon` and `norm=coherency`
+divide by a raw single-window periodogram, whose relative error is
+about 100 percent at every frequency however long the window; the
+question of smoothing it is raised, not decided, and nothing in
+this spec changes until it is.
 **2026-09-23, 17:00 MDT: the cross-coherency estimator joins
 deconvolution as `norm=coherency` (sect. 3, the estimator and its
 water level; sect. 4, the shortcut stays exact under it; anchor
@@ -780,3 +786,51 @@ Flagged for the maintainer before code:
    consumer's refusal of `xcorr_decon=1` should extend to a
    coherency volume, whose blocks carry no amplitude and so no
    $H/V$; it reads `xcorr_norm=` off the header when it does.
+
+6. **The normalization denominator is a raw periodogram, and its
+   variance does not fall with window length. Raised 2026-09-24,
+   not decided.** Both estimators of sect. 3 divide by a
+   single-window quantity: `norm=decon` by
+   $|X_{m}|^2 + \varepsilon\,\overline{|X_{m}|^2}$, `norm=coherency`
+   by the amplitude product on the same water level. For noise,
+   $|X(f)|^2$ at each frequency is exponentially distributed, so
+   its standard deviation equals its mean and **a longer window
+   buys more frequency bins, not a better estimate of any one of
+   them**. Dividing by a quantity with about 100 percent relative
+   error is not normalization; where the periodogram dips at
+   random the quotient spikes. `eps=` bounds that but reduces no
+   variance: a water level is a floor, not an average.
+
+   What it costs, concretely: a whitened spectrum that is flat
+   plus random ripple, and ripple in frequency is energy spread
+   away from zero lag in time. The zero-lag artifact therefore
+   arrives with skirts, and with skirts that differ pair to pair.
+   It does **not** widen the artifact's main lobe, which is set
+   downstream by whatever bandwidth the measurement filters to,
+   and no change here can narrow that.
+
+   Two ways to smooth, and they are not equivalent:
+
+   - **Across frequency**, a running mean of $|X|^2$ over a width
+     in Hz, the running-absolute-mean practice of Bensen and
+     others (2007, *GJI*). Costs nothing in lag range. This is
+     the recommendation.
+   - **Across sub-windows**, the Welch estimate: split the
+     window, taper each piece, average the periodograms, with
+     the pieces overlapped about 50 percent to win back the
+     efficiency the taper spends. Cuts variance by roughly the
+     number of pieces, but each piece is shorter, and a shorter
+     segment is a shorter lag range, which this tool cannot
+     afford to give up.
+
+   **If Welch is wanted it needs no new tool and no change to the
+   input contract**: the correlator already holds the whole window
+   and already does its own transforms, so a Welch denominator is
+   a loop over sub-segments of data the tool has in hand, computed
+   for the denominator alone while the numerator keeps the full
+   window. Whichever is chosen, it is a parameter on an existing
+   estimator, not a program.
+
+   The test is the same either way: the tail energy of the
+   zero-lag artifact beyond its main lobe, and the survival of
+   short-offset pairs, measured with the smoothing off and on.
