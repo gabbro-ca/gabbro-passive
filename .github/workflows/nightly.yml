@@ -83,17 +83,24 @@ jobs:
           git -C build-core rev-parse HEAD
           make core-pin
 
+      ## a venv per job (c05): a fresh one in the workspace, which git
+      ## and the core's gates skip (build-*), its bin/ first on PATH for
+      ## every later step, so make, the core's scripts and gb run its
+      ## python and nothing is installed into the runner's. the examples
+      ## read their outputs with numpy and draw with matplotlib; without
+      ## either the gate skips out loud and passes, so both are here and
+      ## it never skips.
+      - name: a fresh venv with numpy and matplotlib
+        run: |
+          python3 -m venv --clear build-venv
+          build-venv/bin/python -m pip install --quiet numpy matplotlib
+          echo "$PWD/build-venv/bin" >> "$GITHUB_PATH"
+
       - name: build the core's tools
         run: make -C build-core -j"$(nproc)" tools
 
       - name: build this repo's tools, warnings as errors
         run: make -j"$(nproc)" WERROR=1
-
-      ## the examples read their outputs with numpy and draw with
-      ## matplotlib; without either the gate skips out loud and
-      ## passes, so both are installed here and it never skips.
-      - name: install numpy and matplotlib
-        run: python3 -m pip install --quiet numpy matplotlib
 
       - name: every example flow runs, checks its claim, and reproduces
         shell: bash

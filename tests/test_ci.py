@@ -33,6 +33,12 @@ at the pin and fails naming both shas when the tag resolves elsewhere
 or the checkout is elsewhere; and the pin's tag resolves to its sha in
 the core checkout named by --core, when that checkout has the tag.
 
+V1 and V2, a venv per job (ruling 10, c05): no step installs into the
+runner's python; every job that installs packages first makes a fresh
+venv in its workspace, installs there, and puts its bin/ first on
+PATH before any step that runs make or python, so every python step
+of the job is the venv's.
+
 stdlib only: the workflows are read by their layout, not by a yaml
 parser the runners may not carry.
 
@@ -52,6 +58,7 @@ skips  = []
 checks = 0
 
 WORKFLOWS = ('.github/workflows/ci.yml', '.github/workflows/nightly.yml')
+VENV      = 'build-venv'            # skipped by git (build*/) and the gates
 
 
 def skip(name, why):
@@ -158,6 +165,38 @@ def pin_in_jobs(root):
         check(f'P2 {wf}: a job checks out the core', ncore > 0)
 
 
+def venv_per_job(root):
+    '''V1, V2: packages go into a fresh venv in the workspace, first
+    on PATH before the job's first python step.'''
+    make    = f'python3 -m venv --clear {VENV}'
+    install = f'{VENV}/bin/python -m pip install'
+    path    = f'echo "$PWD/{VENV}/bin" >> "$GITHUB_PATH"'
+    for wf in WORKFLOWS:
+        for job, steps in jobs_of((root / wf).read_text()).items():
+            steps = [code(s) for s in steps]
+            pips  = [ln.strip().removeprefix('run:').strip()
+                     for s in steps for ln in s.splitlines()
+                     if 'pip install' in ln]
+            if not pips:
+                continue
+            check(f'V1 {wf} {job}: no install into the runner\'s python',
+                  all(ln.startswith(install) for ln in pips), str(pips))
+            at = [i for i, s in enumerate(steps) if make in s]
+            ok = len(at) == 1 and install in steps[at[0]] and \
+                path in steps[at[0]] and \
+                steps[at[0]].index(make) < steps[at[0]].index(install) < \
+                steps[at[0]].index(path)
+            check(f'V2 {wf} {job}: a fresh venv, installed into, on PATH',
+                  ok, steps[at[0]] if at else 'no venv step')
+            if not at:
+                continue
+            early = [s for s in steps[:at[0]]
+                     if re.search(r'\bpython|\bmake\b', s) and
+                     'make core-pin' not in s]
+            check(f'V2 {wf} {job}: the venv comes before every python step',
+                  not early, str(early))
+
+
 def pin_mechanism(root, work):
     '''P3: make core-pin on a scratch core with an annotated tag.'''
     core = work / 'core'
@@ -222,6 +261,7 @@ def main():
 
     tag, sha = pin_format(root)
     pin_in_jobs(root)
+    venv_per_job(root)
     work = Path(tempfile.mkdtemp(prefix='ci-contract-'))
     try:
         pin_mechanism(root, work)
