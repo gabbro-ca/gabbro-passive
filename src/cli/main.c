@@ -1,4 +1,4 @@
-/* the gabbro-passive multicall launcher: argv[0] dispatch over the sibling registry.
+/* the sibling's multicall launcher: argv[0] dispatch over the sibling registry.
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
