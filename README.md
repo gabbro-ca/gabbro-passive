@@ -1,5 +1,7 @@
 # gabbro-passive
 
+Updated 2026-09-26 10:51 MDT
+
 GPU kernels for the passive-seismic suite: the sibling package that
 holds what needs a card. The CPU passive programs (the QC chain,
 cross-correlation, dispersion, HVSR, beam steering, tomography) are
@@ -17,9 +19,12 @@ ADR 0016 (the package family), all in the core repository's
 
 - **The core is pinned**, at the tag named in `meta/CORE_PIN`, both
   as the python dependency in `pyproject.toml` and as the checkout
-  this repo's ci runs gates from. The pin is bumped deliberately,
-  never floated. It becomes a released-wheel dependency the day the
-  core first publishes.
+  this repo's ci runs gates from. The file is one line, the tag and
+  the full sha it resolves to (`pin-YYYY-MM-DD <sha>`): ci checks out
+  the sha, every job that does prints it, and `make core-pin` fails
+  the job, naming both shas, when the tag resolves elsewhere. The pin
+  is bumped deliberately, never floated. It becomes a released-wheel
+  dependency the day the core first publishes.
 - **The core is the tooling's single home.** No script in this tree
   is a copy of a core script; ci checks out the core at the pin into
   `build-core/` and runs the core's gates against this tree with

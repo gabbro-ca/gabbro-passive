@@ -22,10 +22,13 @@
 # Provenance: original work.
 
 ## ADR 0014: the core repo is the tooling's single home. this
-## workflow checks out the core at the tag meta/CORE_PIN names, into
+## workflow checks out the core at the pin meta/CORE_PIN names, into
 ## build-core/ (a prefix both gates skip), and runs the core's policy
 ## gates against this tree through their --root argument. no script
-## here is a copy of a core script.
+## here is a copy of a core script. the pin is one line, the tag and
+## the sha it resolves to (c04): every job checks out the sha, prints
+## it, and runs make core-pin, which fails naming both shas when the
+## tag resolves elsewhere.
 ##
 ## the core is private, so the cross-repo checkout needs a read
 ## token: the CORE_READ_TOKEN secret (a fine-grained PAT with
@@ -55,20 +58,28 @@ jobs:
 
       - name: read the core pin
         id: pin
-        run: echo "ref=$(cat meta/CORE_PIN)" >> "$GITHUB_OUTPUT"
+        run: |
+          read -r tag sha < meta/CORE_PIN
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
+      ## full history: make core-pin reads the pin's tag, which the
+      ## checkout fetches only at depth 0.
       - name: check out the core at the pin
         uses: actions/checkout@v5
         with:
           repository: gabbro-ca/gabbro
-          ref: ${{ steps.pin.outputs.ref }}
+          ref: ${{ steps.pin.outputs.sha }}
           path: build-core
+          fetch-depth: 0
           token: ${{ secrets.CORE_READ_TOKEN || github.token }}
 
-      ## the sha the pin resolved to, in the log of every job: a moved
-      ## tag is then visible (the 2026-09-26 review, c04).
+      ## the sha the checkout got, in the log of every job, and the tag
+      ## held to it: a moved tag, or a checkout elsewhere, fails here
+      ## naming both shas (the 2026-09-26 review, c04).
       - name: the core the gates ran at
-        run: git -C build-core rev-parse HEAD
+        run: |
+          git -C build-core rev-parse HEAD
+          make core-pin
 
       ## all eight of the core's gates (ADR 0014: a sibling cannot run
       ## stale gates), each through the core script's --root (c03).
@@ -98,7 +109,9 @@ jobs:
 
       - name: read the core pin
         id: pin
-        run: echo "ref=$(cat meta/CORE_PIN)" >> "$GITHUB_OUTPUT"
+        run: |
+          read -r tag sha < meta/CORE_PIN
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       ## full history: the core's header module derives each
       ## generated file's written and updated months from git log,
@@ -107,13 +120,15 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: gabbro-ca/gabbro
-          ref: ${{ steps.pin.outputs.ref }}
+          ref: ${{ steps.pin.outputs.sha }}
           path: build-core
           fetch-depth: 0
           token: ${{ secrets.CORE_READ_TOKEN || github.token }}
 
       - name: the core the build ran at
-        run: git -C build-core rev-parse HEAD
+        run: |
+          git -C build-core rev-parse HEAD
+          make core-pin
 
       ## the registry must match the tool.toml files, the same gate
       ## the core runs on itself, through the core's codegen --root.
@@ -162,19 +177,23 @@ jobs:
 
       - name: read the core pin
         id: pin
-        run: echo "ref=$(cat meta/CORE_PIN)" >> "$GITHUB_OUTPUT"
+        run: |
+          read -r tag sha < meta/CORE_PIN
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: check out the core at the pin
         uses: actions/checkout@v5
         with:
           repository: gabbro-ca/gabbro
-          ref: ${{ steps.pin.outputs.ref }}
+          ref: ${{ steps.pin.outputs.sha }}
           path: build-core
           fetch-depth: 0
           token: ${{ secrets.CORE_READ_TOKEN || github.token }}
 
       - name: the core the agreement gate ran at
-        run: git -C build-core rev-parse HEAD
+        run: |
+          git -C build-core rev-parse HEAD
+          make core-pin
 
       - name: the toolchain and the card are present
         run: nvcc --version && nvidia-smi -L

@@ -45,8 +45,10 @@
 
 ## ADR 0014: the core is the tooling's single home, and this build is
 ## a consumer of it. CORE points at a checkout of the core repo at
-## the tag meta/CORE_PIN names (ci checks it out into build-core/;
-## locally point CORE at your integration checkout). the sibling
+## the pin meta/CORE_PIN names, one line: the tag, a space, and the
+## full sha the tag resolves to (ci checks the sha out into
+## build-core/ and make core-pin holds the tag to it; locally point
+## CORE at your integration checkout). the sibling
 ## compiles the core's libgb, cli layer, and vendored fft from that
 ## checkout, its own generated registry (src/cli/tools.c, from the
 ## core's codegen with --root), and its tools.
@@ -57,6 +59,8 @@
 ##                                     first, the .d files name the old)
 ##     make gen                        regenerate the registry
 ##     make check                      registry current, per the core gate
+##     make core-pin                   CORE is at the pin's sha, and the
+##                                     pin's tag resolves to it there
 ##     make test                       build, then run the anchors
 ##     make core-tools                 build the core's own tools too,
 ##                                     linked into $(BUILD) for examples
@@ -155,7 +159,8 @@ OWN_OBJ  = $(OWN_SRC:%.c=$(BUILD)/%.o) $(CU_SRC:%.cu=$(BUILD)/%.o)
 BIN  = $(BUILD)/$(CLI_PREFIX)passive
 LINK = $(TOOL_NAMES:%=$(BUILD)/$(CLI_PREFIX)%)
 
-.PHONY: all gen check test agreement core-tools examples exampleflows clean
+.PHONY: all gen check core-pin test agreement core-tools examples \
+        exampleflows clean
 
 all: $(BIN) $(LINK)
 
@@ -191,13 +196,40 @@ gen:
 check:
 	@$(PYTHON) -B $(CORE)/scripts/codegen.py --root . --check
 
+## the core pin (c04, the core's 2026-09-26 review): the tag names the
+## pin and the sha fixes it, so a moved tag fails here, naming both
+## shas, and so does a CORE that is not at the sha. every ci job that
+## checks out the core runs it first. to move the pin, write the new
+## tag and git rev-parse <tag>^{commit} on the one line.
+PIN_FILE ?= meta/CORE_PIN
+
+core-pin:
+	@set -- $$(cat $(PIN_FILE)); \
+	if [ $$# -ne 2 ] || ! echo "$$2" | grep -Eqx '[0-9a-f]{40}'; then \
+	    echo "core-pin: $(PIN_FILE) is one line, the tag and its" \
+	         "40-hex sha; it holds: $$*" >&2; exit 1; fi; \
+	tag=$$1; sha=$$2; \
+	got=$$(git -C $(CORE) rev-parse -q --verify "refs/tags/$$tag^{commit}") || \
+	    { echo "core-pin: $(CORE) has no tag $$tag;" \
+	           "$(PIN_FILE) pins it at $$sha" >&2; exit 1; }; \
+	head=$$(git -C $(CORE) rev-parse HEAD) || exit 1; \
+	if [ "$$got" != "$$sha" ]; then \
+	    echo "core-pin: the tag $$tag resolves to $$got, but" \
+	         "$(PIN_FILE) pins $$sha" >&2; exit 1; fi; \
+	if [ "$$head" != "$$sha" ]; then \
+	    echo "core-pin: $(CORE) is at $$head, but $(PIN_FILE) pins" \
+	         "$$sha ($$tag)" >&2; exit 1; fi; \
+	echo "core-pin: $(CORE) is at $$sha, the commit $$tag names"
+
 ## the anchors of docs/specs/xcorr-v1.md, against numpy references:
 ## the correlator's A1 to A7, then the ellipticity consumer's E1, E2,
-## then the hvsr port's H1 to H4 (docs/specs/hvsr-v1.md).
+## then the hvsr port's H1 to H4 (docs/specs/hvsr-v1.md); then the ci
+## contract (tests/test_ci.py): the core pin and core-pin, P1 to P4.
 test: all
 	@$(PYTHON) -B tests/test_xcorr.py --build $(BUILD) --core $(CORE)
 	@$(PYTHON) -B tests/test_ellipticity.py --build $(BUILD) --core $(CORE)
 	@$(PYTHON) -B tests/test_hvsr.py --build $(BUILD) --core $(CORE)
+	@$(PYTHON) -B tests/test_ci.py --core $(CORE)
 
 ## A7 and H5, the cpu/gpu agreement gates (xcorr spec sect. 6, hvsr
 ## spec sect. 3): the cuda build, then both suites against it, which
