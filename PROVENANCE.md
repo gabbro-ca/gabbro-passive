@@ -1,5 +1,7 @@
 # Provenance log, gabbro-passive
 
+Updated 2026-09-26 08:30 MDT
+
 Running record of every external source consulted, per module, for
 this repository. Updated in the same PR as the code that consulted
 it. See `CLEANROOM.md` here and the core's `CLEANROOM.md` sect. 2
@@ -148,3 +150,76 @@ confirms them or adds what the record does not show.
              states it from the papers, against the existing backends;
              neither paper's text was read for this entry, and the web
              search verified the bibliographic data only.
+
+### docs/specs/hvsr-v1.md, tools/hvsr/, tests/test_hvsr.py, third_party/hvsr/ (reconstructed 2026-09-26, 08:30 MDT)
+- source:    the maintainer's own repository hvsr_DRHO,
+             github.com/aaronjgirard/hvsr_DRHO, opened in full:
+             README.md, the doc/ page of the tool, Mhvsr.c,
+             Mhvsr_gpu.c and Mhvsr_env.c, his own programs, which
+             the core audit's rule 4 (ruled 2026-09-25) permits
+             reading (docs/specs/hvsr-v1.md, opening paragraph); the
+             core's docs/design/cwp-cteam-audit.md ("hvsr/", rows
+             and findings) and ADR 0017 for CC-BY-4.0; the papers of
+             hvsr-v1.md sect. 8: Thomson (1982), Proc. IEEE
+             70(9):1055-1096; Nakamura (1989), QR RTRI 30(1):25-33;
+             Konno and Ohmachi (1998), BSSA 88(1):228-241; O'Connell
+             and Girard (2026), Seismica, submitted. the upstream,
+             O'Connell (2026), HVSR code, Zenodo
+             doi:10.5281/zenodo.19929263, CC-BY-4.0, was not
+             fetched; it reached the port through hvsr_DRHO.
+- consulted: 2026-09-16 (spec, cpu backend, cuda backend)
+- by:        aaronjgirard
+- what:      stage 1 of O'Connell's workflow as the port carries
+             it: the Slepian tapers, the per-window multitaper ratio
+             as a geometric mean over tapers, STA/LTA rejection, the
+             log-mean over kept windows, Konno-Ohmachi smoothing,
+             the combine modes and the log spread (hvsr-v1.md
+             sect. 1), and the port's replacement of the CC-AR
+             weighting. the one tool with two backends is this
+             repository's own, against the port's twin programs.
+- copied?:   no file is carried but the CC-BY-4.0 legal code
+             (third_party/hvsr/LICENSE.txt, from LICENSE-docs). the
+             code is written against the spec with the port read,
+             which is why every tools/hvsr header takes the "derived
+             from" form and the attribution. missing from this log
+             since the port landed on 2026-09-16 (the 2026-09-25
+             external review, sect. 5); written on 2026-09-26 from the
+             spec, the manifest, the headers and the commit record,
+             for the author to confirm or complete.
+
+### tools/xcorr/, tools/ellipticity/, tools/hvsr/, tests/, docs/specs/ (the review fixes of 2026-09-26)
+- source:    the core's docs/design/reviews/2026-09-25-external.md
+             and 2026-09-26-internal.md, and its
+             tests/reviews/2026-09-26/numerics/ (README.md and the
+             scripts n03, n04, n05, n06, n09, n10, n12, f18, f19,
+             f20), all the same project's work under Apache-2.0 and
+             CC-BY-4.0; Allen (1978), BSSA 68(5):1521-1532,
+             doi:10.1785/BSSA0680051521; Withers, Aster, Young,
+             Beiriger, Harris, Moore and Trujillo (1998), BSSA
+             88(1):95-106; Percival and Walden (1993), Spectral
+             Analysis for Physical Applications, Cambridge University
+             Press, sect. 7.1; Thomson (1982) and Konno and Ohmachi
+             (1998) as above. bibliographic data for Allen (1978) and
+             Withers and others (1998) checked by web search against
+             the publisher's pages (GeoScienceWorld); Percival and
+             Walden (1993) as the internal review cites it.
+- consulted: 2026-09-26, 08:30 MDT
+- by:        aaronjgirard, through an agentic session
+- what:      the findings set the fixes (xcorr: the zero-power rule,
+             coincident receivers, xcorr_nwin=, the maxlag= cap and
+             its saturation, the circular lag axis, the transverse
+             handedness; ellipticity: the coherency and o1
+             refusals; hvsr: the STA/LTA sweep from the first full
+             STA, non-finite windows, Konno-Ohmachi over the whole
+             spectrum, the taper bounds, the lnstd centre, the
+             combine prose, saturated conversions, the provenance
+             headers). the papers are cited where the reviews cite
+             them, for the STA/LTA sweep and the taper bound; their
+             text was not read for these changes. F18's direct
+             circular correlation is adapted into anchor A2, and the
+             fixtures of n03, n05, n06 and n10 into H3, the taper
+             refusals, H4 and the lnstd check.
+- copied?:   no. the anchors re-express the review scripts'
+             constructions in the suites' own style; no Madagascar
+             source, selfdoc, wiki or binary was consulted, and no
+             file under ~/CWP_CTEAM was opened.
