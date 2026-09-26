@@ -65,7 +65,17 @@ The header records the window count as xcorr_nwin=: under
 norm=none and norm=coherency the stack is a sum over that many
 windows, so its amplitude reads against it.
 domain=time inverse-transforms each block to lags: positive lag is
-energy arriving at the master later. rms=y also writes the
+energy arriving at the master later. The correlation is circular:
+a window's spectrum is that of its own fft1_n samples, so lag l
+holds the sum over t of x_m((t + l) mod n) x_r(t), and energy
+beyond half the window wraps onto the other side. To keep maxlag=
+of lags unwrapped, pad the windows before the transform:
+{gb}fft1 n1= at least the window length plus maxlag= in samples,
+twice the window for every lag. The lags written are -L..L of
+dt = 1/(fft1_n d1), L = (fft1_n - 1)/2 rounded down, or maxlag= in
+samples when that is fewer; for an even fft1_n the lag fft1_n/2,
+which is +n/2 and -n/2 at once on the circle, is not written.
+rms=y also writes the
 convergence curve of the stack to rmsout=. The tool never windows,
 tapers, or whitens; that is the QC chain upstream.
 

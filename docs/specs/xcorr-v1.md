@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-09-26 08:05 MDT
+Updated 2026-09-26 08:06 MDT
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -29,7 +29,8 @@ zero-power rule (sect. 3; anchor A11); `ellipticity` refuses a
 coherency volume and, under `side=`, a volume whose `o1` is not zero
 (sect. 8); `rotate=y` refuses two receivers at one point (sect. 3); the header
 records the window count, `xcorr_nwin=`, and a capped `maxlag=` is
-said on stderr (sect. 2).
+said on stderr (sect. 2); the correlation is stated circular, with
+its remedy and the lags written (sect. 3).
 
 **Corrections of 2026-09-14, from building the cpu backend the
 same day.** Recorded inline at their sections, dated, in the
@@ -190,6 +191,31 @@ peaks at lag $\tau = +\Delta$: **positive lag is energy arriving
 at the master later**. Anchor A2 (sect. 6) holds the
 implementation to this sentence, so the convention can never
 drift silently.
+
+**The correlation is circular, and which lags exist** (added
+2026-09-26, 08:06 MDT; the 2026-09-25 external review, 3.11). Each input
+spectrum is the transform of its window's own $n$ = `fft1_n`
+samples, so under `norm=none` the lag-domain stack is the circular
+correlation
+
+$$c_{ij}(m, r;\ l) \;=\; \sum_{w} \sum_{t=0}^{n-1}
+x_{i,m,w}\big((t + l) \bmod n\big)\, x_{j,r,w}(t),$$
+
+and energy at a lag beyond $n/2$ in magnitude wraps onto the other
+side. The remedy is upstream and costs nothing here: `fft1 n1=`
+zero-pads each window to $N$ before the transform, and then every
+lag with $|l| \le N - n$ is the linear correlation, unwrapped; $N$
+at least the window plus `maxlag=` in samples keeps the lags
+`xcorr` writes clean, and $N \ge 2n$ keeps every lag clean. The
+lags written are $l = -L, \dots, L$ of $\Delta t = 1/(n\, d_1)$ with
+$L = \lfloor (n - 1)/2 \rfloor$, or `maxlag=` rounded to samples when
+that is fewer (sect. 2). For even $n$ the lag $n/2$ is not written:
+on the circle it is $+n/2$ and $-n/2$ at once, the one sample that
+belongs to neither side, so the axis stays symmetric with an exact
+zero and each written lag is one sample of the circle. Whether to
+write it at both ends is left to a ruling; the tool.toml states the
+axis as built. Anchor A2 holds the axis and its values to the
+direct circular correlation at even and odd $n$.
 
 **Rotation.** The pair azimuth is
 $\theta(m, r) = \operatorname{atan2}(y_r - y_m,\ x_r - x_m)
@@ -376,6 +402,12 @@ Anchors, each a fixture-scale test in ci:
   sits at $\tau = +\vec p \cdot \Delta\vec x$ with the sect. 3
   sign, master downstream. This is the only place the sign
   sentence is enforced; get it into ci before any real data.
+  Added 2026-09-26: at `fft1_n` 7, 8, 9 and 10 the lag axis is
+  $-L..L$ of $\Delta t$ with $L = \lfloor (n-1)/2 \rfloor$ and an
+  exact zero, and every written lag equals the direct circular
+  correlation $\sum_t x_m((t + l) \bmod n)\, x_r(t)$ at `rtol=1e-6`;
+  the tool's description says the correlation is circular, gives the
+  padding remedy, and states the lag set.
 - **A3, rotation**: purely radial synthetic motion gives energy
   in RR and none in TT (below $10^{-10}$ relative); an isotropic
   field's ZZ is invariant under `dtheta=`.

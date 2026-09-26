@@ -412,6 +412,40 @@ def body(h):
     check('A2 and the swap is the mirror', peak == -want,
           f'peak {peak} want {-want}')
 
+    ## the correlation is circular, and the lag axis is what the spec
+    ## and the tool.toml say: at fft1_n = n the lags -L..L of dt, with
+    ## L = (n - 1) // 2, so an even n leaves out n/2, which is +n/2 and
+    ## -n/2 at once on the circle; each written lag l holds the direct
+    ## circular correlation sum_t x_m((t + l) mod n) x_r(t).
+    rng2 = np.random.default_rng(18)
+    for n in (7, 8, 9, 10):
+        x_r = rng2.standard_normal(n)
+        x_m = np.roll(x_r, 2)                     # the master 2 samples later
+        Xl  = np.stack([np.fft.rfft(x_m), np.fft.rfft(x_r)])[None]
+        pl  = h.write(f'a2circ{n}.rsf', Xl.astype(np.complex64), d1=1.0 / n,
+                      keys={'fft1_n': n})
+        o   = h.out()
+        h.run([pl, f'out={o}', 'domain=time', 'sym=n'])
+        got = h.rsf.RsfFile(h.work / o)
+        ax  = got.axes[0]
+        L   = (n - 1) // 2
+        lag = np.arange(-L, L + 1)
+        want = np.array([np.dot(np.roll(x_m, -l), x_r) for l in lag])
+        check(f'A2 fft1_n={n}: the lags are -{L}..{L} of dt, zero exact',
+              ax.n == 2 * L + 1 and ax.o == -L * 1.0 and ax.d == 1.0,
+              f'n1 {ax.n} o1 {ax.o} d1 {ax.d}')
+        if ax.n == 2 * L + 1:
+            close(f'A2 fft1_n={n}: the direct circular correlation',
+                  np.array(got.array)[0, 0, 1], want)
+    desc = json.loads(subprocess.run([h.bin, '--describe'],
+                                     capture_output=True, env=h.env,
+                                     cwd=h.work).stdout)['description']
+    desc = ' '.join(desc.split())
+    check('A2 the description says the correlation is circular, and the '
+          'remedy', 'circular' in desc and 'fft1 n1=' in desc, desc[:80])
+    check('A2 the description says which lags exist',
+          '(fft1_n - 1)/2' in desc and 'fft1_n/2' in desc, desc[:80])
+
     ## ---- A3: rotation --------------------------------------------
     ## radial motion along a line of stations: TT is empty, RR is
     ## not, and ZZ does not care about dtheta.
