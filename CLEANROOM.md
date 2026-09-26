@@ -1,5 +1,7 @@
 # Clean-room contribution policy, gabbro-passive
 
+Updated 2026-09-26 08:31 MDT
+
 This repository is a sibling of the core, `gabbro-ca/gabbro` (ADR
 0014), and **the core's `CLEANROOM.md` binds here in full**, at the
 tag `meta/CORE_PIN` names. It is not copied here, so the two
@@ -59,6 +61,9 @@ the passive work is set out:
   same PR as the work that consulted it. The core's log covers the
   core; this one covers what lives here.
 - **Vendored code** would sit under this repository's own
-  `third_party/`, through the core's vendoring gate and `NOTICE`;
-  none exists yet. The core's vendored PocketFFT is compiled from
-  the core checkout at the pin, never copied into this tree.
+  `third_party/`, through the core's vendoring gate and `NOTICE`.
+  One tree exists, `third_party/hvsr/`: the attribution record of
+  the hvsr port's CC-BY-4.0 upstream (`MANIFEST.toml`) and that
+  licence's text, and no upstream code. The core's vendored
+  PocketFFT is compiled from the core checkout at the pin, never
+  copied into this tree.
