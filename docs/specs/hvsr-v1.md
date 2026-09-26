@@ -1,6 +1,6 @@
 # Multitaper H/V spectral ratio: spec, v1
 
-Updated 2026-09-26 08:26 MDT
+Updated 2026-09-26 08:28 MDT
 
 **Status: spec, written 2026-09-16, before any code here**, per the
 spec-before-code rule, with real data holding the veto. Sources:
@@ -252,6 +252,41 @@ its own short spec if the figure work (H6) needs it (D3).
                 228-241 (the smoothing); O'Connell and Girard (2026),
                 Seismica, submitted; the port after Girard (2026),
                 hvsr_DRHO, github.com/aaronjgirard/hvsr_DRHO.
+
+**Corrected 2026-09-26, 08:28 MDT** (the 2026-09-25 external review, 1.1).
+The block above named the upstream, which was never fetched
+(`third_party/hvsr/MANIFEST.toml`, `fetched`), and not the programs
+that were read; the core audit's rule 4 (ruled 2026-09-25: an `M*.c`
+program the maintainer wrote himself is clean and may be read)
+settles that the reading listed in the opening paragraph was
+permitted. Every `tools/hvsr/*` header now carries:
+
+    Provenance: derived from O'Connell (2026) through the
+                maintainer's hvsr_DRHO, CC-BY-4.0, see
+                third_party/hvsr/MANIFEST.toml
+    Algorithm:  Thomson (1982), Proc. IEEE 70(9):1055-1096; Percival
+                and Walden (1993), sect. 7.1; Nakamura (1989), QR RTRI
+                30(1):25-33; Allen (1978), BSSA 68(5):1521-1532;
+                Withers and others (1998), BSSA 88(1):95-106; Konno and
+                Ohmachi (1998), BSSA 88(1):228-241; O'Connell and Girard
+                (2026), Seismica, submitted. Read in full, the
+                maintainer's own programs (core audit rule 4,
+                2026-09-25; docs/specs/hvsr-v1.md): Mhvsr.c,
+                Mhvsr_gpu.c and Mhvsr_env.c of hvsr_DRHO,
+                github.com/aaronjgirard/hvsr_DRHO, with its README and
+                the tool page beside it.
+    Attribution: the method is O'Connell, D. (2026), HVSR code for 2023
+                Kilauea horizontal-component signal/noise assessment of a
+                large three-component nodal array, Zenodo,
+                doi:10.5281/zenodo.19929263, CC-BY-4.0; not fetched: it
+                reached this port through hvsr_DRHO.
+
+(the Provenance line is one line in the source, as the core's gate
+reads it; "the tool page" is the `doc/` page the opening paragraph
+names, whose file name the core's `check_no_m8r.py` flags in a
+source file). Allen (1978), Withers and others (1998) and Percival and
+Walden (1993) join the line for the STA/LTA sweep and the taper
+bound of sect. 1 items 4 and 1.
 
 Per ADR 0017: the attribution to O'Connell lives in every source
 file's header, not only the README; no patent grant travels with

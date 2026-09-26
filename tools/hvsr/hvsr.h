@@ -19,16 +19,23 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: 2026 The gabbro authors
- * Provenance: derived from O'Connell (2026), CC-BY-4.0, see third_party/hvsr/MANIFEST.toml
- * Algorithm:  Thomson (1982), Proc. IEEE 70(9):1055-1096; Nakamura
- *             (1989), QR RTRI 30(1):25-33; Konno and Ohmachi (1998),
- *             BSSA 88(1):228-241; O'Connell and Girard (2026),
- *             Seismica, submitted; the port after Girard (2026),
- *             hvsr_DRHO, github.com/aaronjgirard/hvsr_DRHO.
+ * Provenance: derived from O'Connell (2026) through the maintainer's hvsr_DRHO, CC-BY-4.0, see third_party/hvsr/MANIFEST.toml
+ * Algorithm:  Thomson (1982), Proc. IEEE 70(9):1055-1096; Percival
+ *             and Walden (1993), sect. 7.1; Nakamura (1989), QR RTRI
+ *             30(1):25-33; Allen (1978), BSSA 68(5):1521-1532;
+ *             Withers and others (1998), BSSA 88(1):95-106; Konno and
+ *             Ohmachi (1998), BSSA 88(1):228-241; O'Connell and Girard
+ *             (2026), Seismica, submitted. Read in full, the
+ *             maintainer's own programs (core audit rule 4,
+ *             2026-09-25; docs/specs/hvsr-v1.md): Mhvsr.c,
+ *             Mhvsr_gpu.c and Mhvsr_env.c of hvsr_DRHO,
+ *             github.com/aaronjgirard/hvsr_DRHO, with its README and
+ *             the tool page beside it.
  * Attribution: the method is O'Connell, D. (2026), HVSR code for 2023
  *             Kilauea horizontal-component signal/noise assessment of a
  *             large three-component nodal array, Zenodo,
- *             doi:10.5281/zenodo.19929263, CC-BY-4.0.
+ *             doi:10.5281/zenodo.19929263, CC-BY-4.0; not fetched: it
+ *             reached this port through hvsr_DRHO.
  */
 #ifndef GB_HVSR_H
 #define GB_HVSR_H
