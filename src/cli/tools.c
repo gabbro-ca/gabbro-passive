@@ -56,7 +56,7 @@ static const gb_param params_ellipticity[] = {
       "kept before the ratio" },
 };
 static const char desc_ellipticity[] =
-    "The input is what " GB_CLI_PREFIX "xcorr writes with rotate=y and decon=n, in\n"
+    "The input is what " GB_CLI_PREFIX "xcorr writes with rotate=y and norm=none, in\n"
     "the frequency domain: frequency, receiver, master, block, with the\n"
     "blocks named in xcorr_blocks= (nine for N E Z, sixteen with P). For\n"
     "every frequency, master, and receiver the tool writes the complex\n"
@@ -78,7 +78,9 @@ static const char desc_ellipticity[] =
     "\n"
     "A deconvolved volume is refused: decon=y divides the master-side\n"
     "RZ block by the master's horizontal power, which turns that half of\n"
-    "the estimate into V/H.\n";
+    "the estimate into V/H. A norm=coherency volume is refused too: its\n"
+    "per-window normalization divides out both amplitude spectra, so the\n"
+    "blocks carry phase alone and the ratio would read one.\n";
 static const char *const usage_ellipticity[] = {
     "" GB_CLI_PREFIX "ellipticity c.rsf out=alpha.rsf",
     "" GB_CLI_PREFIX "ellipticity side=causal eps=1e-3 < c.rsf > alpha.rsf",

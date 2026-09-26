@@ -10,7 +10,7 @@ gbellipticity c.rsf out=alpha.rsf
 gbellipticity side=causal eps=1e-3 < c.rsf > alpha.rsf
 ```
 
-The input is what gbxcorr writes with rotate=y and decon=n, in
+The input is what gbxcorr writes with rotate=y and norm=none, in
 the frequency domain: frequency, receiver, master, block, with the
 blocks named in xcorr_blocks= (nine for N E Z, sixteen with P). For
 every frequency, master, and receiver the tool writes the complex
@@ -32,7 +32,9 @@ side=both, the default, is the plain frequency-domain ratio.
 
 A deconvolved volume is refused: decon=y divides the master-side
 RZ block by the master's horizontal power, which turns that half of
-the estimate into V/H.
+the estimate into V/H. A norm=coherency volume is refused too: its
+per-window normalization divides out both amplitude spectra, so the
+blocks carry phase alone and the ratio would read one.
 
 ## Inputs
 

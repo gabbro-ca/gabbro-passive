@@ -400,6 +400,23 @@ def refusals(h, rng):
                             keys={'xcorr_decon': 1})
     refused('a deconvolved volume', [p], 'decon')
 
+    ## norm=coherency divides every window by both amplitude spectra, so
+    ## the blocks carry phase alone and the ratio would read one.
+    p, _, _ = blocks_volume(h, rng, 'rcoh.rsf', NINE,
+                            keys={'xcorr_norm': 'coherency'})
+    refused('a coherency volume', [p], 'norm=coherency')
+    xs    = [0.0, 40.0, 95.0]                             # [m]
+    psi   = np.deg2rad(30.0)
+    X, _  = synthetic(rng, psi, xs, np.ones((3, 9)), np.ones((4, 9)), 4, 16,
+                      vel=7.0)
+    paths = [h.write(f'rcoh{c}.rsf', X[i], keys={'fft1_n': 16})
+             for i, c in enumerate('NEZ')]
+    rp    = h.write('rcohrecs.rsf', line_of(xs, psi))
+    h.run(paths + ['rotate=y', f'recs={rp}', 'norm=coherency',
+                   'out=rcohc.rsf', 'device=cpu'], tool=h.xcorr)
+    refused('xcorr norm=coherency through the pair', ['rcohc.rsf'],
+            'norm=coherency')
+
     miss = NINE.copy()
     miss[miss.index('RZ')] = 'RQ'
     p, _, _ = blocks_volume(h, rng, 'rmiss.rsf', miss, perm=False)

@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-09-26 07:59 MDT
+Updated 2026-09-26 08:00 MDT
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -25,7 +25,8 @@ A10; sect. 11, item 5), so the correlator can be compared like for
 like against a reference product built with coherency.**
 **2026-09-26, 07:59 MDT: the review fixes of the 2026-09-25 external
 and 2026-09-26 internal reviews**, each dated where it lands: the
-zero-power rule (sect. 3; anchor A11).
+zero-power rule (sect. 3; anchor A11); `ellipticity` refuses a
+coherency volume (sect. 8).
 
 **Corrections of 2026-09-14, from building the cpu backend the
 same day.** Recorded inline at their sections, dated, in the
@@ -661,6 +662,11 @@ exists:
   turns its estimate into $V/H$, while the receiver-side ZR block
   is divided by the master's vertical power and survives, so the
   two halves no longer average;
+- a volume with `xcorr_norm=coherency` (added 2026-09-26, 08:00 MDT; the
+  2026-09-25 external review, 3.6, and sect. 11 item 5): coherency
+  divides every window's cross-spectrum by both amplitude spectra,
+  so ZR, RZ, and ZZ carry phase alone and the ratio reads one
+  wherever a wave crosses, whatever its $H/V$;
 - an `xcorr_blocks=` that lacks any of ZR, RZ, ZZ or disagrees
   with `n4`;
 - a `side=` other than `both`, `causal`, or `acausal`, and a
@@ -819,6 +825,8 @@ Flagged for the maintainer before code:
    consumer's refusal of `xcorr_decon=1` should extend to a
    coherency volume, whose blocks carry no amplitude and so no
    $H/V$; it reads `xcorr_norm=` off the header when it does.
+   **Done 2026-09-26, 08:00 MDT**: `ellipticity` reads `xcorr_norm=` and
+   refuses a coherency volume by name (sect. 8, the refusals).
 
 6. **The normalization denominator is a raw periodogram, and its
    variance does not fall with window length. Raised 2026-09-24,

@@ -187,7 +187,7 @@ int gb_tool_ellipticity(int argc, char **argv)
     double         *hc   = NULL;
     rfft_plan       plan = NULL;
     const gb_tool  *self;
-    const char     *sides, *list, *why;
+    const char     *sides, *list, *why, *nrm;
     double          eps;
     int             side, nfreq, nr, nm, nb, ntime = 0, rot, dec;
     int             at[NB_USED];
@@ -230,7 +230,8 @@ int gb_tool_ellipticity(int argc, char **argv)
     }
 
     /* the input is xcorr's volume, and says so: complex, the block
-     * names, rotated, not deconvolved (spec sect. 8). */
+     * names, rotated, neither deconvolved nor coherency-normalized
+     * (spec sect. 8). */
     in = gb_open_read(gbcli_input(&a, 0), &e);
     if (in == NULL) { rc = gbcli_fail("ellipticity", &e); goto done; }
     if (gb_format_get(in) != GB_NATIVE_COMPLEX) {
@@ -252,6 +253,14 @@ int gb_tool_ellipticity(int argc, char **argv)
         rc = fail_msg("the volume was deconvolved (decon=y), which "
                       "turns its master-side estimate into V/H; "
                       "correlate with decon=n");
+        goto done;
+    }
+    if (gb_get_string(in, "xcorr_norm", &nrm) &&
+        strcmp(nrm, "coherency") == 0) {
+        rc = fail_msg("the volume was correlated with norm=coherency, "
+                      "whose per-window normalization divides out both "
+                      "amplitude spectra, so its blocks carry no H/V; "
+                      "correlate with norm=none");
         goto done;
     }
 
