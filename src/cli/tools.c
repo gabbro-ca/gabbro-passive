@@ -93,7 +93,7 @@ static const gb_example examples_ellipticity[] = {
       "6:                 (0,0)              (0.5,0)                (0,0)", 0 },
     { "An unrotated volume is refused; it has no radial",
       "" GB_CLI_PREFIX "spike n1=4 n2=2 n3=1 | " GB_CLI_PREFIX "fft1 > w.rsf; " GB_CLI_PREFIX "xcorr w.rsf w.rsf w.rsf out=c.rsf; " GB_CLI_PREFIX "ellipticity c.rsf out=a.rsf",
-      "rotate=y", 1 },
+      "ellipticity: the volume was not correlated with rotate=y; unrotated N and E blocks have no radial", 1 },
 };
 
 static const gb_param params_hvsr[] = {
@@ -172,7 +172,7 @@ static const gb_example examples_hvsr[] = {
       "0:     3.6055512            2            3            0", 0 },
     { "The horizontals must be named",
       "" GB_CLI_PREFIX "spike n1=64 n2=1 n3=8 d1=0.01 | " GB_CLI_PREFIX "hvsr",
-      "h1= and h2= must be given", 1 },
+      "hvsr: h1= and h2= must be given, the horizontal components", 1 },
 };
 
 static const gb_param params_xcorr[] = {
@@ -277,7 +277,7 @@ static const gb_example examples_xcorr[] = {
       "0:             0            2            0", 0 },
     { "Float input is refused; the tool wants spectra",
       "" GB_CLI_PREFIX "spike n1=8 n2=2 n3=2 | " GB_CLI_PREFIX "xcorr - out=c.rsf",
-      "complex windowed spectra", 1 },
+      "xcorr: the inputs are not complex windowed spectra; run fft1 over the windows first", 1 },
 };
 
 #define NP(a) (int)(sizeof (a) / sizeof (a)[0])

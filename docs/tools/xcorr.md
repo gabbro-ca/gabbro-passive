@@ -112,7 +112,7 @@ gbspike n1=8 n2=2 n3=2 | gbxcorr - out=c.rsf
 refuses with:
 
 ```
-complex windowed spectra
+xcorr: the inputs are not complex windowed spectra; run fft1 over the windows first
 ```
 
 Every tool also takes the universal options (`gbxcorr --help` lists them); `gbxcorr --describe` emits this whole reference as json, `gb doc xcorr` prints it.

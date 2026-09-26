@@ -91,7 +91,7 @@ gbspike n1=64 n2=1 n3=8 d1=0.01 | gbhvsr
 refuses with:
 
 ```
-h1= and h2= must be given
+hvsr: h1= and h2= must be given, the horizontal components
 ```
 
 Every tool also takes the universal options (`gbhvsr --help` lists them); `gbhvsr --describe` emits this whole reference as json, `gb doc hvsr` prints it.

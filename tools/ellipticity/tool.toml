@@ -92,5 +92,5 @@ expect = "6:                 (0,0)              (0.5,0)                (0,0)"
 [[example]]
 title   = "An unrotated volume is refused; it has no radial"
 cmd     = "{gb}spike n1=4 n2=2 n3=1 | {gb}fft1 > w.rsf; {gb}xcorr w.rsf w.rsf w.rsf out=c.rsf; {gb}ellipticity c.rsf out=a.rsf"
-expect  = "rotate=y"
+expect  = "ellipticity: the volume was not correlated with rotate=y; unrotated N and E blocks have no radial"
 refuses = true

@@ -72,7 +72,7 @@ gbspike n1=4 n2=2 n3=1 | gbfft1 > w.rsf; gbxcorr w.rsf w.rsf w.rsf out=c.rsf; gb
 refuses with:
 
 ```
-rotate=y
+ellipticity: the volume was not correlated with rotate=y; unrotated N and E blocks have no radial
 ```
 
 Every tool also takes the universal options (`gbellipticity --help` lists them); `gbellipticity --describe` emits this whole reference as json, `gb doc ellipticity` prints it.

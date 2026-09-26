@@ -184,5 +184,5 @@ expect = "0:             0            2            0"
 [[example]]
 title   = "Float input is refused; the tool wants spectra"
 cmd     = "{gb}spike n1=8 n2=2 n3=2 | {gb}xcorr - out=c.rsf"
-expect  = "complex windowed spectra"
+expect  = "xcorr: the inputs are not complex windowed spectra; run fft1 over the windows first"
 refuses = true
