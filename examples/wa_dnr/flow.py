@@ -195,8 +195,10 @@ def build(f):
     stk = f.add(Task(name='stk9', tool='fold_stack', inputs=[g9.output],
                      output='stk9.rsf', action=steps.fold_stack, resources=one,
                      params=dict(fold='fold9.rsf')))
+    ## the fold: the lags flipped on the stack's own grid (opt=n), so
+    ## add sums lag t with lag -t on one axis, which it now requires
     rev = f.run('rev9.rsf', inputs=[stk], resources=one,
-                pipeline=[('reverse', dict(which=1))])
+                pipeline=[('reverse', dict(which=1, opt=False))])
     sym = f.run('sym9.rsf', inputs=[stk, rev], resources=one,
                 pipeline=[('add', dict(scale='0.5,0.5'))])
 
