@@ -1,0 +1,105 @@
+# nightly for the passive sibling: the example flows, at the core pin.
+#
+# Written by Aaron Girard, Center for Wave Phenomena,
+# Colorado School of Mines, September 2026.
+#
+# Copyright 2026 The gabbro authors
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 The gabbro authors
+# Provenance: original work.
+
+## the reproducible examples under examples/, nightly (the core's
+## PLAN.md sect. 7.5.5; docs/phase-8-handoff.md sect. 5: an example
+## that needs the cluster is not an example). the core is checked out
+## at the tag meta/CORE_PIN names, into build-core/, exactly as
+## ci.yml does; its tools and this repo's are built from it; then
+## make exampleflows runs the core's own gate over this tree's
+## examples, each copied, run, held to its check.py, planned idle,
+## and rerun apart under gb repro. ci.yml runs the same target on
+## every push; this runs it on a schedule as well, so an example that
+## stops reproducing is found in a week with no pushes
+## (examples/README.md has the timings).
+##
+## the core is private, so the cross-repo checkout needs a read
+## token: the CORE_READ_TOKEN secret, as in ci.yml. the core's slug is
+## this repository's less its -passive suffix, so this file spells no
+## project name: the core's name gate allows ci.yml by its path, and
+## not this one.
+
+name: nightly
+
+on:
+  schedule:
+    - cron: '43 9 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  example-flows:
+    name: example flows at the core pin
+    runs-on: [self-hosted, Linux]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: read the core pin and the core's repository
+        id: pin
+        run: |
+          echo "ref=$(cat meta/CORE_PIN)" >> "$GITHUB_OUTPUT"
+          echo "repo=${GITHUB_REPOSITORY%-passive}" >> "$GITHUB_OUTPUT"
+
+      ## full history: the core's header module derives each
+      ## generated file's written and updated months from git log,
+      ## and a shallow checkout would shift them.
+      - name: check out the core at the pin
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ steps.pin.outputs.repo }}
+          ref: ${{ steps.pin.outputs.ref }}
+          path: build-core
+          fetch-depth: 0
+          token: ${{ secrets.CORE_READ_TOKEN || github.token }}
+
+      - name: the core the examples ran at
+        run: git -C build-core rev-parse HEAD
+
+      - name: build the core's tools
+        run: make -C build-core -j"$(nproc)" tools
+
+      - name: build this repo's tools, warnings as errors
+        run: make -j"$(nproc)" WERROR=1
+
+      ## the examples read their outputs with numpy and draw with
+      ## matplotlib; without either the gate skips out loud and
+      ## passes, so both are installed here and it never skips.
+      - name: install numpy and matplotlib
+        run: python3 -m pip install --quiet numpy matplotlib
+
+      - name: every example flow runs, checks its claim, and reproduces
+        shell: bash
+        run: |
+          set -o pipefail
+          make exampleflows | tee "$RUNNER_TEMP/flows.txt"
+
+      - name: record the night's timings
+        if: always()
+        shell: bash
+        run: |
+          { echo '### example flows (make exampleflows)';
+            echo '```'; cat "$RUNNER_TEMP/flows.txt" 2>/dev/null || true;
+            echo '```'; } >> "$GITHUB_STEP_SUMMARY"

@@ -1,6 +1,6 @@
 # Provenance log, gabbro-passive
 
-Updated 2026-09-26 08:30 MDT
+Updated 2026-09-26 10:17 MDT
 
 Running record of every external source consulted, per module, for
 this repository. Updated in the same PR as the code that consulted
@@ -223,3 +223,29 @@ confirms them or adds what the record does not show.
              constructions in the suites' own style; no Madagascar
              source, selfdoc, wiki or binary was consulted, and no
              file under ~/CWP_CTEAM was opened.
+
+## Phase 8
+
+### examples/ (wa_dnr's check.py, ci.json and in-flow synthetic; hvsr_peak; xcorr_lag; the index), Makefile (exampleflows), .github/workflows/nightly.yml
+- source:    no external source. In the tree and the core's:
+             docs/specs/hvsr-v1.md sect. 1 items 4 and 5 (the
+             STA/LTA sweep, and the Konno and Ohmachi (1998) window,
+             which hvsr_peak/flow.py evaluates for its known curve);
+             docs/specs/xcorr-v1.md sect. 3 (the lag convention
+             xcorr_lag holds the tool to); tools/hvsr/tool.toml and
+             tools/xcorr/tool.toml; the core's
+             scripts/test_examples.py, examples/README.md and two of
+             its examples, docs/adr/0021-gb-repro.md,
+             docs/phase-8-handoff.md, the tool.toml files of the core
+             tools the flows call, and
+             docs/design/critic-review-2026-09-26.md sect. 6. The
+             damped oscillator's amplitude response in hvsr_peak is
+             the textbook single-degree-of-freedom form, written
+             without consulting a source.
+- consulted: 2026-09-26, from 09:25 MDT
+- by:        aaronjgirard, through an agentic session
+- what:      the known answers the check.py files hold the flows to
+             (the smoothed H/V curve, the sign of a lag), the gate's
+             five steps, and the wa_dnr map's state after batch 2.
+- copied?:   no; no Madagascar source, selfdoc, wiki or binary was
+             consulted, and no file under ~/CWP_CTEAM was opened.

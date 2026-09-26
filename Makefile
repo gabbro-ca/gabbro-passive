@@ -61,6 +61,8 @@
 ##     make core-tools                 build the core's own tools too,
 ##                                     linked into $(BUILD) for examples
 ##     make examples                   run every tool.toml example
+##     make exampleflows               run every flow under examples/
+##                                     through the core's gate
 ##     make GB_WITH_CUDA=1             also compile the .cu backends with
 ##                                     nvcc (default BUILD=build-cuda)
 ##     make agreement                  the cuda build, then the anchors
@@ -153,7 +155,7 @@ OWN_OBJ  = $(OWN_SRC:%.c=$(BUILD)/%.o) $(CU_SRC:%.cu=$(BUILD)/%.o)
 BIN  = $(BUILD)/$(CLI_PREFIX)passive
 LINK = $(TOOL_NAMES:%=$(BUILD)/$(CLI_PREFIX)%)
 
-.PHONY: all gen check test agreement core-tools examples clean
+.PHONY: all gen check test agreement core-tools examples exampleflows clean
 
 all: $(BIN) $(LINK)
 
@@ -218,6 +220,22 @@ core-tools:
 
 examples: all core-tools
 	@$(PYTHON) -B $(CORE)/scripts/test_examples.py --root . --build $(BUILD)
+
+## every flow under examples/ through the core's own gate (its
+## test_examples.py --flows, never a copy): copied, planned, run,
+## held to its check.py, planned idle, and rerun apart by gb repro;
+## the self-test first proves the gate can fail. --build is the
+## core's build-make, which holds gb and the core's tools, and the
+## gate puts it first on PATH; this build goes on PATH before the
+## gate runs, so gbxcorr, gbhvsr and gbellipticity are found behind
+## it. the examples need numpy and matplotlib, and the gate skips
+## out loud without them.
+FLOW_GATE = PATH="$(abspath $(BUILD)):$$PATH" $(PYTHON) -B \
+            $(CORE)/scripts/test_examples.py --build $(CORE)/build-make
+
+exampleflows: all core-tools
+	@$(FLOW_GATE) --self-test
+	@$(FLOW_GATE) --flows examples
 
 clean:
 	rm -rf $(BUILD)
