@@ -218,50 +218,49 @@ jobs:
   ## request, every commit the event adds, merge commits included,
   ## needs a Signed-off-by and may not name an AI assistant as its
   ## author, its committer, or in a Co-Authored-By trailer; each
-  ## failing commit is named. history before the event is not read. a
-  ## new branch (a zero base) is its head alone. the check is inline
-  ## until the pin carries the core's own script for it, being written
-  ## in the core's scripts/ on its rulings-tools branch; then this step
-  ## runs that script from build-core/scripts/ at the pin, as the
-  ## policy gates run theirs (ADR 0014).
+  ## failing commit is named, and history before the event is not
+  ## read. the check is the core's scripts/check_commits.py at the pin,
+  ## run as the core's own dco job runs it, as the policy gates run
+  ## theirs (ADR 0014).
   dco:
-    name: DCO sign-off check
+    name: DCO sign-off, and no AI assistant credited
     runs-on: [self-hosted, Linux]
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - name: every commit the event adds is signed off, and no AI is its author
-        shell: bash
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.after }}
+
+      - name: read the core pin
+        id: pin
         run: |
-          zero=0000000000000000000000000000000000000000
-          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "$zero" ]; then
-            revs=$(git rev-list -n 1 "$HEAD_SHA")
-          elif git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
-            revs=$(git rev-list "$BASE_SHA..$HEAD_SHA")
+          read -r tag sha < meta/CORE_PIN
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: check out the core at the pin
+        uses: actions/checkout@v5
+        with:
+          repository: gabbro-ca/gabbro
+          ref: ${{ steps.pin.outputs.sha }}
+          path: build-core
+          fetch-depth: 0
+          token: ${{ secrets.CORE_READ_TOKEN || github.token }}
+
+      - name: the core the check ran at
+        run: |
+          git -C build-core rev-parse HEAD
+          make core-pin
+
+      - name: the check fails an unsigned merge and a Co-Authored-By Claude
+        run: python3 build-core/scripts/check_commits.py --self-test
+
+      - name: every commit the event adds is signed off and credits no AI
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            python3 build-core/scripts/check_commits.py --pr \
+              "${{ github.event.pull_request.base.sha }}" \
+              "${{ github.event.pull_request.head.sha }}"
           else
-            echo "the event's base $BASE_SHA is not in the clone" >&2
-            exit 1
+            python3 build-core/scripts/check_commits.py --push \
+              "${{ github.event.before }}" "${{ github.sha }}" \
+              --default-branch "${{ github.event.repository.default_branch }}"
           fi
-          ai='claude|anthropic|copilot|chatgpt|openai|gemini'
-          bad=0
-          for sha in $revs; do
-            what="$sha $(git show -s --format=%s "$sha")"
-            body=$(git show -s --format=%B "$sha")
-            if ! grep -qE '^Signed-off-by: .+ <.+@.+>' <<<"$body"; then
-              echo "no Signed-off-by: $what" >&2
-              bad=1
-            fi
-            who=$(git show -s --format='author %an <%ae>%ncommitter %cn <%ce>' "$sha")
-            who+=$'\n'$(grep -iE '^co-authored-by:' <<<"$body" || true)
-            hits=$(grep -iE "$ai" <<<"$who" || true)
-            if [ -n "$hits" ]; then
-              echo "an AI assistant named in $what:" >&2
-              sed 's/^/    /' <<<"$hits" >&2
-              bad=1
-            fi
-          done
-          exit "$bad"
