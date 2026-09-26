@@ -1,6 +1,6 @@
 # Multitaper H/V spectral ratio: spec, v1
 
-Updated 2026-09-26 08:28 MDT
+Updated 2026-09-26 08:29 MDT
 
 **Status: spec, written 2026-09-16, before any code here**, per the
 spec-before-code rule, with real data holding the veto. Sources:
@@ -300,6 +300,17 @@ accepts a manifest with zero `[[file]]` entries only if its
 0017 and the script's list is updated with this port (D2). The
 authorship offer to O'Connell is the maintainer's and blocks
 nothing.
+
+**Amended 2026-09-26, 08:29 MDT** (the 2026-09-25 external review, sect. 5:
+`check_third_party.py --root .` failed with "license_file none
+carried" and "NOTICE does not name hvsr_code (O'Connell 2026)"). The
+manifest now lists one file, `third_party/hvsr/LICENSE.txt`, the
+CC-BY-4.0 legal code copied from this repository's `LICENSE-docs`,
+with its sha256, and names it as `license_file`; still nothing of the
+IDL crosses. `NOTICE` names the upstream as the manifest does,
+`hvsr_code (O'Connell 2026)`, with the attribution CC-BY-4.0 asks for:
+creator, title, source, copyright, the licence and where its text
+is, the disclaimer, and how the work was modified.
 
 ## 6. Out of scope
 

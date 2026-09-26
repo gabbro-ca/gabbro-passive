@@ -12,10 +12,19 @@ LICENSE-docs.
 
 Third-party attributions:
 
-  hvsr (tools/hvsr/, third_party/hvsr/MANIFEST.toml)
+  hvsr_code (O'Connell 2026) (tools/hvsr/, third_party/hvsr/)
     The H/V spectral ratio method derives from O'Connell, D. R. H.
     (2026), HVSR code for 2023 Kilauea horizontal-component
     signal/noise assessment of a large three-component nodal array,
-    Zenodo, doi:10.5281/zenodo.19929263, licensed CC-BY-4.0, by way
-    of the maintainer's port hvsr_DRHO. No file of the upstream is
-    carried; attribution is in every source header of tools/hvsr.
+    Zenodo, doi:10.5281/zenodo.19929263, copyright 2026 Daniel R. H.
+    O'Connell, licensed under the Creative Commons Attribution 4.0
+    International licence (CC-BY-4.0,
+    https://creativecommons.org/licenses/by/4.0/; the text is
+    third_party/hvsr/LICENSE.txt). The material is provided as is,
+    without warranties, as that licence states. Modified: the IDL
+    workflow's stage 1 reached this repository as a method, through
+    the maintainer's C port hvsr_DRHO, and was written anew in C and
+    CUDA for tools/hvsr, with STA/LTA rejection and a plain log-mean
+    in place of the CC-AR weighting. No file of the upstream is
+    carried; the attribution is also in every source header of
+    tools/hvsr, and third_party/hvsr/MANIFEST.toml records it.

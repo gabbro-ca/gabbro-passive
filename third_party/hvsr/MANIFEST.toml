@@ -22,8 +22,10 @@
 # Provenance: original work.
 
 ## this manifest is ours. unlike the core's pocketfft record it lists
-## no files: the upstream is an IDL workflow released on zenodo under
-## CC-BY-4.0, "cite, don't redistribute", and nothing of it crosses.
+## no upstream code: the upstream is an IDL workflow released on zenodo
+## under CC-BY-4.0, "cite, don't redistribute", and nothing of it
+## crosses. the one file carried is the licence's own text, the
+## CC-BY-4.0 legal code, a copy of this repository's LICENSE-docs.
 ## what crosses is the method, through the maintainer's own C port
 ## (hvsr_DRHO), and the "derived from" Provenance form of the core's
 ## CLEANROOM.md sect. 3 on every source file of tools/hvsr points here.
@@ -37,7 +39,7 @@ description  = "IDL workflow for the 2023 Kilauea horizontal-component signal/no
 url          = "https://doi.org/10.5281/zenodo.19929263"
 commit       = "zenodo v1, 2026-04-30"
 license      = "CC-BY-4.0"
-license_file = "none carried; CC-BY-4.0 at https://creativecommons.org/licenses/by/4.0/"
+license_file = "LICENSE.txt"
 copyright    = "2026 Daniel R. H. O'Connell"
 author       = "Daniel R. H. O'Connell"
 fetched      = "not fetched; read through the maintainer's port at github.com/aaronjgirard/hvsr_DRHO"
@@ -54,3 +56,8 @@ source header of tools/hvsr carries. the CC-AR weighting of the
 paper's preferred scheme was replaced in the port by STA/LTA
 rejection and a plain log-mean, and this tool follows the port.
 """
+
+[[file]]
+path   = "LICENSE.txt"
+sha256 = "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411"
+role   = "the CC-BY-4.0 legal code, a copy of this repository's LICENSE-docs; the licence the attribution in NOTICE and every tools/hvsr header answers to"
