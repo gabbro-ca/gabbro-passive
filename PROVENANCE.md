@@ -1,6 +1,6 @@
 # Provenance log, gabbro-passive
 
-Updated 2026-09-26 11:09 MDT
+Updated 2026-09-26 15:36 MDT
 
 Running record of every external source consulted, per module, for
 this repository. Updated in the same PR as the code that consulted
@@ -249,5 +249,37 @@ confirms them or adds what the record does not show.
 - what:      the known answers the check.py files hold the flows to
              (the smoothed H/V curve, the sign of a lag), the gate's
              five steps, and the wa_dnr map's state after batch 2.
+- copied?:   no; no Madagascar source, selfdoc, wiki or binary was
+             consulted, and no file under ~/CWP_CTEAM was opened.
+
+### examples/hvsr_peak/README.md (the H/V above the analog curve, traced)
+- source:    Thomson (1982) and Percival and Walden (1993), ch. 7, which
+             tools/hvsr/tool.toml and docs/specs/hvsr-v1.md already
+             cite, for the multitaper estimate as the spectrum seen
+             through each taper's spectral window and for the
+             tapers' concentrations; cited for that, not opened in
+             this session. scipy.signal.windows.dpss (scipy 1.17.1,
+             BSD-3-Clause), run in scratch as tapers independent of
+             the tool's own, never copied into the tree.
+- consulted: 2026-09-26, 15:00 MDT
+- by:        aaronjgirard, through an agentic session
+- what:      the expectation of hvsr's output from second moments,
+             against which the README places the 2 to 3 percent;
+             every number is the session's own computation.
+- copied?:   no; no Madagascar source, selfdoc, wiki or binary was
+             consulted, and no file under ~/CWP_CTEAM was opened.
+
+### examples/wa_dnr/README.md (the reference curve above 6 Hz, traced)
+- source:    no external source. In the tree and the core's:
+             tools/pickpanel/tool.toml (the corridor walk and its
+             noise-floor warning), tools/dispersion/tool.toml (the
+             phase-shift sum of Park, Miller and Xia (1998), which
+             it cites, recomputed with numpy in scratch) and
+             tools/offgather/tool.toml; make_synthetic.py and ci.json
+             here (the synthetic's band).
+- consulted: 2026-09-26, 15:20 MDT
+- by:        aaronjgirard, through an agentic session
+- what:      why the reference leaves $c(f)$ above 6 Hz; every number
+             is the session's own computation on the flow's outputs.
 - copied?:   no; no Madagascar source, selfdoc, wiki or binary was
              consulted, and no file under ~/CWP_CTEAM was opened.

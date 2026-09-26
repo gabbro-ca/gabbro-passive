@@ -1,6 +1,6 @@
 # The WA DNR chain as a flow
 
-Updated 2026-09-26 10:59 MDT
+Updated 2026-09-26 15:36 MDT
 
 The nine-component ambient-noise chain of the WA DNR Phase I
 deliverable (core `docs/design/wa-dnr-reproduction.md`), written as
@@ -254,10 +254,25 @@ all of which every claim held.
   tolerance and on a group-arrival gate (its sect. 9) are the next
   candidates. The table above adds that more windows shrink it
   without removing it.
-- **The reference curve above about 6 Hz** follows another branch:
-  its median error from 7 to 10 Hz is $-57\%$. The picks' band ends at
-  5 Hz, so nothing downstream reads it there, and `check.py` holds the
-  curve from 1 to 5 Hz only.
+- **The reference curve above about 6 Hz** follows noise, not another
+  branch: its median error from 7 to 10 Hz is $-57\%$. The panel is
+  right (a numpy phase-shift sum over the same gather agrees with it
+  to $3 \times 10^{-8}$) and `pickpanel` does what its description
+  says; the panel is weak there. Its value at $c(f)$ falls from a
+  median 0.93 at 1 to 2 Hz to 0.48 at 6 to 7 Hz and 0.41 at 7 to 8
+  Hz, and above 8 Hz, where the synthetic has no field
+  (`synthetic.fmax`), to 0.26 to 0.30, while the largest noise lobe of
+  a frequency stays near 0.45: a panel of 23 unit phasors of random
+  phase at the gather's own offsets peaks at a median 0.45 (0.38 to
+  0.55 in 90% of draws). At 6.17 Hz a lobe at 692 m/s (0.41) beats
+  $c(f)$'s 0.38 inside the corridor of 20% about the last pick, 860
+  m/s; the next corridor, 554 to 830 m/s, no longer holds $c(f)$, and
+  since it moves with the pick the curve does not come back.
+  `pick.qmin` times the panel's maximum, 0.196, sits under the noise
+  floor $1/\sqrt{23} = 0.209$, so it never ends the curve, the case
+  `pickpanel`'s description warns of. The picks' band ends at 5 Hz, so
+  nothing downstream reads it there, and `check.py` holds the curve
+  from 1 to 5 Hz only.
 - **The synthetic is laterally uniform.** Its phase velocity is one
   curve everywhere, so the map can be held to a constant per
   frequency and says nothing about resolving structure; the lateral
