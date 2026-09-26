@@ -45,6 +45,7 @@ cuda build on a card machine still measures the reference path.
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -191,6 +192,16 @@ def reference_rms(X, masters=None, decon=False, eps=1e-4, norm=None):
         S += v
         out[w] = np.sqrt(np.sum(np.abs(S) ** 2)) / (w + 1)
     return out
+
+
+def overflowing(path):
+    '''a packed file's bytes with n1, n2, n3 declared 2^31 - 1 each: a
+    shape of about 2^93 elements, which a pipe cannot be measured
+    against (the 2026-09-25 external review, 4.10).'''
+    d = open(path, 'rb').read()
+    for k in (b'n1', b'n2', b'n3'):
+        d = re.sub(rb'(?m)^' + k + rb'=\d+$', k + b'=2147483647', d, count=1)
+    return d
 
 
 ## ---- driving the tool --------------------------------------------
@@ -747,6 +758,13 @@ def body(h):
     r = h.run([p, f'out={h.out()}', 'rms=y'], expect_fail=True)
     check('rms without rmsout is refused',
           r.returncode != 0 and b'rmsout' in r.stderr)
+    o = h.out()
+    r = subprocess.run([h.bin, '-', f'out={o}', 'device=cpu'],
+                       input=overflowing(p), capture_output=True,
+                       env=h.env, cwd=h.work)
+    check('a pipe declaring more elements than int64 counts is refused',
+          r.returncode != 0 and b'int64' in r.stderr and
+          not (h.work / o).exists(), r.stderr.decode())
     ## the device story, as this build and this machine allow. a
     ## cuda build sees no card when CUDA_VISIBLE_DEVICES is empty,
     ## which is also how the pool's leases reach the tool.

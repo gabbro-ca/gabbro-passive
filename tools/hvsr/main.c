@@ -84,6 +84,7 @@ int gb_tool_hvsr(int argc, char **argv)
     double      fmin, fmax, sta, lta, df;
     int         nf, ihi, k, rc = 0;
     int64_t     total;
+    int         shp[3];
     char        msg[256];
 
     gb_error_clear(&e);
@@ -170,8 +171,18 @@ int gb_tool_hvsr(int argc, char **argv)
     p.n2 = gb_ndim(fz) >= 2 ? ax2.n : 1;
     p.n3 = gb_ndim(fz) >= 3 ? ax3.n : 1;
     p.d1 = ax1.d;
-    total = gb_size(fz);
-    if (p.n1 < 4 || total != (int64_t)p.n1 * p.n2 * p.n3) {
+    total  = gb_size(fz);
+    shp[0] = p.n1;
+    shp[1] = p.n2;
+    shp[2] = p.n3;
+    /* gb_size is the core's checked product, -1 when the declared
+     * shape overflows int64 (a pipe cannot be measured against it) */
+    if (total < 0) {
+        rc = fail_msg("the vertical's declared shape holds more samples "
+                      "than int64 counts");
+        goto done;
+    }
+    if (p.n1 < 4 || total != gb_shape_size(shp, 3)) {
         rc = fail_msg("the vertical needs time, receivers, and windows on "
                       "axes 1 to 3 and at least four samples");
         goto done;

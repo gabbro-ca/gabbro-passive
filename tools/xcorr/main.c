@@ -282,7 +282,8 @@ int gb_tool_xcorr(int argc, char **argv)
     int             sym_on, ntime = 0, nlag = 0, lmax = 0;
     int             cap, nbatch, m0;
     double          eps, dth, maxlag, dt = 0.0;
-    int64_t         slabn, budget, left, prodn, prodb;
+    int64_t         slabn, budget, left, prodn, prodb, oelem;
+    int             shp[4];
     int             c, b, f, w, mi, ra, rb, rc = 0;
     ssize_t         got;
     const char     *normv;
@@ -341,8 +342,19 @@ int gb_tool_xcorr(int argc, char **argv)
     nfreq = ax1.n;
     nr    = ax2.n;
     nwin  = gb_axis_get(in[0], 3).n;
+    /* the shape by the core's checked product: gb_size is -1 when the
+     * declared shape overflows int64, which a pipe cannot be measured
+     * against */
+    shp[0] = nfreq;
+    shp[1] = nr;
+    shp[2] = nwin;
+    if (gb_size(in[0]) < 0) {
+        rc = fail_msg("the input's declared shape holds more elements "
+                      "than int64 counts");
+        goto done;
+    }
     if (nfreq < 1 || nr < 1 || nwin < 1 ||
-        gb_size(in[0]) != (int64_t)nfreq * nr * nwin) {
+        gb_size(in[0]) != gb_shape_size(shp, 3)) {
         rc = fail_msg("the input is frequency, receiver, window and "
                       "nothing else; window or transp it into shape");
         goto done;
@@ -577,6 +589,19 @@ int gb_tool_xcorr(int argc, char **argv)
         }
         free(slab);
         slab = NULL;
+    }
+
+    /* the output's element count, by the core's checked product,
+     * before any output exists: trace, receiver, master, block. */
+    shp[0] = timedom ? nlag : nfreq;
+    shp[1] = nr;
+    shp[2] = nm;
+    shp[3] = nblocks;
+    oelem  = gb_shape_size(shp, 4);
+    if (oelem < 0 || oelem > INT64_MAX / (int64_t)sizeof(gb_complex)) {
+        rc = fail_msg("the output's shape holds more bytes than int64 "
+                      "counts; name fewer masters= or a shorter maxlag=");
+        goto done;
     }
 
     /* the output. one file: frequency (or lag), receiver, master,

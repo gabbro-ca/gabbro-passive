@@ -204,6 +204,7 @@ int gb_tool_ellipticity(int argc, char **argv)
     int64_t         npair, p;
     ssize_t         got;
     char            nbuf[GB_NUM_MAX];
+    int             shp[4];
 
     gb_error_clear(&e);
     self = gb_tool_find("ellipticity");
@@ -274,13 +275,24 @@ int gb_tool_ellipticity(int argc, char **argv)
         goto done;
     }
 
-    nfreq = gb_axis_get(in, 1).n;
-    nr    = gb_axis_get(in, 2).n;
-    nm    = gb_axis_get(in, 3).n;
-    nb    = gb_ndim(in) >= 4 ? gb_axis_get(in, 4).n : 1;
-    npair = (int64_t)nm * nr;
+    nfreq  = gb_axis_get(in, 1).n;
+    nr     = gb_axis_get(in, 2).n;
+    nm     = gb_axis_get(in, 3).n;
+    nb     = gb_ndim(in) >= 4 ? gb_axis_get(in, 4).n : 1;
+    npair  = (int64_t)nm * nr;
+    shp[0] = nfreq;
+    shp[1] = nr;
+    shp[2] = nm;
+    shp[3] = nb;
+    /* gb_size is the core's checked product, -1 when the declared
+     * shape overflows int64 (a pipe cannot be measured against it) */
+    if (gb_size(in) < 0) {
+        rc = fail_msg("the input's declared shape holds more elements "
+                      "than int64 counts");
+        goto done;
+    }
     if (nfreq < 1 || nr < 1 || nm < 1 || nb < 1 ||
-        gb_size(in) != npair * nfreq * nb) {
+        gb_size(in) != gb_shape_size(shp, 4)) {
         rc = fail_msg("the input is frequency, receiver, master, block "
                       "and nothing else");
         goto done;

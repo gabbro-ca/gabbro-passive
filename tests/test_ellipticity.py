@@ -37,6 +37,7 @@ fft1_n; then every refusal, each before the output exists.
 '''
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -157,6 +158,16 @@ def pair_azimuth(recs):
     '''theta(m, r) of spec sect. 3; atan2(0, 0) = 0 on the diagonal.'''
     x, y = recs[:, 0].astype(np.float64), recs[:, 1].astype(np.float64)
     return np.arctan2(y[None, :] - y[:, None], x[None, :] - x[:, None])
+
+
+def overflowing(path):
+    '''a packed file's bytes with n1, n2, n3 declared 2^31 - 1 each: a
+    shape of about 2^93 elements, which a pipe cannot be measured
+    against (the 2026-09-25 external review, 4.10).'''
+    d = open(path, 'rb').read()
+    for k in (b'n1', b'n2', b'n3'):
+        d = re.sub(rb'(?m)^' + k + rb'=\d+$', k + b'=2147483647', d, count=1)
+    return d
 
 
 ## ---- driving the tools -------------------------------------------
@@ -451,6 +462,12 @@ def refusals(h, rng):
               h.read(o).array, reference(V, order))
     refused('device=, on a cpu-only tool', [good, 'device=cpu'],
             "no option named 'device'")
+    o = h.out()
+    r = subprocess.run([h.bin, '-', f'out={o}'], input=overflowing(good),
+                       capture_output=True, env=h.env, cwd=h.work)
+    check('refused: a pipe declaring more elements than int64 counts',
+          r.returncode != 0 and b'int64' in r.stderr and
+          not (h.work / o).exists(), r.stderr.decode())
 
 
 if __name__ == '__main__':
