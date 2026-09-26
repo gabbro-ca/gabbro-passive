@@ -1,6 +1,6 @@
 # Clean-room contribution policy, gabbro-passive
 
-Updated 2026-09-26 08:31 MDT
+Updated 2026-09-26 10:53 MDT
 
 This repository is a sibling of the core, `gabbro-ca/gabbro` (ADR
 0014), and **the core's `CLEANROOM.md` binds here in full**, at the
@@ -13,9 +13,14 @@ agentic tool operating in this repository.
 
 ## 1. The core's rules, in brief
 
-- Never fetch, open, or read Madagascar source, its wiki, selfdoc,
-  or reference manual. Running an installed binary as a black box
-  on data you own is fact-finding, not copying.
+- Never fetch, open, or read Madagascar source, its wiki, selfdoc
+  HTML, or reference manual. Running an installed binary as a black
+  box on data you own is fact-finding, not copying, and so is
+  reading its `--help` output to learn a parameter's name, type and
+  default; none of its text is copied, and a meaning is written in
+  our own words. Both hold as long as the GPL-licensed code itself
+  is never touched (the maintainer's ruling of 2026-09-26 10:53 MDT; the
+  core's `CLEANROOM.md` sect. 2).
 - No code from a GPL, LGPL, AGPL, or other copyleft project in any
   source file here.
 - Permitted sources: published papers, textbooks, and standards
