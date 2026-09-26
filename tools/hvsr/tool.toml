@@ -51,7 +51,9 @@ horizontal is the geometric mean over tapers of the per-taper
 ratios. A window whose short-term over long-term average of |x|
 (sta= and lta= in seconds) peaks above sthr= on any component is
 dropped, and a receiver with fewer than nmin= kept windows is
-written as zeros. The receiver's two ratios are the log-mean over
+written as zeros. The ratio is taken at every sample where the STA
+fits, from the window's start: the LTA is the lta= seconds before
+it, or the window's first lta= seconds while fewer precede it. The receiver's two ratios are the log-mean over
 kept windows, Konno-Ohmachi smoothed in log frequency with
 bandwidth kob= (0 leaves them alone), and combined by combine=:
 nakamura sqrt(H1^2 + H2^2)/V, the vector sum of the two ratios and
@@ -79,6 +81,8 @@ kinds = ["cpu", "cuda"]
 references = [
     "Thomson, D. J., 1982, Spectrum estimation and harmonic analysis: Proceedings of the IEEE, 70, 1055-1096.",
     "Nakamura, Y., 1989, A method for dynamic characteristics estimation of subsurface using microtremor on the ground surface: Quarterly Report of RTRI, 30, 25-33.",
+    "Allen, R. V., 1978, Automatic earthquake recognition and timing from single traces: Bulletin of the Seismological Society of America, 68, 1521-1532.",
+    "Withers, M., Aster, R., Young, C., Beiriger, J., Harris, M., Moore, S., and Trujillo, J., 1998, A comparison of select trigger algorithms for automated global seismic phase and event detection: Bulletin of the Seismological Society of America, 88, 95-106.",
     "Konno, K., and Ohmachi, T., 1998, Ground-motion characteristics estimated from spectral ratio between horizontal and vertical components of microtremor: Bulletin of the Seismological Society of America, 88, 228-241.",
     "O'Connell, D. R. H., 2026, HVSR code for 2023 Kilauea horizontal-component signal/noise assessment of a large three-component nodal array: Zenodo, doi:10.5281/zenodo.19929263 (CC-BY-4.0).",
     "O'Connell, D. R. H., and Girard, A. J., 2026, 2023 Kilauea horizontal-component signal/noise assessment of a large three-component nodal array: Seismica, submitted.",

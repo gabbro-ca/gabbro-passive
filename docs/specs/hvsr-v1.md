@@ -1,6 +1,6 @@
 # Multitaper H/V spectral ratio: spec, v1
 
-Updated 2026-09-26 08:08 MDT
+Updated 2026-09-26 08:10 MDT
 
 **Status: spec, written 2026-09-16, before any code here**, per the
 spec-before-code rule, with real data holding the veto. Sources:
@@ -56,6 +56,19 @@ does it:
    10); a window whose maximum on any component exceeds `sthr=`
    (2.5), or whose LTA is ever zero, is dropped. A receiver with
    fewer than `nmin=` (5) kept windows is written as zeros.
+   **Amended 2026-09-26, 08:10 MDT** (the 2026-09-26 internal review,
+   4.4): the sweep ran from the first full LTA with both averages
+   ending at the same sample, so the first `lta - sta` seconds of
+   every window were never inside an STA and could not trigger. It
+   now runs from the first full STA (Allen 1978; Withers and others
+   1998): at every end sample $i$ from $n_{sta}$ to $n_1$ the STA is
+   the mean of $|x|$ over the $n_{sta}$ samples before $i$ and the
+   LTA over the $n_{lta}$ before $i$, or, while fewer than $n_{lta}$
+   precede $i$, over the window's first $n_{lta}$: the long window
+   held at its length inside the samples present. Truncating the LTA
+   to the samples before $i$ instead would hold the STA inside it, the
+   ratio at most $i/n_{sta}$, so a spike in the first
+   $(s_{thr} - 1)\,n_{sta}$ samples could still never trip the gate.
 5. **The receiver-level ratio**: the log-mean over kept windows
    of each horizontal ratio; each is then **Konno-Ohmachi
    smoothed** in log frequency with bandwidth `kob=` (40; 0
@@ -126,6 +139,10 @@ float64 accumulation), the tapers held tighter:
   dropped (its STA/LTA maximum above `sthr=`) and the result equals
   the run without it; a receiver with fewer than `nmin=` kept
   windows is zero; `keptout=` counts match.
+  Added 2026-09-26: a 60-sigma spike at sample 5, 50, 89, 95, 200 or
+  395 of a 400-sample window (`sta` 10 samples, `lta` 100) drops
+  that window, and the kept counts equal a numpy gate written from
+  the sentence of sect. 1 item 4.
 - **H4, smoothing**: `kob=0` returns the unsmoothed log-mean; a
   single-bin peak under `kob=40` spreads with the Konno-Ohmachi
   weights exactly as numpy computes them.
@@ -200,6 +217,12 @@ rotation of the horizontals; any picking of the peak.
 - Nakamura, Y. (1989). A method for dynamic characteristics
   estimation of subsurface using microtremor on the ground
   surface. QR of RTRI 30(1), 25-33.
+- Allen, R. V. (1978). Automatic earthquake recognition and timing
+  from single traces. BSSA 68(5), 1521-1532.
+- Withers, M., Aster, R., Young, C., Beiriger, J., Harris, M.,
+  Moore, S. and Trujillo, J. (1998). A comparison of select trigger
+  algorithms for automated global seismic phase and event detection.
+  BSSA 88(1), 95-106.
 - Konno, K. and Ohmachi, T. (1998). Ground-motion characteristics
   estimated from spectral ratio between horizontal and vertical
   components of microtremor. BSSA 88(1), 228-241.

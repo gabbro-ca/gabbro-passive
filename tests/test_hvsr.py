@@ -137,16 +137,24 @@ def ko_smooth(y, f0, df, b):
 
 
 def stalta_max(x, sta_n, lta_n):
-    n = len(x)
+    '''the largest STA/LTA of |x| over the window, swept from the first
+    full STA (Allen 1978; Withers and others 1998): at every end i from
+    sta_n to n the STA is the mean of the sta_n samples before i and
+    the LTA the mean of the lta_n before i, or of the window's first
+    lta_n while fewer than lta_n precede i; -1 when an LTA is zero.'''
+    a = np.abs(x.astype('=f8'))
+    n = len(a)
     if n < lta_n:
         return -1.0
-    c = np.concatenate([[0.0], np.cumsum(np.abs(x.astype('=f8')))])
-    i = np.arange(lta_n, n + 1)
-    lta = (c[i] - c[i - lta_n]) / lta_n
-    sta = (c[i] - c[i - sta_n]) / sta_n
-    if np.any(lta < 1e-12):
-        return -1.0
-    return float(np.max(sta / lta))
+    best = 0.0
+    for i in range(sta_n, n + 1):
+        e   = max(i, lta_n)
+        sta = a[i - sta_n:i].mean()
+        lta = a[e - lta_n:e].mean()
+        if lta < 1e-12:
+            return -1.0
+        best = max(best, sta / lta)
+    return best
 
 
 def chain(z, h1, h2, tapers, d1, fmin, fmax, sta, lta, sthr, nmin, kob, mode):
@@ -339,8 +347,6 @@ def h3_rejection(h):
     h1 = rng.standard_normal((n3, n2, n1))
     h2 = rng.standard_normal((n3, n2, n1))
     h1[5, 0, 200] += 60.0                       # a spike in one window of receiver 0
-    ## the sliding maximum only visits positions where the LTA fits, so
-    ## the LTA must be shorter than the window for a mid-window spike
     zp, p1, p2 = (h.write(f'h3{c}.rsf', a, d1=d1) for c, a in (('z', z), ('1', h1), ('2', h2)))
     o = h.out()
     h.run([zp, f'h1={p1}', f'h2={p2}', f'out={o}', 'fmin=1', 'fmax=40',
@@ -366,6 +372,34 @@ def h3_rejection(h):
     check('H3 a receiver under nmin= is zero, the other untouched',
           np.all(got3[:, 0] == 0.0) and np.allclose(got3[:, 1], got[:, 1]),
           f'{np.abs(got3[:, 0]).max()}')
+
+
+def h3_stalta_early(h):
+    '''a spike anywhere in the window trips the gate: the sweep starts
+    at the first full STA, not at the first full LTA (the 2026-09-26
+    review's n03: sta 10 samples, lta 100, a 60-sigma spike on one
+    horizontal of window 3); the kept counts equal the numpy gate's.'''
+    rng  = np.random.default_rng(3)
+    n3, n2, n1 = 8, 1, 400
+    d1   = 0.01
+    base = rng.standard_normal((n3, n2, n1))
+    zp   = h.write('h3ez.rsf', base, d1=d1)
+    kept = {}
+    want = {}
+    for where in (5, 50, 89, 95, 200, 395):
+        h1 = base.copy()
+        h1[3, 0, where] += 60.0
+        p1 = h.write(f'h3e{where}.rsf', h1, d1=d1)
+        h.run([zp, f'h1={p1}', f'h2={zp}', f'out={h.out()}', 'fmin=1',
+               'fmax=40', 'sta=0.1', 'lta=1', 'sthr=3', 'kob=0',
+               f'keptout=h3ek{where}.rsf'])
+        kept[where] = int(np.array(h.read(f'h3ek{where}.rsf').array)[0])
+        want[where] = sum(max(stalta_max(c[w, 0], 10, 100)
+                              for c in (base, h1)) <= 3.0 for w in range(n3))
+    check('H3 a spike anywhere in the window is rejected',
+          all(k == n3 - 1 for k in kept.values()), repr(kept))
+    check('H3 the kept counts are the numpy gate\'s', kept == want,
+          f'{kept} vs {want}')
 
 
 def h4_smoothing(h):
@@ -471,6 +505,7 @@ def body(h):
     h2_known_ratio(h)
     h2_combine_peaks(h)
     h3_rejection(h)
+    h3_stalta_early(h)
     h4_smoothing(h)
     h5_agreement(h)
     refusals(h)

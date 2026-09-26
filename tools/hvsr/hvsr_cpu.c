@@ -211,7 +211,12 @@ static double combine(double a, double b, int mode)
 }
 
 /* the largest short-term over long-term average of |x| over the
- * window, or a negative number when the long term ever vanishes */
+ * window, or a negative number when the long term ever vanishes. the
+ * sweep starts at the first full STA (Allen 1978; Withers and others
+ * 1998), so no sample is out of its reach: the STA is the sta_n
+ * samples ending at i, the LTA the lta_n ending at i or, while fewer
+ * than lta_n precede i, the window's first lta_n, the long window
+ * held inside the samples present. */
 static double stalta_max(const float *x, int n, int sta_n, int lta_n,
                          double *csum)
 {
@@ -221,9 +226,10 @@ static double stalta_max(const float *x, int n, int sta_n, int lta_n,
     if (n < lta_n) return -1.0;
     csum[0] = 0.0;
     for (i = 0; i < n; i++) csum[i + 1] = csum[i] + fabs((double)x[i]);
-    for (i = lta_n; i <= n; i++) {
-        double lta = (csum[i] - csum[i - lta_n]) / lta_n;
-        double sta = (csum[i] - csum[i - sta_n]) / sta_n;
+    for (i = sta_n; i <= n; i++) {
+        const int e   = i > lta_n ? i : lta_n;
+        double    lta = (csum[e] - csum[e - lta_n]) / lta_n;
+        double    sta = (csum[i] - csum[i - sta_n]) / sta_n;
 
         if (lta < 1e-12) return -1.0;
         if (sta / lta > rmax) rmax = sta / lta;
