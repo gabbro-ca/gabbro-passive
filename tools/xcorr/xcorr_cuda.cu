@@ -126,7 +126,8 @@ __device__ __forceinline__ float2 cmul_conj(float2 a, float2 b)
 /* the stack over one batch of windows. a thread owns one pair and
  * one frequency, sums the batch in registers, and adds once to the
  * accumulator. NC is the component count, so the register arrays
- * are sized at compile time. */
+ * are sized at compile time. a denominator of zero adds nothing, the
+ * cpu backend's zero-power rule (spec sect. 3). */
 template <int NC>
 __global__ void stack_kernel(const float2 *__restrict__ win, int nb,
                              int nfreq, int nr,
@@ -193,9 +194,10 @@ __global__ void stack_kernel(const float2 *__restrict__ win, int nb,
                 float am  = 0.0f;
 
                 if (norm == XCORR_NORM_DECON) {
-                    const float pw = xm[i].x * xm[i].x + xm[i].y * xm[i].y;
+                    const float pw  = xm[i].x * xm[i].x + xm[i].y * xm[i].y;
+                    const float den = pw + eps * pref[i * nfreq + f];
 
-                    inv = 1.0f / (pw + eps * pref[i * nfreq + f]);
+                    inv = den > 0.0f ? 1.0f / den : 0.0f;
                 } else if (norm == XCORR_NORM_COHERENCY) {
                     am = sqrtf(xm[i].x * xm[i].x + xm[i].y * xm[i].y);
                 }
@@ -203,10 +205,11 @@ __global__ void stack_kernel(const float2 *__restrict__ win, int nb,
                     float2 v = cmul_conj(xm[i], xr[j]);
 
                     if (norm == XCORR_NORM_COHERENCY) {
-                        const float ar = sqrtf(xr[j].x * xr[j].x +
-                                               xr[j].y * xr[j].y);
+                        const float ar  = sqrtf(xr[j].x * xr[j].x +
+                                                xr[j].y * xr[j].y);
+                        const float den = am * ar + wl[i * NC + j];
 
-                        inv = 1.0f / (am * ar + wl[i * NC + j]);
+                        inv = den > 0.0f ? 1.0f / den : 0.0f;
                     }
                     sum[i * NC + j].x += v.x * inv;
                     sum[i * NC + j].y += v.y * inv;

@@ -28,7 +28,8 @@ A1 holds the cpu backend to an independent numpy construction of the
 spec's sect. 3 math over the parameter grid; A2 pins the lag sign
 with a plane wave; A3 the rotation; A4 the involution and the sym
 shortcut; A5 rides A1's decon cells; A6 the RMS curve; A9 the
-master batches; A10 the coherency estimator. A7 is the cpu/gpu
+master batches; A10 the coherency estimator; A11 the zero-power
+rule of both estimators. A7 is the cpu/gpu
 agreement gate: it runs when the build carries the cuda backend and
 a card is visible, and says out loud when it skips, so the suite
 passes on a cpu-only machine. A8 (the published figure) is a
@@ -100,6 +101,16 @@ def rotated(X, c, theta, rotate):
     return X[0] * np.cos(theta) - X[1] * np.sin(theta)
 
 
+def per_window(v, den):
+    '''a window's normalized product: v over den where den is above
+    zero; where it vanishes the window had no power at that bin in the
+    master (and, under coherency, none in the receiver) and the
+    reference power is zero too, so the window adds nothing there
+    (spec sect. 3, the zero-power rule).'''
+    live = den > 0
+    return np.where(live, v / np.where(live, den, 1.0), 0.0)
+
+
 def reference(X, recs=None, masters=None, rotate=False, dtheta=0.0,
               decon=False, eps=1e-4, norm=None):
     '''X: list of (nwin, nr, nfreq) complex arrays, one per
@@ -141,10 +152,10 @@ def reference(X, recs=None, masters=None, rotate=False, dtheta=0.0,
                 for j in range(ncomp):
                     v = Xm[i] * np.conj(Xr[j])
                     if norm == 'decon':
-                        v = v / (np.abs(Xm[i]) ** 2 + eps * pref[i])
+                        v = per_window(v, np.abs(Xm[i]) ** 2 + eps * pref[i])
                     elif norm == 'coherency':
-                        v = v / (np.abs(Xm[i]) * np.abs(Xr[j]) +
-                                 eps * np.sqrt(pref[i] * pref[j]))
+                        v = per_window(v, np.abs(Xm[i]) * np.abs(Xr[j]) +
+                                       eps * np.sqrt(pref[i] * pref[j]))
                     acc[i * ncomp + j, mi, r, :] = v.sum(axis=0)
     return acc
 
@@ -172,10 +183,11 @@ def reference_rms(X, masters=None, decon=False, eps=1e-4, norm=None):
     for w in range(nwin):
         v = Z[w, masters, None, :] * np.conj(Z[w, None, :, :])
         if norm == 'decon':
-            v = v / (np.abs(Z[w, masters, None, :]) ** 2 + eps * pref)
+            v = per_window(v, np.abs(Z[w, masters, None, :]) ** 2 +
+                           eps * pref)
         elif norm == 'coherency':
-            v = v / (np.abs(Z[w, masters, None, :]) *
-                     np.abs(Z[w, None, :, :]) + eps * pref)
+            v = per_window(v, np.abs(Z[w, masters, None, :]) *
+                           np.abs(Z[w, None, :, :]) + eps * pref)
         S += v
         out[w] = np.sqrt(np.sum(np.abs(S) ** 2)) / (w + 1)
     return out
@@ -592,6 +604,9 @@ def body(h):
     check('A10 norm=coherency needs eps above zero',
           r.returncode != 0 and b'eps' in r.stderr, r.stderr.decode())
 
+    ## ---- A11: zero power -----------------------------------------
+    a11_zero_power(h, rng, df, ntime)
+
     ## ---- refusals and the device story ----------------------------
     p = h.write('ref.rsf', X[0], d1=df)
     r = h.run([p, f'out={h.out()}', 'rotate=y'], expect_fail=True)
@@ -642,6 +657,98 @@ def body(h):
     print(f'xcorr anchors: {checks} checks, {len(fails)} failed'
           + (f', skipped {" ".join(skips)}' if skips else ''))
     return 1 if fails else 0
+
+
+def a11_zero_power(h, rng, df, ntime):
+    '''A11: a bin whose normalizing denominator vanishes, no power in
+    the window and none in the reference, adds nothing to the stack
+    (spec sect. 3, the zero-power rule, as ellipticity writes zero
+    where its own denominator vanishes). the masters dead in the only
+    window; the masters dead in one window of four and empty at one
+    bin in all of them; E1's synthetic, whose DC and Nyquist bins are
+    empty: each under both estimators and in both domains, exit 0, no
+    NaN anywhere, the values the rule states.'''
+    def cell(tag, paths, argv, want, zero=None, rms=None):
+        o = h.out()
+        r = h.run(paths + [f'out={o}'] + argv, expect_fail=True)
+        check(f'A11 {tag} exits 0', r.returncode == 0, r.stderr.decode())
+        if r.returncode != 0:
+            return
+        got = h.read(o)
+        check(f'A11 {tag} writes no NaN', np.all(np.isfinite(got)),
+              f'{np.count_nonzero(~np.isfinite(got))} non-finite')
+        if np.all(np.isfinite(got)):
+            close(f'A11 {tag} is the rule', got, want)
+        if zero is not None:
+            check(f'A11 {tag} the empty bins are zero',
+                  np.all(got[..., zero] == 0),
+                  f'{np.count_nonzero(got[..., zero])} nonzero')
+        if rms is not None:
+            curve = h.read(rms[0])
+            check(f'A11 {tag} the RMS curve is finite',
+                  np.all(np.isfinite(curve)), f'{curve}')
+            if np.all(np.isfinite(curve)):
+                close(f'A11 {tag} the RMS curve is the rule', curve, rms[1])
+
+    ## the masters dead in the only window: the reference power is zero
+    ## at every bin, so every window's denominator vanishes everywhere.
+    X    = fixture(rng, 1, nwin=1, ntime=ntime)
+    X[0][:, [0, 2], :] = 0.0
+    p    = [h.write('a11one.rsf', X[0], d1=df, keys={'fft1_n': ntime})]
+    mp   = h.write('a11m.rsf', np.array([0, 2], dtype=np.int32))
+    lmax = (ntime - 1) // 2
+    for norm in ('decon', 'coherency'):
+        want = reference(X, masters=[0, 2], norm=norm)
+        check(f'A11 dead masters {norm}: the rule gives zero',
+              np.all(want == 0))
+        cell(f'dead masters {norm}', p, [f'masters={mp}', f'norm={norm}'],
+             want)
+        cell(f'dead masters {norm} time', p,
+             [f'masters={mp}', f'norm={norm}', 'domain=time'],
+             reference_time(want, ntime, lmax))
+
+    ## the masters dead in window 1 of 4 and empty at bin 2 in every
+    ## window: the reference power vanishes at bin 2 alone.
+    X = fixture(rng, 1, nwin=4, ntime=ntime)
+    X[0][1, [0, 2], :] = 0.0
+    X[0][:, [0, 2], 2] = 0.0
+    p = [h.write('a11mask.rsf', X[0], d1=df, keys={'fft1_n': ntime})]
+    for norm in ('decon', 'coherency'):
+        want = reference(X, masters=[0, 2], norm=norm)
+        cell(f'masked bin {norm}', p, [f'masters={mp}', f'norm={norm}'],
+             want, zero=2)
+        cell(f'masked bin {norm} time', p,
+             [f'masters={mp}', f'norm={norm}', 'domain=time'],
+             reference_time(want, ntime, lmax))
+        cell(f'masked bin {norm} rms', p,
+             [f'masters={mp}', f'norm={norm}', 'rms=y',
+              f'rmsout=a11rms{norm}.rsf'], want, zero=2,
+             rms=(f'a11rms{norm}.rsf',
+                  reference_rms(X, masters=[0, 2], norm=norm)))
+
+    ## E1's synthetic (tests/test_ellipticity.py), its empty DC and
+    ## Nyquist bins zeroed as a bin the input never filled, through
+    ## rotate=y.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_ellipticity import line_of, synthetic
+    nt1, nwin = 64, 12
+    nf1   = nt1 // 2 + 1
+    psi   = np.deg2rad(30.0)
+    xs    = [0.0, 40.0, 95.0, 150.0]                    # [m]
+    fr    = np.arange(nf1) / nf1
+    eta   = (0.4 + 1.2 * fr)[None, :] * (1.0 + 0.1 * np.arange(4))[:, None]
+    amp   = rng.uniform(0.5, 1.5, (nwin, nf1))
+    Xe, _ = synthetic(rng, psi, xs, eta, amp, nwin, nt1, vel=7.0)
+    recs  = line_of(xs, psi)
+    rp    = h.write('a11recs.rsf', recs)
+    pe    = [h.write(f'a11e{c}.rsf', Xe[i], d1=1.0 / nt1,
+                     keys={'fft1_n': nt1}) for i, c in enumerate('NEZ')]
+    for norm in ('decon', 'coherency'):
+        want = reference(list(Xe), recs=recs.T, rotate=True, norm=norm)
+        argv = ['rotate=y', f'recs={rp}', f'norm={norm}']
+        cell(f'E1 synthetic {norm}', pe, argv, want, zero=[0, nf1 - 1])
+        cell(f'E1 synthetic {norm} time', pe, argv + ['domain=time'],
+             reference_time(want, nt1, (nt1 - 1) // 2))
 
 
 def agreement(h, rng, ntime, df, rpath):
@@ -704,6 +811,18 @@ def agreement(h, rng, ntime, df, rpath):
     ## a masters= subset lands on the right slots.
     ms = h.write('a7m.rsf', np.array([2, 0], dtype=np.int32))
     agree('A7 masters subset', *both([p, f'masters={ms}'], 'a7m'))
+
+    ## A11's masked bin on the device: the same zero-power rule.
+    Xz = fixture(rng, 1, nwin=20, ntime=ntime)
+    Xz[0][:, [0, 2], 2] = 0.0
+    pz = h.write('a7z.rsf', Xz[0], d1=df, keys={'fft1_n': ntime})
+    mz = h.write('a7zm.rsf', np.array([0, 2], dtype=np.int32))
+    for norm in ('decon', 'coherency'):
+        g, c = both([pz, f'masters={mz}', f'norm={norm}'], f'a7z{norm}')
+        check(f'A7 zero power {norm}: the device writes no NaN',
+              np.all(np.isfinite(g)) and np.all(g[..., 2] == 0))
+        if np.all(np.isfinite(g)):
+            agree(f'A7 zero power {norm}', g, c)
 
     ## the RMS curve, reduced per device and summed on the host.
     X  = fixture(rng, 1, nwin=48, nr=3, ntime=ntime)

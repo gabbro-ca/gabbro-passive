@@ -52,9 +52,11 @@ the master as a virtual source; norm=coherency divides by both
 amplitude spectra plus eps times the root of the two mean master
 powers' product, so every window contributes unit-magnitude phase
 and the stack carries no amplitude (the cross-coherency of Prieto,
-Lawrence and Beroza, 2009). sym=y computes half the pairs and fills
-the rest by the station-swap conjugate rule wherever that is exact
-(full master set and not norm=decon) and silently does nothing
+Lawrence and Beroza, 2009). Where a window's denominator is zero at
+a bin (no power there in the window and none in the reference) the
+window adds nothing to that bin. sym=y computes half the pairs and
+fills the rest by the station-swap conjugate rule wherever that is
+exact (full master set and not norm=decon) and silently does nothing
 otherwise; RT against TR at one pair is signal and is never
 symmetrized.
 domain=time inverse-transforms each block to lags: positive lag is

@@ -1,5 +1,7 @@
 # The ambient-noise correlator: spec, v1
 
+Updated 2026-09-26 07:59 MDT
+
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
 implementation is held to, and real data holds the veto.
@@ -21,6 +23,9 @@ deconvolution as `norm=coherency` (sect. 3, the estimator and its
 water level; sect. 4, the shortcut stays exact under it; anchor
 A10; sect. 11, item 5), so the correlator can be compared like for
 like against a reference product built with coherency.**
+**2026-09-26, 07:59 MDT: the review fixes of the 2026-09-25 external
+and 2026-09-26 internal reviews**, each dated where it lands: the
+zero-power rule (sect. 3; anchor A11).
 
 **Corrections of 2026-09-14, from building the cpu backend the
 same day.** Recorded inline at their sections, dated, in the
@@ -238,6 +243,26 @@ rotation by $180°$ changes signs and not magnitudes, so the
 involution of sect. 4 holds under coherency and the shortcut stays
 available there (sect. 4, the addendum).
 
+**Zero power** (added 2026-09-26, 07:59 MDT; the 2026-09-25 external
+review, 3.5). A window's denominator can vanish at a bin: under
+`norm=decon` it is zero exactly when $|X_{i,m,w}(\omega)| = 0$ and
+$P_i(\omega) = 0$, under `norm=coherency` exactly when
+$|X_{i,m,w}(\omega)|\,|X_{j,r,w}(\omega)| = 0$ and
+$A_{ij}(\omega) = 0$, and in both cases the numerator
+$X_{i,m,w}\overline{X_{j,r,w}}$ is zero with it. Such a window adds
+nothing to the stack at that bin, which is the rule `ellipticity`
+applies where its own denominator vanishes (sect. 8, $\alpha = 0$):
+
+$$C^{dec}_{ij}, \; C^{coh}_{ij} \;=\; \sum_{w:\ D_w(\omega) > 0}
+\frac{X_{i,m,w}(\omega)\, \overline{X_{j,r,w}(\omega)}}{D_w(\omega)}$$
+
+with $D_w$ the mode's denominator. A master set dead in every window,
+a band the input never filled, and the empty DC and Nyquist bins of
+a synthetic are the cases; the tool wrote $0/0$ there, NaN with exit
+0, and `domain=time` spread it over every lag. The cpu backend
+decides in double, the cuda backend in float32, both on
+$D_w > 0$. Anchor A11.
+
 ## 4. Symmetry, exactly as far as it is exact
 
 The audit's correction section is the authority; restated here as
@@ -365,6 +390,14 @@ Anchors, each a fixture-scale test in ci:
   another `norm=`, an unknown `norm=`, and a zero `eps=` are each
   refused. A7 carries the coherency cells, plain and rotated, and
   the `ngpu=1` against `ngpu=2` comparison.
+- **A11, zero power** (added 2026-09-26): the masters dead in the
+  only window, the masters dead in one window of four and empty at
+  one bin in all of them (the RMS curve too), and E1's synthetic
+  (sect. 8) with its empty DC and Nyquist bins through `rotate=y`,
+  each under `norm=decon` and `norm=coherency` and in both domains:
+  exit 0, no NaN anywhere, equal at `rtol=1e-6` to A1's reference,
+  which states the zero-power rule of sect. 3 rather than dividing,
+  and the empty bins exactly zero.
 - **A8, the figure**: the CC+S panel and convergence curve of
   Girard and Shragge (2020), reproduced on the maintainer's
   data, black-box in scratch, committed nowhere (the standing
