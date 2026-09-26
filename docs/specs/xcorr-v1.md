@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-09-26 10:59 MDT
+Updated 2026-09-26 11:03 MDT
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -493,6 +493,17 @@ Anchors, each a fixture-scale test in ci:
 - **A7, cpu/gpu agreement**: the gate, per the device story,
   running on any machine with a card (`make` target, ci on the
   gpu runner) over A1's fixture grid.
+  Added 2026-09-26, 11:03 MDT (the maintainer's ruling on the device's
+  float32 subnormal denominator: "check on a card with the
+  zero-power cell of the xcorr anchors (A7)"): A11's zero-power cell
+  with its water level subnormal in float32, station 0 empty at one
+  bin in every window and the other stations at amplitude $10^{-11}$
+  there, at `eps=1e-20`, so $\varepsilon P$ and
+  $\varepsilon \sqrt{P_i P_j}$ are about $7.5 \times 10^{-43}$,
+  positive in double and subnormal in float32, where the reciprocal
+  overflows. Under both estimators and in both domains the device
+  writes no NaN, adds nothing for the empty station, exactly as the
+  host does, and agrees with the host.
 - **A9, the batches** (added 2026-09-17): a `mem=` too small for
   one master's rows cuts the masters into batches of one, each a
   pass over the input, and too small for the product places every
@@ -526,6 +537,10 @@ Anchors, each a fixture-scale test in ci:
   exit 0, no NaN anywhere, equal at `rtol=1e-6` to A1's reference,
   which states the zero-power rule of sect. 3 rather than dividing,
   and the empty bins exactly zero.
+  Added 2026-09-26: A7's subnormal cell on the host, its premise checked
+  first (the water level subnormal in float32, its reciprocal
+  infinite there): exit 0, no NaN, equal to the reference, and the
+  empty station exactly zero, as a master and as a receiver.
 - **A8, the figure**: the CC+S panel and convergence curve of
   Girard and Shragge (2020), reproduced on the maintainer's
   data, black-box in scratch, committed nowhere (the standing

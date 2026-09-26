@@ -270,6 +270,34 @@ def fixture(rng, ncomp, nwin=5, nr=4, ntime=10):
              ).astype(np.complex64) for _ in range(ncomp)]
 
 
+def subnormal_cell(h, df, ntime):
+    '''A11's zero-power cell with its denominator subnormal in float32
+    (the ruling of 2026-09-26 on the device's denominator): station 0
+    empty at one bin in every window, the others at a tiny amplitude
+    there, so at a tiny eps the water level, eps P or eps sqrt(P_i P_j),
+    is positive in double and subnormal in float32, where its
+    reciprocal overflows. the host adds nothing for station 0, a zero
+    over a positive denominator; a backend that multiplies by that
+    reciprocal writes 0 times inf. returns the spectra, their path,
+    the bin, and eps.'''
+    rng  = np.random.default_rng(30)
+    nwin = 20                       # windows, as A7's other zero cell
+    kbin = 2                        # the bin station 0 is empty at
+    amp  = 1e-11                    # the live stations' amplitude there
+    eps  = 1e-20                    # so eps P is about 7.5e-43
+    X    = fixture(rng, 1, nwin=nwin, ntime=ntime)
+    X[0][:, 0, kbin]  = 0.0
+    X[0][:, 1:, kbin] = amp * np.exp(2j * np.pi * rng.uniform(size=(nwin, 3)))
+    p    = h.write('a11subn.rsf', X[0], d1=df, keys={'fft1_n': ntime})
+    return X, p, kbin, eps
+
+
+def dead_adds_nothing(C, kbin):
+    '''station 0, master or receiver, is exactly zero at the bin.'''
+    return bool(np.all(C[:, 0, :, kbin] == 0) and
+                np.all(C[:, :, 0, kbin] == 0))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--build', default='build')
@@ -848,7 +876,8 @@ def a11_zero_power(h, rng, df, ntime):
     window; the masters dead in one window of four and empty at one
     bin in all of them; E1's synthetic, whose DC and Nyquist bins are
     empty: each under both estimators and in both domains, exit 0, no
-    NaN anywhere, the values the rule states.'''
+    NaN anywhere, the values the rule states. then A7's subnormal cell
+    on the host.'''
     def cell(tag, paths, argv, want, zero=None, rms=None):
         o = h.out()
         r = h.run(paths + [f'out={o}'] + argv, expect_fail=True)
@@ -870,6 +899,7 @@ def a11_zero_power(h, rng, df, ntime):
                   np.all(np.isfinite(curve)), f'{curve}')
             if np.all(np.isfinite(curve)):
                 close(f'A11 {tag} the RMS curve is the rule', curve, rms[1])
+        return got
 
     ## the masters dead in the only window: the reference power is zero
     ## at every bin, so every window's denominator vanishes everywhere.
@@ -931,11 +961,38 @@ def a11_zero_power(h, rng, df, ntime):
         cell(f'E1 synthetic {norm} time', pe, argv + ['domain=time'],
              reference_time(want, nt1, (nt1 - 1) // 2))
 
+    ## the same cell with its water level subnormal in float32 (A7 holds
+    ## the device to it): positive in double, so the host divides and
+    ## adds zero for the empty station; the premise is checked first, so
+    ## the cell cannot go trivial unseen.
+    X, p, k, eps = subnormal_cell(h, df, ntime)
+    f32  = np.float32
+    pref = f32(np.mean(np.abs(X[0][:, :, k].astype(np.complex128)) ** 2))
+    with np.errstate(over='ignore', under='ignore'):
+        wls = [f32(eps) * pref, f32(eps) * np.sqrt(pref * pref)]
+        ok  = all(0 < wl < np.finfo(f32).tiny and np.isinf(f32(1) / wl)
+                  for wl in wls)
+    check('A11 subnormal: the water level is subnormal in float32 and its '
+          'reciprocal overflows', ok, f'{wls}')
+    for norm in ('decon', 'whiten'):
+        want = reference(X, norm=norm, eps=eps)
+        check(f'A11 subnormal {norm}: the rule gives the empty station zero',
+              dead_adds_nothing(want, k))
+        got = cell(f'subnormal {norm}', [p], [f'norm={norm}', f'eps={eps}'],
+                   want)
+        if got is not None:
+            check(f'A11 subnormal {norm}: the empty station adds nothing',
+                  dead_adds_nothing(got, k))
+        cell(f'subnormal {norm} time', [p],
+             [f'norm={norm}', f'eps={eps}', 'domain=time'],
+             reference_time(want, ntime, (ntime - 1) // 2))
+
 
 def agreement(h, rng, ntime, df, rpath):
     '''A7: the cuda backend against the cpu backend over A1's grid,
-    domain=time on every cell, the decon case named, masters= and
-    the RMS curve, then ngpu=1 against ngpu=2 (spec sect. 6). the
+    domain=time on every cell, the decon case named, masters=, the
+    zero-power cell and its float32 subnormal twin, and the RMS curve,
+    then ngpu=1 against ngpu=2 (spec sect. 6). the
     window counts straddle the backend's batch so the double buffer
     turns over.'''
     def both(argv, tag, extra=()):
@@ -1004,6 +1061,29 @@ def agreement(h, rng, ntime, df, rpath):
               np.all(np.isfinite(g)) and np.all(g[..., 2] == 0))
         if np.all(np.isfinite(g)):
             agree(f'A7 zero power {norm}', g, c)
+
+    ## the same cell with the water level subnormal in float32 (the
+    ## ruling of 2026-09-26): where the host divides a zero by a
+    ## positive double, the device must add nothing too, not 0 times the
+    ## overflowed reciprocal of its float32 denominator.
+    X, p, k, eps = subnormal_cell(h, df, ntime)
+    for norm in ('decon', 'whiten'):
+        argv = [p, f'norm={norm}', f'eps={eps}']
+        g, c = both(argv, f'a7s{norm}')
+        check(f'A7 subnormal {norm}: the device writes no NaN',
+              np.all(np.isfinite(g)),
+              f'{np.count_nonzero(~np.isfinite(g))} non-finite')
+        check(f'A7 subnormal {norm}: the empty station adds nothing, on '
+              'the device as on the host',
+              dead_adds_nothing(g, k) and dead_adds_nothing(c, k))
+        if np.all(np.isfinite(g)):
+            agree(f'A7 subnormal {norm}', g, c)
+        g, c = both(argv + ['domain=time'], f'a7st{norm}')
+        check(f'A7 subnormal {norm} time: the device writes no NaN',
+              np.all(np.isfinite(g)),
+              f'{np.count_nonzero(~np.isfinite(g))} non-finite')
+        if np.all(np.isfinite(g)):
+            agree(f'A7 subnormal {norm} time', g, c)
 
     ## the RMS curve, reduced per device and summed on the host.
     X  = fixture(rng, 1, nwin=48, nr=3, ntime=ntime)
