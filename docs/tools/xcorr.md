@@ -25,7 +25,9 @@ component, receiver component) and named in xcorr_blocks=.
 rotate=y turns horizontals to radial and transverse with the pair
 azimuth (radial points master to receiver, transverse 90 degrees
 counterclockwise from above, both stations with the same angle),
-and needs recs=. norm= picks the per-window normalization:
+and needs recs=, in which no two receivers may share a coordinate
+(a pair at one point has no azimuth). norm= picks the per-window
+normalization:
 norm=decon (decon=y is its older spelling) divides by the master's
 power spectrum plus eps times the per-frequency mean master power,
 the master as a virtual source; norm=coherency divides by both
@@ -71,7 +73,7 @@ finished, which needs out= to be a file.
 | `maxlag=` | float | the full lag range | domain=time: keep lags within this many seconds of zero |
 | `rms=` | bool | false | also write the RMS convergence curve of the stack to rmsout= |
 | `rmsout=` | string | `-` | where rms=y writes the curve: float, one value per window count |
-| `recs=` | string | `-` | station coordinates: float, n1=2 (x, y in meters), n2=receivers; required by rotate=y |
+| `recs=` | string | `-` | station coordinates: float, n1=2 (x, y in meters), n2=receivers; required by rotate=y, which refuses two receivers at one point |
 | `masters=` | string | `-` | int, 0-based receiver indices to use as masters; default every receiver |
 | `mem=` | float | 70 percent of the memory limit | gigabytes the tool may hold at once, which sizes the master batches on the cpu and the product's home on both backends; the default is 70 percent of the tightest of the cgroup, SLURM, and node limits |
 | `ngpu=` | int | 0 | cuda backend: devices to use, 0 means all visible |

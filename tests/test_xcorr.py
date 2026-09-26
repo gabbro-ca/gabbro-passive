@@ -407,6 +407,41 @@ def body(h):
     h.run(p3 + [f'out={o2}', 'rotate=y', f'recs={lp}', 'dtheta=37'])
     close('A3 ZZ ignores dtheta', h.read(o2)[8], C[8])
 
+    ## two distinct receivers at one point have no pair azimuth
+    ## (atan2 of zero gives east), and swapping them turns nothing, so
+    ## the rotation and the involution's sign are both undefined there:
+    ## refused before any output, naming the receivers and the point
+    ## (the geometry of the 2026-09-26 internal review's n04 and n12).
+    X3c = fixture(np.random.default_rng(31), 3, nwin=3, nr=3, ntime=ntime)
+    pc  = [h.write(f'a3c{c}.rsf', X3c[c], d1=df, keys={'fft1_n': ntime})
+           for c in range(3)]
+    dup = np.array([[0.0, 0.0], [0.0, 0.0], [100.0, 50.0]], dtype=np.float32)
+    dp  = h.write('a3dup.rsf', dup)
+    for sym in ('y', 'n'):
+        o = h.out()
+        r = h.run(pc + [f'out={o}', 'rotate=y', f'recs={dp}', f'sym={sym}'],
+                  expect_fail=True)
+        check(f'A3 two receivers at one point are refused, sym={sym}',
+              r.returncode != 0 and b'receivers 0 and 1' in r.stderr and
+              b'(0, 0)' in r.stderr and not (h.work / o).exists(),
+              r.stderr.decode())
+    dup[2] = dup[0]
+    dp = h.write('a3dup2.rsf', dup)
+    r  = h.run(pc + [f'out={h.out()}', 'rotate=y', f'recs={dp}'],
+               expect_fail=True)
+    check('A3 three receivers at one point are refused',
+          r.returncode != 0 and b'receivers 0 and 1' in r.stderr,
+          r.stderr.decode())
+    ## a metre apart they are distinct, and the volume is the reference's.
+    apart = np.array([[0.0, 0.0], [1.0, 0.0], [100.0, 50.0]],
+                     dtype=np.float32)
+    ap = h.write('a3apart.rsf', apart)
+    for sym in ('y', 'n'):
+        o = h.out()
+        h.run(pc + [f'out={o}', 'rotate=y', f'recs={ap}', f'sym={sym}'])
+        close(f'A3 distinct receivers a metre apart, sym={sym}', h.read(o),
+              reference(X3c, recs=apart.T, rotate=True))
+
     ## ---- A4: the involution and the shortcut ---------------------
     X3    = fixture(rng, 3, nwin=4, nr=4, ntime=ntime)
     paths = [h.write(f'a4{c}.rsf', X3[c], d1=df,

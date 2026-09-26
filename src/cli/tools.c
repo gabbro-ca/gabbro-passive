@@ -209,7 +209,8 @@ static const gb_param params_xcorr[] = {
       "count" },
     { "recs",    "string", NULL,
       "station coordinates: float, n1=2 (x, y in meters), "
-      "n2=receivers; required by rotate=y" },
+      "n2=receivers; required by rotate=y, which refuses two "
+      "receivers at one point" },
     { "masters", "string", NULL,
       "int, 0-based receiver indices to use as masters; default "
       "every receiver" },
@@ -239,7 +240,9 @@ static const char desc_xcorr[] =
     "rotate=y turns horizontals to radial and transverse with the pair\n"
     "azimuth (radial points master to receiver, transverse 90 degrees\n"
     "counterclockwise from above, both stations with the same angle),\n"
-    "and needs recs=. norm= picks the per-window normalization:\n"
+    "and needs recs=, in which no two receivers may share a coordinate\n"
+    "(a pair at one point has no azimuth). norm= picks the per-window\n"
+    "normalization:\n"
     "norm=decon (decon=y is its older spelling) divides by the master's\n"
     "power spectrum plus eps times the per-frequency mean master power,\n"
     "the master as a virtual source; norm=coherency divides by both\n"

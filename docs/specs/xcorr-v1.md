@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-09-26 08:02 MDT
+Updated 2026-09-26 08:03 MDT
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -27,7 +27,7 @@ like against a reference product built with coherency.**
 and 2026-09-26 internal reviews**, each dated where it lands: the
 zero-power rule (sect. 3; anchor A11); `ellipticity` refuses a
 coherency volume and, under `side=`, a volume whose `o1` is not zero
-(sect. 8).
+(sect. 8); `rotate=y` refuses two receivers at one point (sect. 3).
 
 **Corrections of 2026-09-14, from building the cpu backend the
 same day.** Recorded inline at their sections, dated, in the
@@ -199,6 +199,17 @@ station-swap sign rule below hold. Swapping the stations turns
 $\theta$ by $180°$, so $R \to -R$ and $T \to -T$ while $Z$ and
 $P$ are unchanged.
 
+**Receivers at one point** (added 2026-09-26, 08:03 MDT; the 2026-09-26
+internal review, 4.1). Two distinct receivers at one coordinate
+have no pair azimuth: $\operatorname{atan2}(0, 0) = 0$ gives them
+east in both orders, so the rotation of the pair is an undefined
+angle applied as a definite one, and the swap turns nothing, so the
+$(-1)^h$ of sect. 4 fills the mixed vertical-horizontal blocks with
+the wrong sign. Under `rotate=y` the tool refuses a `recs=` in which
+two distinct receivers share a coordinate, before any output, naming
+the two receivers and the point. A station paired with itself keeps
+the self-pair rule (radial east turned by `dtheta`, sect. 8).
+
 **Deconvolution.** `decon=y` makes the master a virtual source:
 
 $$C^{dec}_{ij}(m, r;\ \omega) \;=\; \sum_{w}
@@ -355,6 +366,10 @@ Anchors, each a fixture-scale test in ci:
 - **A3, rotation**: purely radial synthetic motion gives energy
   in RR and none in TT (below $10^{-10}$ relative); an isotropic
   field's ZZ is invariant under `dtheta=`.
+  Added 2026-09-26: under `rotate=y` a `recs=` with two (or three)
+  distinct receivers at one point is refused with both names and
+  the point and no output, `sym=y` and `sym=n` alike; the same
+  receivers a metre apart equal A1's reference.
 - **A4, the involution**: brute-force both triangles with
   `sym=n`, rotation on, and verify
   $C_{ij}(A,B) = (-1)^h \overline{C_{ji}(B,A)}$ elementwise at

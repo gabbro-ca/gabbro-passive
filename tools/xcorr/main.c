@@ -76,6 +76,14 @@ static int fail_msg(const char *msg)
     return 1;
 }
 
+/* a coordinate for a message, through the header formatter:
+ * positional, never an exponent. */
+static const char *numf(char *buf, float v)
+{
+    if (gb_fmt_float(buf, GB_NUM_MAX, v) < 0) snprintf(buf, GB_NUM_MAX, "?");
+    return buf;
+}
+
 /* the reader the backends call: one window, every component, from
  * the input files in order; window 0 after the first pass rewinds
  * them. a failure is recorded here so main can report it through
@@ -262,13 +270,14 @@ int gb_tool_xcorr(int argc, char **argv)
     product         pr;
     char            blocks[64];
     char            msg[128];
+    char            nbx[GB_NUM_MAX], nby[GB_NUM_MAX];
     int             ncomp, nfreq, nr, nwin, nm, nblocks;
     int             rotate, decon, norm, sym, rms, timedom, full_masters;
     int             sym_on, ntime = 0, nlag = 0, lmax = 0;
     int             cap, nbatch, m0;
     double          eps, dth, maxlag, dt = 0.0;
     int64_t         slabn, budget, left, prodn, prodb;
-    int             c, b, f, w, mi, rc = 0;
+    int             c, b, f, w, mi, ra, rb, rc = 0;
     ssize_t         got;
     const char     *normv;
 
@@ -445,6 +454,23 @@ int gb_tool_xcorr(int argc, char **argv)
             rc = got < 0 ? gbcli_fail("xcorr", &e)
                          : fail_msg("recs= ended early");
             goto done;
+        }
+        /* two distinct receivers at one point have no pair azimuth
+         * (atan2 of zero is east) and swapping them turns nothing, so
+         * neither the rotation nor the involution's sign is defined
+         * for the pair (spec sect. 3 and 4). */
+        for (ra = 0; ra < nr; ra++) {
+            for (rb = ra + 1; rb < nr; rb++) {
+                if (coords[2 * ra]     != coords[2 * rb] ||
+                    coords[2 * ra + 1] != coords[2 * rb + 1]) continue;
+                fprintf(stderr, "xcorr: recs= puts receivers %d and %d at "
+                        "one point, (%s, %s); a pair with no separation "
+                        "has no azimuth for rotate=y\n", ra, rb,
+                        numf(nbx, coords[2 * ra]),
+                        numf(nby, coords[2 * ra + 1]));
+                rc = 1;
+                goto done;
+            }
         }
     }
 

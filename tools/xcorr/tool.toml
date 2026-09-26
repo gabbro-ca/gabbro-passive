@@ -45,7 +45,9 @@ component, receiver component) and named in xcorr_blocks=.
 rotate=y turns horizontals to radial and transverse with the pair
 azimuth (radial points master to receiver, transverse 90 degrees
 counterclockwise from above, both stations with the same angle),
-and needs recs=. norm= picks the per-window normalization:
+and needs recs=, in which no two receivers may share a coordinate
+(a pair at one point has no azimuth). norm= picks the per-window
+normalization:
 norm=decon (decon=y is its older spelling) divides by the master's
 power spectrum plus eps times the per-frequency mean master power,
 the master as a virtual source; norm=coherency divides by both
@@ -140,7 +142,7 @@ doc     = "where rms=y writes the curve: float, one value per window count"
 [[param]]
 name    = "recs"
 type    = "string"
-doc     = "station coordinates: float, n1=2 (x, y in meters), n2=receivers; required by rotate=y"
+doc     = "station coordinates: float, n1=2 (x, y in meters), n2=receivers; required by rotate=y, which refuses two receivers at one point"
 
 [[param]]
 name    = "masters"
