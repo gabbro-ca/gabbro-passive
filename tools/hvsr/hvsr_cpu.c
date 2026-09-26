@@ -363,23 +363,30 @@ void hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
         hvsr_ko_smooth(h2v, nfreq, f0, df, p->kob);
         for (ic = 0; ic < nfreq; ic++)
             cmb[ic] = combine(h1v[ic], h2v[ic], p->combine);
+        /* the spread of the kept windows' combined ratios about their
+         * own log-mean, bin by bin: a spread of windows, unsmoothed */
         if (nvalid > 1) {
             for (ic = 0; ic < nfreq; ic++) {
-                double mn = log(cmb[ic] + 1e-300), s2 = 0.0;
+                double s1 = 0.0, s2 = 0.0, mn;
 
                 for (iw = 0; iw < n3; iw++) {
-                    double c, lc;
+                    if (!valid[iw]) continue;
+                    s1 += log(combine(hov[((size_t)iw * (size_t)nfreq + (size_t)ic) * 2],
+                                      hov[((size_t)iw * (size_t)nfreq + (size_t)ic) * 2 + 1],
+                                      p->combine) + 1e-300);
+                }
+                mn = s1 / nvalid;
+                for (iw = 0; iw < n3; iw++) {
+                    double lc;
 
                     if (!valid[iw]) continue;
-                    c  = combine(hov[((size_t)iw * (size_t)nfreq + (size_t)ic) * 2],
-                                 hov[((size_t)iw * (size_t)nfreq + (size_t)ic) * 2 + 1],
-                                 p->combine);
-                    lc = log(c + 1e-300);
+                    lc  = log(combine(hov[((size_t)iw * (size_t)nfreq + (size_t)ic) * 2],
+                                      hov[((size_t)iw * (size_t)nfreq + (size_t)ic) * 2 + 1],
+                                      p->combine) + 1e-300);
                     s2 += (lc - mn) * (lc - mn);
                 }
                 lsd[ic] = sqrt(s2 / nvalid);
             }
-            hvsr_ko_smooth(lsd, nfreq, f0, df, p->kob);
         }
     }
 write:

@@ -1,6 +1,6 @@
 # Multitaper H/V spectral ratio: spec, v1
 
-Updated 2026-09-26 08:14 MDT
+Updated 2026-09-26 08:16 MDT
 
 **Status: spec, written 2026-09-16, before any code here**, per the
 spec-before-code rule, with real data holding the veto. Sources:
@@ -101,10 +101,23 @@ does it:
    frequencies the combined peak moves with the mode (horizontals
    peaking at 10 and 25 Hz: `nakamura`, `rms` and `max` at 10 Hz,
    `geomean` at 25 Hz, anchor H2). The default is unchanged.
-7. **The uncertainty**: the standard deviation over kept windows
+7. **The uncertainty**: ~~the standard deviation over kept windows
    of the log of the per-window combined ratio about the log of
    the receiver-level combined ratio, itself Konno-Ohmachi
-   smoothed.
+   smoothed.~~ **Amended 2026-09-26, 08:16 MDT** (the 2026-09-26
+   internal review, 4.6, N10): the standard deviation over the $N$
+   kept windows of $\ell_w = \ln c_w(f)$, $c_w$ the window's
+   combined ratio, about their own mean, bin by bin and unsmoothed:
+   $$\sigma(f) = \Big(\frac{1}{N}\sum_w \big(\ell_w(f) -
+   \bar\ell(f)\big)^2\Big)^{1/2}, \qquad
+   \bar\ell(f) = \frac{1}{N}\sum_w \ell_w(f).$$
+   The old centre, the log of the smoothed combination of the two
+   log-means, differs from $\bar\ell$ by the smoothing residual and
+   the combine's Jensen gap, which inflated the spread by 6 percent
+   on average and up to 88 percent at bins with fine structure; and a
+   smoothed spread mixes neighbouring bins into what is meant to be a
+   spread of windows. Whether a smoothed display of it belongs in the
+   tool is left to a ruling.
 
 The CC-AR weighting of the paper's preferred scheme is not here:
 the maintainer replaced it in the port on 2026-05-20 (the audit
@@ -166,6 +179,10 @@ float64 accumulation), the tapers held tighter:
   `nw=3 ntaper=6`, `nw=200` and `nw=128` on 256 samples are each
   refused, naming the value, with no output; `nw=3 ntaper=5`,
   `nw=1 ntaper=1` and `nw=127` on 256 samples run.
+- **H4, the spread** (added 2026-09-26): on independent noise in all
+  three components (the review's n10) the fourth row equals numpy's
+  standard deviation of the log of the per-window combined ratio,
+  from the tool's tapers, at `kob=0` and `kob=40`, to $10^{-5}$.
 - **H4, smoothing**: `kob=0` returns the unsmoothed log-mean; a
   single-bin peak under `kob=40` spreads with the Konno-Ohmachi
   weights exactly as numpy computes them.

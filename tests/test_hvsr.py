@@ -201,9 +201,10 @@ def chain(z, h1, h2, tapers, d1, fmin, fmax, sta, lta, sthr, nmin, kob, mode):
         c = comb(a, b)
         lsd = np.zeros(nfreq)
         if nvalid > 1:
-            cw = comb(hov[valid, :, 0], hov[valid, :, 1])
-            lsd = np.sqrt(np.mean((np.log(cw + 1e-300) - np.log(c + 1e-300)[None, :]) ** 2, axis=0))
-            lsd = ko_smooth(lsd, f0, df, kob)
+            ## the spread of the kept windows' combined ratios about their
+            ## own log-mean, bin by bin, unsmoothed
+            cw  = comb(hov[valid, :, 0], hov[valid, :, 1])
+            lsd = np.std(np.log(cw), axis=0)
         out[0, ir] = c
         out[1, ir] = a
         out[2, ir] = b
@@ -273,7 +274,9 @@ def h2_known_ratio(h):
               f'{got[1].min()} {got[1].max()} {got[2].min()} {got[2].max()}')
         check(f'H2 {mode}: combined is {want:.4f}',
               np.allclose(got[0], want, rtol=RTOL), f'{got[0].min()} {got[0].max()}')
-        check(f'H2 {mode}: the log std is zero', np.all(got[3] < 1e-6), f'{got[3].max()}')
+        ## zero to the rounding of 3 z in float32, which the unsmoothed
+        ## spread shows at the weak top of this red fixture (1.8e-6)
+        check(f'H2 {mode}: the log std is zero', np.all(got[3] < 1e-5), f'{got[3].max()}')
     ## a random fixture against the numpy chain, with the tool's tapers
     o = h.out()
     h1r = base + 0.3 * rng.standard_normal(base.shape)
@@ -446,6 +449,37 @@ def h3_nonfinite(h):
               f'max diff {np.max(np.abs(got[:, ir] - ref))}')
 
 
+def h4_lnstd(h):
+    '''the log standard deviation is the spread of the kept windows'
+    combined ratios about their own log-mean, bin by bin: the review's
+    n10, independent noise on all three components, against numpy's
+    std of the log of the per-window combined ratio from the tool's
+    tapers, at kob=0 and kob=40 alike.'''
+    rng   = np.random.default_rng(21)
+    n3, n2, n1 = 12, 1, 256
+    d1    = 0.01
+    comps = [rng.standard_normal((n3, n2, n1)) for _ in range(3)]
+    paths = [h.write(f'h4s{c}.rsf', a, d1=d1) for c, a in zip('z12', comps)]
+    for kob in (0, 40):
+        o = h.out()
+        h.run([paths[0], f'h1={paths[1]}', f'h2={paths[2]}', f'out={o}',
+               'fmin=2', 'fmax=40', f'kob={kob}', 'sthr=1e9',
+               'taperout=h4stap.rsf'])
+        got = h.read(o)
+        T   = np.array(h.read('h4stap.rsf').array, dtype='=f8')
+        ax  = got.axes[0]
+        ilo = int(round(ax.o / ax.d))
+        sp  = [np.abs(np.fft.rfft(c[:, 0, None, :] * T[None], axis=-1))
+               [..., ilo:ilo + ax.n] for c in comps]
+        r1  = np.exp(np.mean(np.log(sp[1] / sp[0]), axis=1))
+        r2  = np.exp(np.mean(np.log(sp[2] / sp[0]), axis=1))
+        want = np.std(np.log(np.sqrt(r1 ** 2 + r2 ** 2)), axis=0)
+        lsd  = np.array(got.array, dtype='=f8')[3, 0]
+        err  = np.max(np.abs(lsd - want) / want)
+        check(f'H4 lnstd is the windows\' spread about their own log-mean, '
+              f'kob={kob}', err < 1e-5, f'max rel err {err:.3g}')
+
+
 def h4_smoothing(h):
     rng = np.random.default_rng(4)
     n3, n2, n1 = 6, 1, 256
@@ -578,6 +612,7 @@ def body(h):
     h3_stalta_early(h)
     h3_nonfinite(h)
     h4_smoothing(h)
+    h4_lnstd(h)
     h5_agreement(h)
     refusals(h)
     print(f'test_hvsr: {checks} checks, {len(fails)} failed', file=sys.stderr)

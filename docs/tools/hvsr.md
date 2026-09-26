@@ -34,9 +34,10 @@ sqrt(2) times rms; geomean sqrt(H1 H2)/V; rms sqrt((H1^2 + H2^2)/2)/V;
 or max. The modes weigh the horizontals differently, so where the
 two peak at different frequencies the combined peak can move with
 combine= (nakamura, rms and max follow the larger, geomean the
-product). The uncertainty is the standard deviation over
-kept windows of the log of the per-window combined ratio, smoothed
-the same way. Output: frequency on axis 1, the bins from fmin= to
+product). The uncertainty is the standard deviation over kept
+windows of the log of the per-window combined ratio about its own
+mean, bin by bin and unsmoothed: a spread of windows. Output:
+frequency on axis 1, the bins from fmin= to
 fmax=, receivers on axis 2, and four components on axis 3:
 combined, H1/V, H2/V, log standard deviation. keptout= writes the
 kept-window count per receiver (int); taperout= writes the tapers
