@@ -48,6 +48,10 @@ commits included, or with an AI assistant as its author, its committer
 or a Co-Authored-By trailer, and never looks at the history before
 the event.
 
+L1, the tree the gates read: no file carries its licence header twice
+(the Makefile did, once in the ## lines the core's header gate expects
+of it and once in # lines).
+
 stdlib only: the workflows are read by their layout, not by a yaml
 parser the runners may not carry.
 
@@ -206,6 +210,21 @@ def venv_per_job(root):
                      'make core-pin' not in s]
             check(f'V2 {wf} {job}: the venv comes before every python step',
                   not early, str(early))
+
+
+def one_licence_header(root):
+    '''L1: at most one SPDX licence line per file in the tree.'''
+    lic   = re.compile(r'(?m)^\W*' + 'SPDX-' + 'License-Identifier:')
+    twice = []
+    for p in sorted(root.rglob('*')):
+        rel = p.relative_to(root)
+        if not p.is_file() or any(part.startswith(('build', '.git'))
+                                  for part in rel.parts):
+            continue
+        if len(lic.findall(p.read_text(errors='ignore'))) > 1:
+            twice.append(str(rel))
+    check('L1 no file carries its licence header twice', not twice,
+          str(twice))
 
 
 def run_block(step):
@@ -379,6 +398,7 @@ def main():
     tag, sha = pin_format(root)
     pin_in_jobs(root)
     venv_per_job(root)
+    one_licence_header(root)
     work = Path(tempfile.mkdtemp(prefix='ci-contract-'))
     try:
         pin_mechanism(root, work)
