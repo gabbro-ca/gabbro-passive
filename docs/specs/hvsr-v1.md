@@ -1,5 +1,7 @@
 # Multitaper H/V spectral ratio: spec, v1
 
+Updated 2026-09-26 08:08 MDT
+
 **Status: spec, written 2026-09-16, before any code here**, per the
 spec-before-code rule, with real data holding the veto. Sources:
 the core's `docs/design/cwp-cteam-audit.md` ("`hvsr/`", rows and
@@ -62,7 +64,15 @@ does it:
 6. **The combined ratio** from the two smoothed horizontals,
    `combine=`: `nakamura` $\sqrt{H_1^2 + H_2^2}/V$ (default),
    `geomean` $\sqrt{H_1 H_2}/V$, `rms` $\sqrt{(H_1^2+H_2^2)/2}/V$,
-   `max`. The peak frequency is the same under all four.
+   `max`. ~~The peak frequency is the same under all four.~~
+   **Corrected 2026-09-26, 08:08 MDT** (the 2026-09-25 external review,
+   3.12): the sentence was false. `nakamura` is the vector sum of the
+   two ratios, $\sqrt{(H_1/V)^2 + (H_2/V)^2}$, which is $\sqrt 2$
+   times `rms` and so peaks where `rms` does; the modes weigh the
+   horizontals differently, and where the two peak at different
+   frequencies the combined peak moves with the mode (horizontals
+   peaking at 10 and 25 Hz: `nakamura`, `rms` and `max` at 10 Hz,
+   `geomean` at 25 Hz, anchor H2). The default is unchanged.
 7. **The uncertainty**: the standard deviation over kept windows
    of the log of the per-window combined ratio about the log of
    the receiver-level combined ratio, itself Konno-Ohmachi
@@ -108,6 +118,10 @@ float64 accumulation), the tapers held tighter:
   $\sqrt{13}$, `geomean` $\sqrt 6$, `rms` $\sqrt{6.5}$, `max` 3;
   the log-std is zero; against the numpy construction of the
   whole chain at `rtol=1e-6`.
+  Added 2026-09-26: two horizontals peaking apart (10 and 25 Hz) put
+  the `nakamura` peak at 10 Hz and the `geomean` peak at 25 Hz;
+  `nakamura` equals the vector sum of the $H_1/V$ and $H_2/V$ rows and
+  $\sqrt 2$ times `rms`.
 - **H3, rejection**: a window with a spike on one horizontal is
   dropped (its STA/LTA maximum above `sthr=`) and the result equals
   the run without it; a receiver with fewer than `nmin=` kept

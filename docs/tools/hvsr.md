@@ -25,9 +25,12 @@ dropped, and a receiver with fewer than nmin= kept windows is
 written as zeros. The receiver's two ratios are the log-mean over
 kept windows, Konno-Ohmachi smoothed in log frequency with
 bandwidth kob= (0 leaves them alone), and combined by combine=:
-nakamura sqrt(H1^2 + H2^2)/V, geomean sqrt(H1 H2)/V, rms
-sqrt((H1^2 + H2^2)/2)/V, or max; the peak frequency is the same
-under all four. The uncertainty is the standard deviation over
+nakamura sqrt(H1^2 + H2^2)/V, the vector sum of the two ratios and
+sqrt(2) times rms; geomean sqrt(H1 H2)/V; rms sqrt((H1^2 + H2^2)/2)/V;
+or max. The modes weigh the horizontals differently, so where the
+two peak at different frequencies the combined peak can move with
+combine= (nakamura, rms and max follow the larger, geomean the
+product). The uncertainty is the standard deviation over
 kept windows of the log of the per-window combined ratio, smoothed
 the same way. Output: frequency on axis 1, the bins from fmin= to
 fmax=, receivers on axis 2, and four components on axis 3:
@@ -61,7 +64,7 @@ anything else.
 | `sthr=` | float | 2.5 | a window whose sta/lta peaks above this on any component is dropped |
 | `nmin=` | int | 5 | a receiver with fewer kept windows is written as zeros |
 | `kob=` | float | 40 | Konno-Ohmachi bandwidth; 0 disables the smoothing |
-| `combine=` | enum | nakamura | how the horizontals combine: nakamura, geomean, rms, or max |
+| `combine=` | enum | nakamura | how the horizontals combine: nakamura (the vector sum), geomean, rms, or max |
 | `keptout=` | string | `-` | where to write the kept-window count per receiver: int, n1 = receivers |
 | `taperout=` | string | `-` | where to write the tapers: float, n1 = samples, n2 = ntaper |
 | `device=` | string | auto | backend: auto runs the gpu when one is usable, else the cpu with a stderr notice; cuda requires the gpu or refuses; cpu forces the cpu path |

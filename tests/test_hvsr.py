@@ -28,7 +28,8 @@ H1 holds the tapers the tool writes to orthonormality, to the Thomson
 tridiagonal eigenproblem, to band concentration, and to scipy's dpss
 when scipy is importable. H2 runs three proportional components and
 holds every output to its closed form and to a numpy construction of
-the whole chain. H3 holds the STA/LTA rejection and the nmin= floor.
+the whole chain, then two horizontals peaking apart under every
+combine=. H3 holds the STA/LTA rejection and the nmin= floor.
 H4 holds the Konno-Ohmachi smoothing to numpy. H5 is the cpu/gpu
 agreement gate, run when the build carries the cuda backend and a
 card is visible, skipped out loud otherwise (--require-cuda makes the
@@ -288,6 +289,48 @@ def h2_known_ratio(h):
     check('H2 keptout= counts every window', np.array_equal(k, [n3] * n2), repr(k))
 
 
+def h2_combine_peaks(h):
+    '''two horizontals peaking at different frequencies: the combine
+    modes weigh them differently, so the combined peak is not the same
+    under all four; nakamura is the vector sum of the two ratios,
+    sqrt(2) times rms, and the description says so.'''
+    rng = np.random.default_rng(12)
+    n3, n2, n1 = 8, 1, 512
+    d1 = 0.01
+    f  = np.fft.rfftfreq(n1, d1)
+    g1 = 1.0 + 6.0 * np.exp(-0.5 * ((f - 10.0) / 1.5) ** 2)    # peak at 10 Hz
+    g2 = 0.1 + 2.9 * np.exp(-0.5 * ((f - 25.0) / 1.5) ** 2)    # peak at 25 Hz
+    z  = rng.standard_normal((n3, n2, n1))
+    Z  = np.fft.rfft(z, axis=-1)
+    zp = h.write('hcz.rsf', z, d1=d1)
+    p1 = h.write('hc1.rsf', np.fft.irfft(Z * g1, n=n1, axis=-1), d1=d1)
+    p2 = h.write('hc2.rsf', np.fft.irfft(Z * g2, n=n1, axis=-1), d1=d1)
+    got = {}
+    for mode in ('nakamura', 'geomean', 'rms', 'max'):
+        o = h.out()
+        h.run([zp, f'h1={p1}', f'h2={p2}', f'out={o}', f'combine={mode}',
+               'fmin=2', 'fmax=40', 'kob=0', 'sthr=1e9'])
+        got[mode] = np.array(h.read(o).array, dtype='=f8')[:, 0]
+        ax = h.read(o).axes[0]
+    fb   = ax.o + ax.d * np.arange(ax.n)
+    peak = {m: fb[np.argmax(g[0])] for m, g in got.items()}
+    nk   = got['nakamura']
+    check('H2 nakamura is the vector sum of the two ratios',
+          np.allclose(nk[0], np.sqrt(nk[1] ** 2 + nk[2] ** 2), rtol=1e-6))
+    check('H2 nakamura is sqrt(2) times rms',
+          np.allclose(nk[0], np.sqrt(2.0) * got['rms'][0], rtol=1e-6))
+    check('H2 horizontals peaking apart: the combined peak moves with '
+          'combine=', all(abs(peak[m] - 10.0) < 1.0
+                          for m in ('nakamura', 'rms', 'max')) and
+          abs(peak['geomean'] - 25.0) < 1.0, repr(peak))
+    d = json.loads(subprocess.run([h.bin, '--describe'], capture_output=True,
+                                  env=h.env, cwd=h.work).stdout)
+    desc = ' '.join(d['description'].split())
+    check('H2 the description says nakamura is the vector sum and makes '
+          'no claim of one peak', 'vector sum' in desc and
+          'same under all four' not in desc, desc[:80])
+
+
 def h3_rejection(h):
     rng = np.random.default_rng(3)
     n3, n2, n1 = 8, 2, 400
@@ -426,6 +469,7 @@ def refusals(h):
 def body(h):
     h1_tapers(h)
     h2_known_ratio(h)
+    h2_combine_peaks(h)
     h3_rejection(h)
     h4_smoothing(h)
     h5_agreement(h)

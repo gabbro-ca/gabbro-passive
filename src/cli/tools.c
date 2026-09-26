@@ -121,7 +121,8 @@ static const gb_param params_hvsr[] = {
     { "kob",      "float",  "40",
       "Konno-Ohmachi bandwidth; 0 disables the smoothing" },
     { "combine",  "enum",   "nakamura",
-      "how the horizontals combine: nakamura, geomean, rms, or max" },
+      "how the horizontals combine: nakamura (the vector sum), "
+      "geomean, rms, or max" },
     { "keptout",  "string", NULL,
       "where to write the kept-window count per receiver: int, n1 = "
       "receivers" },
@@ -148,9 +149,12 @@ static const char desc_hvsr[] =
     "written as zeros. The receiver's two ratios are the log-mean over\n"
     "kept windows, Konno-Ohmachi smoothed in log frequency with\n"
     "bandwidth kob= (0 leaves them alone), and combined by combine=:\n"
-    "nakamura sqrt(H1^2 + H2^2)/V, geomean sqrt(H1 H2)/V, rms\n"
-    "sqrt((H1^2 + H2^2)/2)/V, or max; the peak frequency is the same\n"
-    "under all four. The uncertainty is the standard deviation over\n"
+    "nakamura sqrt(H1^2 + H2^2)/V, the vector sum of the two ratios and\n"
+    "sqrt(2) times rms; geomean sqrt(H1 H2)/V; rms sqrt((H1^2 + H2^2)/2)/V;\n"
+    "or max. The modes weigh the horizontals differently, so where the\n"
+    "two peak at different frequencies the combined peak can move with\n"
+    "combine= (nakamura, rms and max follow the larger, geomean the\n"
+    "product). The uncertainty is the standard deviation over\n"
     "kept windows of the log of the per-window combined ratio, smoothed\n"
     "the same way. Output: frequency on axis 1, the bins from fmin= to\n"
     "fmax=, receivers on axis 2, and four components on axis 3:\n"
