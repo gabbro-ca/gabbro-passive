@@ -258,7 +258,7 @@ def dco_job(root, work, core):
           len(rng) == 1 and all(w in rng[0] for w in want),
           rng[0] if rng else 'no such step')
 
-    script = Path(core) / 'scripts' / 'check_commits.py'
+    script = (Path(core) / 'scripts' / 'check_commits.py').resolve()
     check('D2 the core at the pin carries scripts/check_commits.py',
           script.is_file(), str(script))
     if not script.is_file():
