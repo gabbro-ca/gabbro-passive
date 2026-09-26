@@ -129,7 +129,7 @@ doc     = "freq: the native complex spectra; time: inverse transform each block 
 name    = "maxlag"
 type    = "float"
 default = "the full lag range"
-doc     = "domain=time: keep lags within this many seconds of zero"
+doc     = "domain=time: keep lags within this many seconds of zero; past the lags the window holds it is capped, and stderr says so with the value used"
 
 [[param]]
 name    = "rms"

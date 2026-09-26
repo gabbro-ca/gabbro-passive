@@ -73,7 +73,7 @@ finished, which needs out= to be a file.
 | `eps=` | float | 1e-4 | water level of norm=decon and norm=coherency, dimensionless against the per-frequency mean master power |
 | `sym=` | bool | true | fill half the pairs by the station-swap conjugate rule where exact; inactive under norm=decon or a masters= subset |
 | `domain=` | string | freq | freq: the native complex spectra; time: inverse transform each block to a lag axis |
-| `maxlag=` | float | the full lag range | domain=time: keep lags within this many seconds of zero |
+| `maxlag=` | float | the full lag range | domain=time: keep lags within this many seconds of zero; past the lags the window holds it is capped, and stderr says so with the value used |
 | `rms=` | bool | false | also write the RMS convergence curve of the stack to rmsout= |
 | `rmsout=` | string | `-` | where rms=y writes the curve: float, one value per window count |
 | `recs=` | string | `-` | station coordinates: float, n1=2 (x, y in meters), n2=receivers; required by rotate=y, which refuses two receivers at one point |

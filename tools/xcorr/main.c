@@ -76,8 +76,14 @@ static int fail_msg(const char *msg)
     return 1;
 }
 
-/* a coordinate for a message, through the header formatter:
- * positional, never an exponent. */
+/* a number for a message, through the header formatter: positional,
+ * never an exponent. */
+static const char *num(char *buf, double v)
+{
+    if (gb_fmt_double(buf, GB_NUM_MAX, v) < 0) snprintf(buf, GB_NUM_MAX, "?");
+    return buf;
+}
+
 static const char *numf(char *buf, float v)
 {
     if (gb_fmt_float(buf, GB_NUM_MAX, v) < 0) snprintf(buf, GB_NUM_MAX, "?");
@@ -495,6 +501,11 @@ int gb_tool_xcorr(int argc, char **argv)
             int l = (int)floor(maxlag / dt + 0.5);
 
             if (l < lmax) lmax = l;
+            else if (l > lmax)
+                fprintf(stderr, "xcorr: maxlag=%s reaches past the lags "
+                        "the window holds; using maxlag=%s (%d lags each "
+                        "side of zero)\n", num(nbx, maxlag),
+                        num(nby, gb_snap(lmax * dt)), lmax);
         }
         nlag = 2 * lmax + 1;
     }

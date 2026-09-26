@@ -201,7 +201,9 @@ static const gb_param params_xcorr[] = {
       "freq: the native complex spectra; time: inverse transform "
       "each block to a lag axis" },
     { "maxlag",  "float",  "the full lag range",
-      "domain=time: keep lags within this many seconds of zero" },
+      "domain=time: keep lags within this many seconds of zero; "
+      "past the lags the window holds it is capped, and stderr says "
+      "so with the value used" },
     { "rms",     "bool",   "false",
       "also write the RMS convergence curve of the stack to rmsout=" },
     { "rmsout",  "string", NULL,

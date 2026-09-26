@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-09-26 08:04 MDT
+Updated 2026-09-26 08:05 MDT
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -28,7 +28,8 @@ and 2026-09-26 internal reviews**, each dated where it lands: the
 zero-power rule (sect. 3; anchor A11); `ellipticity` refuses a
 coherency volume and, under `side=`, a volume whose `o1` is not zero
 (sect. 8); `rotate=y` refuses two receivers at one point (sect. 3); the header
-records the window count, `xcorr_nwin=` (sect. 2).
+records the window count, `xcorr_nwin=`, and a capped `maxlag=` is
+said on stderr (sect. 2).
 
 **Corrections of 2026-09-14, from building the cpu backend the
 same day.** Recorded inline at their sections, dated, in the
@@ -139,7 +140,7 @@ Parameters, beyond the generated `device=`:
 | `eps` | float | `1e-4` | decon water level, dimensionless (sect. 3); from 2026-09-23 the coherency water level too, same meaning |
 | `sym` | bool | `y` | exploit Hermitian symmetry where exact (sect. 4) |
 | `domain` | string | `freq` | `freq`: native $C(\omega)$; `time`: inverse FFT to lags |
-| `maxlag` | float | full | `domain=time`: keep lags in $[-\tau, +\tau]$ seconds |
+| `maxlag` | float | full | `domain=time`: keep lags in $[-\tau, +\tau]$ seconds; past the lags the window holds it is capped, and from 2026-09-26 stderr says so with the value used |
 | `rms` | bool | `n` | also write the RMS convergence curve to `rmsout=` |
 | `ngpu` | int | `0` | cuda backend: devices to use, 0 = all visible |
 
@@ -366,7 +367,10 @@ Anchors, each a fixture-scale test in ci:
   `domain`, component counts 1, 3, 4, `masters=` subsets),
   against a straightforward numpy evaluation of sect. 3.
   Added 2026-09-26: `xcorr_nwin=` equals the input's window count under
-  every `norm=` and in both domains.
+  every `norm=` and in both domains; a `maxlag=` past the lags the
+  window holds (at `fft1_n=10`, 100 s and the wrap's 5 s) is capped
+  to them and stderr gives the value used, one at or inside them is
+  silent.
 - **A2, the lag convention**: a band-limited plane wave with
   known slowness across a synthetic line; the time-domain peak
   sits at $\tau = +\vec p \cdot \Delta\vec x$ with the sect. 3
