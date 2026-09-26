@@ -119,19 +119,24 @@ class harness:
 
 ## ---- numpy constructions of sect. 1 -------------------------------------
 
-def ko_smooth(y, f0, df, b):
+def ko_smooth(y, df, b, lo, hi):
+    '''Konno and Ohmachi (1998) over the whole spectrum, then cut: y
+    is every bin of the half spectrum (bin j at j df); the result is
+    bins lo..hi, each the window-weighted mean over every bin above
+    zero frequency, the weight evaluated directly at b log10(f/fc); a
+    bin at zero frequency, or b <= 0, keeps its value.'''
+    f   = df * np.arange(len(y))
+    out = y[lo:hi + 1].copy()
     if b <= 0:
-        return y.copy()
-    n = len(y)
-    f = f0 + df * np.arange(n)
-    out = y.copy()
-    for ic in range(n):
-        fc = f[ic]
+        return out
+    m = f > 0
+    for ic, fc in enumerate(f[lo:hi + 1]):
         if fc <= 0:
             continue
-        m = f > 0
         x = b * np.log10(f[m] / fc)
-        w = np.where(np.abs(x) < 1e-6, 1.0, (np.sin(x) / np.where(np.abs(x) < 1e-6, 1.0, x)) ** 4)
+        s = np.where(np.abs(x) < 1e-6, 1.0,
+                     np.sin(x) / np.where(np.abs(x) < 1e-6, 1.0, x))
+        w = s ** 4
         out[ic] = np.sum(w * y[m]) / np.sum(w)
     return out
 
@@ -177,13 +182,13 @@ def chain(z, h1, h2, tapers, d1, fmin, fmax, sta, lta, sthr, nmin, kob, mode):
     out = np.zeros((4, n2, nfreq))
     kept = np.zeros(n2, dtype=int)
     for ir in range(n2):
-        hov = np.zeros((n3, nfreq, 2))
+        hov = np.zeros((n3, nf, 2))
         valid = np.zeros(n3, dtype=bool)
         for iw in range(n3):
             spec = []
             for comp in (z, h1, h2):
                 s = np.abs(np.fft.rfft(comp[iw, ir].astype('=f8')[None, :] * tapers, axis=-1))
-                spec.append(s[:, ilo:ihi + 1])
+                spec.append(s)
             vz = np.maximum(spec[0], 1e-30)
             hov[iw, :, 0] = np.exp(np.mean(np.log(spec[1] / vz + 1e-300), axis=0))
             hov[iw, :, 1] = np.exp(np.mean(np.log(spec[2] / vz + 1e-300), axis=0))
@@ -193,17 +198,16 @@ def chain(z, h1, h2, tapers, d1, fmin, fmax, sta, lta, sthr, nmin, kob, mode):
         kept[ir] = nvalid
         if nvalid < nmin:
             continue
-        f0 = ilo * df
         a = np.exp(np.mean(np.log(hov[valid, :, 0] + 1e-300), axis=0))
         b = np.exp(np.mean(np.log(hov[valid, :, 1] + 1e-300), axis=0))
-        a = ko_smooth(a, f0, df, kob)
-        b = ko_smooth(b, f0, df, kob)
+        a = ko_smooth(a, df, kob, ilo, ihi)
+        b = ko_smooth(b, df, kob, ilo, ihi)
         c = comb(a, b)
         lsd = np.zeros(nfreq)
         if nvalid > 1:
             ## the spread of the kept windows' combined ratios about their
             ## own log-mean, bin by bin, unsmoothed
-            cw  = comb(hov[valid, :, 0], hov[valid, :, 1])
+            cw  = comb(hov[valid, ilo:ihi + 1, 0], hov[valid, ilo:ihi + 1, 1])
             lsd = np.std(np.log(cw), axis=0)
         out[0, ir] = c
         out[1, ir] = a
@@ -481,6 +485,12 @@ def h4_lnstd(h):
 
 
 def h4_smoothing(h):
+    '''Konno-Ohmachi over every bin of the spectrum, then cut to the
+    band: kob=40 on 2..40 Hz equals numpy's smoothing of the kob=0
+    log-means of the whole spectrum (a run from 0 Hz to Nyquist), cut;
+    and the review's n06, H = G(f) V with G linear, gives the same
+    values at the bins two bands share, the band edges smoothed as the
+    interior is.'''
     rng = np.random.default_rng(4)
     n3, n2, n1 = 6, 1, 256
     d1 = 0.01
@@ -488,19 +498,24 @@ def h4_smoothing(h):
     h1 = rng.standard_normal((n3, n2, n1))
     h2 = rng.standard_normal((n3, n2, n1))
     zp, p1, p2 = (h.write(f'h4{c}.rsf', a, d1=d1) for c, a in (('z', z), ('1', h1), ('2', h2)))
-    o0, o1 = h.out(), h.out()
+    o0, o1, oa = h.out(), h.out(), h.out()
     h.run([zp, f'h1={p1}', f'h2={p2}', f'out={o0}', 'fmin=2', 'fmax=40', 'kob=0',
            'sthr=1e9', 'taperout=h4tap.rsf'])
     h.run([zp, f'h1={p1}', f'h2={p2}', f'out={o1}', 'fmin=2', 'fmax=40', 'kob=40',
            'sthr=1e9'])
+    h.run([zp, f'h1={p1}', f'h2={p2}', f'out={oa}', 'fmin=0', 'fmax=50', 'kob=0',
+           'sthr=1e9'])
     g0 = np.array(h.read(o0).array, dtype='=f8')
     g1 = np.array(h.read(o1).array, dtype='=f8')
+    ga = np.array(h.read(oa).array, dtype='=f8')
     ax = h.read(o0).axes[0]
+    lo = int(round(ax.o / ax.d))
     for comp in (1, 2):
-        want = ko_smooth(g0[comp, 0], ax.o, ax.d, 40.0)
-        check(f'H4 kob=40 on component {comp} equals numpy Konno-Ohmachi of kob=0',
-              np.allclose(g1[comp, 0], want, rtol=1e-5, atol=1e-7),
-              f'max diff {np.abs(g1[comp, 0] - want).max()}')
+        want = ko_smooth(ga[comp, 0], ax.d, 40.0, lo, lo + ax.n - 1)
+        check(f'H4 kob=40 on component {comp} is numpy Konno-Ohmachi over '
+              'every bin, cut to the band',
+              np.allclose(g1[comp, 0], want, rtol=1e-6, atol=1e-8),
+              f'max rel {np.max(np.abs(g1[comp, 0] - want) / want):.3g}')
     check('H4 combined is the combination of the smoothed parts',
           np.allclose(g1[0, 0], np.sqrt(g1[1, 0] ** 2 + g1[2, 0] ** 2), rtol=1e-6))
     T = np.array(h.read('h4tap.rsf').array, dtype='=f8')
@@ -508,6 +523,31 @@ def h4_smoothing(h):
     check('H4 kob=0 equals the unsmoothed numpy chain',
           np.allclose(g0, ref, rtol=1e-5, atol=1e-7),
           f'max rel {np.abs(g0 - ref).max() / np.abs(ref).max()}')
+    ref, _, _, _ = chain(z, h1, h2, T, d1, 2.0, 40.0, 1.0, 10.0, 1e9, 5, 40.0, 'nakamura')
+    check('H4 kob=40 equals the numpy chain',
+          np.allclose(g1, ref, rtol=1e-5, atol=1e-7),
+          f'max rel {np.abs(g1 - ref).max() / np.abs(ref).max()}')
+
+    ## n06: H = G(f) V, G linear in f; the band 5..45 Hz against 1..49 Hz
+    f  = np.fft.rfftfreq(n1, d1)
+    G  = 1.0 + 3.0 * f / 50.0
+    zz = z[:, :, :]
+    hh = np.fft.irfft(np.fft.rfft(zz, axis=-1) * G, n=n1, axis=-1)
+    zq = h.write('h4gz.rsf', zz, d1=d1)
+    hq = h.write('h4gh.rsf', hh, d1=d1)
+    on, ow = h.out(), h.out()
+    for o, lo_, hi_ in ((on, 5, 45), (ow, 1, 49)):
+        h.run([zq, f'h1={hq}', f'h2={hq}', f'out={o}', 'kob=40', 'sthr=1e9',
+               f'fmin={lo_}', f'fmax={hi_}'])
+    nar, wid = h.read(on), h.read(ow)
+    fn = nar.axes[0].o + nar.axes[0].d * np.arange(nar.axes[0].n)
+    fw = wid.axes[0].o + wid.axes[0].d * np.arange(wid.axes[0].n)
+    sel = np.isin(np.round(fw, 6), np.round(fn, 6))
+    a, b = np.array(nar.array)[1, 0], np.array(wid.array)[1, 0][sel]
+    rel = np.abs(a - b) / b
+    check('H4 the band edges are smoothed as the interior: 5..45 Hz equals '
+          '1..49 Hz cut', rel.max() < 1e-6,
+          f'ends {rel[0]:.3g} {rel[-1]:.3g}, interior max {rel[1:-1].max():.3g}')
 
 
 def h5_agreement(h):

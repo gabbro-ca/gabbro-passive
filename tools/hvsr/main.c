@@ -216,20 +216,25 @@ int gb_tool_hvsr(int argc, char **argv)
 
     nf     = p.n1 / 2 + 1;
     df     = 1.0 / ((double)p.n1 * p.d1);
-    p.ilo  = (int)ceil(fmin / df - 1e-9);
+    p.olo  = (int)ceil(fmin / df - 1e-9);
     ihi    = (int)floor(fmax / df + 1e-9);
-    if (p.ilo < 0) p.ilo = 0;
+    if (p.olo < 0) p.olo = 0;
     if (ihi > nf - 1) ihi = nf - 1;
-    if (ihi < p.ilo) {
+    if (ihi < p.olo) {
         rc = fail_msg("no frequency bin lies between fmin= and fmax=");
         goto done;
     }
-    p.nfreq = ihi - p.ilo + 1;
+    p.nout = ihi - p.olo + 1;
+    /* konno-ohmachi smooths over every bin of the spectrum and the
+     * band is cut after (spec sect. 1 item 5), so under kob= the
+     * backends compute the ratios on every bin */
+    p.ilo   = p.kob > 0.0 ? 0  : p.olo;
+    p.nfreq = p.kob > 0.0 ? nf : p.nout;
 
     z      = malloc((size_t)total * sizeof *z);
     h1     = malloc((size_t)total * sizeof *h1);
     h2     = malloc((size_t)total * sizeof *h2);
-    res    = malloc((size_t)4 * (size_t)p.n2 * (size_t)p.nfreq * sizeof *res);
+    res    = malloc((size_t)4 * (size_t)p.n2 * (size_t)p.nout * sizeof *res);
     tapers = malloc((size_t)p.ntaper * (size_t)p.n1 * sizeof *tapers);
     eig    = malloc((size_t)p.ntaper * sizeof *eig);
     kept   = malloc((size_t)p.n2 * sizeof *kept);
@@ -280,7 +285,7 @@ int gb_tool_hvsr(int argc, char **argv)
         rc = gbcli_fail("hvsr", &e);
         goto done;
     }
-    oax.n = p.nfreq; oax.d = gb_snap(df); oax.o = gb_snap(p.ilo * df);
+    oax.n = p.nout; oax.d = gb_snap(df); oax.o = gb_snap(p.olo * df);
     oax.label = "Frequency"; oax.unit = "Hz";
     if (gb_axis_set(out, 1, oax, &e) != 0) { rc = gbcli_fail("hvsr", &e); goto done; }
     if (gb_ndim(fz) < 2) {
@@ -295,7 +300,7 @@ int gb_tool_hvsr(int argc, char **argv)
         gb_put_float(out, "hvsr_kob", p.kob, &e) != 0 ||
         gb_put_string(out, "hvsr_combine", comb, &e) != 0 ||
         gb_put_string(out, "hvsr_components", "combined,h1/v,h2/v,lnstd", &e) != 0 ||
-        gb_write_floats(out, res, (size_t)4 * (size_t)p.n2 * (size_t)p.nfreq, &e) < 0) {
+        gb_write_floats(out, res, (size_t)4 * (size_t)p.n2 * (size_t)p.nout, &e) < 0) {
         rc = gbcli_fail("hvsr", &e);
         goto done;
     }

@@ -57,7 +57,9 @@ it, or the window's first lta= seconds while fewer precede it. A
 window holding a NaN or an Inf sample is rejected too, and stderr
 says how many were. The receiver's two ratios are the log-mean over
 kept windows, Konno-Ohmachi smoothed in log frequency with
-bandwidth kob= (0 leaves them alone), and combined by combine=:
+bandwidth kob= (0 leaves them alone) over every bin of the
+spectrum, the band cut after, so its edges are smoothed as its
+interior is; and combined by combine=:
 nakamura sqrt(H1^2 + H2^2)/V, the vector sum of the two ratios and
 sqrt(2) times rms; geomean sqrt(H1 H2)/V; rms sqrt((H1^2 + H2^2)/2)/V;
 or max. The modes weigh the horizontals differently, so where the

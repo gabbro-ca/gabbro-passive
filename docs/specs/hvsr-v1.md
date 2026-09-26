@@ -1,6 +1,6 @@
 # Multitaper H/V spectral ratio: spec, v1
 
-Updated 2026-09-26 08:16 MDT
+Updated 2026-09-26 08:19 MDT
 
 **Status: spec, written 2026-09-16, before any code here**, per the
 spec-before-code rule, with real data holding the veto. Sources:
@@ -88,7 +88,33 @@ does it:
    of each horizontal ratio; each is then **Konno-Ohmachi
    smoothed** in log frequency with bandwidth `kob=` (40; 0
    disables), $W(f, f_c) = \big(\sin(b\log_{10}(f/f_c)) /
-   (b\log_{10}(f/f_c))\big)^4$, normalised over the output band.
+   (b\log_{10}(f/f_c))\big)^4$, ~~normalised over the output band.~~
+   **Amended 2026-09-26, 08:19 MDT** (the 2026-09-26 internal review, 4.5,
+   and the 2026-09-25 external review, 4.10): the window runs over
+   every bin of the spectrum above zero frequency and is normalised
+   over all of them, and the band is cut afterwards (Konno and
+   Ohmachi 1998 apply the window over the full spectrum):
+   $$\tilde y(f_c) = \frac{\sum_{f_j > 0} W(f_j, f_c)\, y(f_j)}
+   {\sum_{f_j > 0} W(f_j, f_c)}, \qquad
+   f_c \in [\,\texttt{fmin}, \texttt{fmax}\,].$$
+   Summed over the band alone, a bin near `fmin=` or `fmax=` was
+   smoothed with a one-sided window (0.33 and 2.34 percent at the
+   ends of a linear $G(f)$ against 0.16 inside); now the bins two
+   bands share carry the same value. Under `kob=` the backends
+   compute the per-window ratios on every bin, not only the band's.
+   The cost stays a sum over every bin for each output bin, which an
+   exact result needs; the O($n_f^2$) transcendentals are what is
+   removed: each bin's $u_j = \log_{10} f_j$ and $\sin(b u_j)$,
+   $\cos(b u_j)$ are **precomputed** once per call, the two ratios
+   share each weight, and for $|x| > 1$, $x = b(u_j - u_c)$, the
+   pair's sine is the identity
+   $\sin(bu_j)\cos(bu_c) - \cos(bu_j)\sin(bu_c)$, its rounding a few
+   ulp of $b\,|u|$ and small against $W \le x^{-4}$, while closer
+   pairs call $\sin x$ directly. No weight is dropped, so the error
+   bound is rounding alone: against a direct double evaluation the
+   smoothed values differ by at most $5 \times 10^{-15}$ relative at
+   4097 and 16385 bins for $b$ = 0.5, 40 and $10^6$. At 16385 bins,
+   one receiver, the full band: 22 s before, 0.9 s after.
 6. **The combined ratio** from the two smoothed horizontals,
    `combine=`: `nakamura` $\sqrt{H_1^2 + H_2^2}/V$ (default),
    `geomean` $\sqrt{H_1 H_2}/V$, `rms` $\sqrt{(H_1^2+H_2^2)/2}/V$,
@@ -186,6 +212,11 @@ float64 accumulation), the tapers held tighter:
 - **H4, smoothing**: `kob=0` returns the unsmoothed log-mean; a
   single-bin peak under `kob=40` spreads with the Konno-Ohmachi
   weights exactly as numpy computes them.
+  Amended 2026-09-26: `kob=40` on a band equals numpy's direct
+  Konno-Ohmachi of the `kob=0` log-means of the whole spectrum (a
+  run from 0 Hz to Nyquist), cut to the band, at `rtol=1e-6`; the
+  review's n06, $H = G(f)\,V$ with $G$ linear, gives the band
+  5..45 Hz equal to the band 1..49 Hz cut, ends included.
 - **H5, cpu/gpu agreement**: the device story's gate, `rtol=1e-4`
   over elements above $10^{-6}$ of the maximum, on three fixtures
   (small; odd $n_1$ with a rejected window and `kob=0`; wide, 40

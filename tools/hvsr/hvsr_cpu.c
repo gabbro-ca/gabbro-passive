@@ -163,39 +163,67 @@ done:
     return rc;
 }
 
-/* ---- konno-ohmachi -------------------------------------------------- */
+/* ---- konno-ohmachi --------------------------------------------------
+ * the window over every bin of the spectrum, cut to the band after
+ * (Konno and Ohmachi 1998). the cost is nout times nin pairs, as a
+ * sum over every bin must be; what is precomputed is each bin's log
+ * frequency and the sine and cosine of b times it, once per call, so
+ * a pair costs arithmetic: sin x = sin(b u_j) cos(b u_c) -
+ * cos(b u_j) sin(b u_c) for |x| > 1, where the identity's rounding
+ * (a few ulp of b |u|) is small against sin x / x; closer pairs, where
+ * it is not, call sin directly. no weight is dropped. */
 
-void hvsr_ko_smooth(double *y, int nfreq, double f0, double df, double b)
+void hvsr_ko_smooth(const double *y1, const double *y2, int nin, double f0,
+                    double df, int off, int nout, double b, double *z1,
+                    double *z2, double *work)
 {
-    double *ys;
-    int     ic, jc;
+    double *u = work, *sn = work + nin, *cs = work + 2 * (size_t)nin;
+    int     ic, j, j0 = nin;
 
-    if (b <= 0.0 || nfreq < 1) return;
-    ys = malloc((size_t)nfreq * sizeof *ys);
-    if (ys == NULL) return;
-    for (ic = 0; ic < nfreq; ic++) {
-        double fc = f0 + ic * df, wsum = 0.0, ysum = 0.0;
+    if (b <= 0.0) {
+        memcpy(z1, y1 + off, (size_t)nout * sizeof *z1);
+        memcpy(z2, y2 + off, (size_t)nout * sizeof *z2);
+        return;
+    }
+    for (j = nin - 1; j >= 0; j--) {
+        const double f = f0 + j * df;
 
-        if (fc <= 0.0) { ys[ic] = y[ic]; continue; }
-        for (jc = 0; jc < nfreq; jc++) {
-            double f = f0 + jc * df, x, wgt;
+        if (f <= 0.0) break;
+        u[j]  = log10(f);
+        sn[j] = sin(b * u[j]);
+        cs[j] = cos(b * u[j]);
+        j0    = j;
+    }
+    for (ic = 0; ic < nout; ic++) {
+        const int c = off + ic;
+        double    wsum = 0.0, s1 = 0.0, s2 = 0.0;
 
-            if (f <= 0.0) continue;
-            x = b * log10(f / fc);
+        if (c < j0) {
+            z1[ic] = y1[c];
+            z2[ic] = y2[c];
+            continue;
+        }
+        for (j = j0; j < nin; j++) {
+            const double x = b * (u[j] - u[c]);
+            double       wgt;
+
             if (fabs(x) < 1e-6) {
                 wgt = 1.0;
             } else {
-                double s = sin(x) / x;
+                double s = fabs(x) > 1.0 ? sn[j] * cs[c] - cs[j] * sn[c]
+                                         : sin(x);
 
-                wgt = s * s * s * s;
+                s  /= x;
+                s  *= s;
+                wgt = s * s;
             }
             wsum += wgt;
-            ysum += wgt * y[jc];
+            s1   += wgt * y1[j];
+            s2   += wgt * y2[j];
         }
-        ys[ic] = wsum > 0.0 ? ysum / wsum : y[ic];
+        z1[ic] = s1 / wsum;
+        z2[ic] = s2 / wsum;
     }
-    memcpy(y, ys, (size_t)nfreq * sizeof *y);
-    free(ys);
 }
 
 /* ---- the chain ------------------------------------------------------ */
@@ -311,18 +339,23 @@ void hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
                  int32_t *kept)
 {
     const int n1 = p->n1, n2 = p->n2, n3 = p->n3, nfreq = p->nfreq, ilo = p->ilo;
+    const int nout = p->nout, off = p->olo - p->ilo;
     double *csum = malloc(((size_t)n1 + 1) * sizeof *csum);
     double *h1v  = calloc((size_t)nfreq, sizeof *h1v);
     double *h2v  = calloc((size_t)nfreq, sizeof *h2v);
-    double *cmb  = calloc((size_t)nfreq, sizeof *cmb);
-    double *lsd  = calloc((size_t)nfreq, sizeof *lsd);
+    double *work = malloc((size_t)3 * (size_t)nfreq * sizeof *work);
+    double *s1v  = calloc((size_t)nout, sizeof *s1v);
+    double *s2v  = calloc((size_t)nout, sizeof *s2v);
+    double *cmb  = calloc((size_t)nout, sizeof *cmb);
+    double *lsd  = calloc((size_t)nout, sizeof *lsd);
     int    *valid = malloc((size_t)n3 * sizeof *valid);
     const float *src[3];
     int     iw, ic, comp, nvalid = 0;
 
     src[0] = p->z; src[1] = p->h1; src[2] = p->h2;
-    if (csum == NULL || h1v == NULL || h2v == NULL || cmb == NULL ||
-        lsd == NULL || valid == NULL) {
+    if (csum == NULL || h1v == NULL || h2v == NULL || work == NULL ||
+        s1v == NULL || s2v == NULL || cmb == NULL || lsd == NULL ||
+        valid == NULL) {
         kept[ir] = 0;
         goto write;                                /* zeros, said by kept */
     }
@@ -359,20 +392,21 @@ void hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
             h1v[ic] = exp(s1 / nvalid);
             h2v[ic] = exp(s2 / nvalid);
         }
-        hvsr_ko_smooth(h1v, nfreq, f0, df, p->kob);
-        hvsr_ko_smooth(h2v, nfreq, f0, df, p->kob);
-        for (ic = 0; ic < nfreq; ic++)
-            cmb[ic] = combine(h1v[ic], h2v[ic], p->combine);
+        hvsr_ko_smooth(h1v, h2v, nfreq, f0, df, off, nout, p->kob, s1v, s2v,
+                       work);
+        for (ic = 0; ic < nout; ic++)
+            cmb[ic] = combine(s1v[ic], s2v[ic], p->combine);
         /* the spread of the kept windows' combined ratios about their
          * own log-mean, bin by bin: a spread of windows, unsmoothed */
         if (nvalid > 1) {
-            for (ic = 0; ic < nfreq; ic++) {
-                double s1 = 0.0, s2 = 0.0, mn;
+            for (ic = 0; ic < nout; ic++) {
+                const size_t at = (size_t)(off + ic);
+                double       s1 = 0.0, s2 = 0.0, mn;
 
                 for (iw = 0; iw < n3; iw++) {
                     if (!valid[iw]) continue;
-                    s1 += log(combine(hov[((size_t)iw * (size_t)nfreq + (size_t)ic) * 2],
-                                      hov[((size_t)iw * (size_t)nfreq + (size_t)ic) * 2 + 1],
+                    s1 += log(combine(hov[((size_t)iw * (size_t)nfreq + at) * 2],
+                                      hov[((size_t)iw * (size_t)nfreq + at) * 2 + 1],
                                       p->combine) + 1e-300);
                 }
                 mn = s1 / nvalid;
@@ -380,8 +414,8 @@ void hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
                     double lc;
 
                     if (!valid[iw]) continue;
-                    lc  = log(combine(hov[((size_t)iw * (size_t)nfreq + (size_t)ic) * 2],
-                                      hov[((size_t)iw * (size_t)nfreq + (size_t)ic) * 2 + 1],
+                    lc  = log(combine(hov[((size_t)iw * (size_t)nfreq + at) * 2],
+                                      hov[((size_t)iw * (size_t)nfreq + at) * 2 + 1],
                                       p->combine) + 1e-300);
                     s2 += (lc - mn) * (lc - mn);
                 }
@@ -390,17 +424,20 @@ void hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
         }
     }
 write:
-    for (ic = 0; ic < nfreq; ic++) {
-        size_t o = (size_t)ir * (size_t)nfreq + (size_t)ic, plane = (size_t)n2 * (size_t)nfreq;
+    for (ic = 0; ic < nout; ic++) {
+        size_t o = (size_t)ir * (size_t)nout + (size_t)ic, plane = (size_t)n2 * (size_t)nout;
 
         out[0 * plane + o] = (float)(cmb ? cmb[ic] : 0.0);
-        out[1 * plane + o] = (float)(h1v ? h1v[ic] : 0.0);
-        out[2 * plane + o] = (float)(h2v ? h2v[ic] : 0.0);
+        out[1 * plane + o] = (float)(s1v ? s1v[ic] : 0.0);
+        out[2 * plane + o] = (float)(s2v ? s2v[ic] : 0.0);
         out[3 * plane + o] = (float)(lsd ? lsd[ic] : 0.0);
     }
     free(csum);
     free(h1v);
     free(h2v);
+    free(work);
+    free(s1v);
+    free(s2v);
     free(cmb);
     free(lsd);
     free(valid);

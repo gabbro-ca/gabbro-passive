@@ -49,8 +49,10 @@ typedef struct {
     double       d1;        /* [s] sample interval */
     int          ntaper;    /* slepian tapers */
     int          nw;        /* time-bandwidth product */
-    int          ilo;       /* first output bin */
-    int          nfreq;     /* output bins */
+    int          ilo;       /* first bin of the per-window ratios */
+    int          nfreq;     /* bins of the ratios: every bin under kob, else the output's */
+    int          olo;       /* first output bin, inside the ratios' bins */
+    int          nout;      /* output bins */
     int          sta_n;     /* [samples] short-term average */
     int          lta_n;     /* [samples] long-term average */
     double       sthr;      /* reject a window above this sta/lta */
@@ -67,24 +69,30 @@ typedef struct {
  * the thomson tridiagonal matrix descending; 0 on success */
 int hvsr_dpss(int n, int ntaper, int nw, double *tapers, double *eig);
 
-/* konno-ohmachi smoothing in place over the band of nfreq bins from
- * f0 at df, bandwidth b (b <= 0 leaves y alone) */
-void hvsr_ko_smooth(double *y, int nfreq, double f0, double df, double b);
+/* konno-ohmachi smoothing of two rows y1, y2 given on nin bins at
+ * f0 + j df, evaluated at the nout bins from index off into z1, z2:
+ * every bin above zero frequency enters every sum and the weights are
+ * normalised over all of them; an output bin at zero frequency, or
+ * b <= 0, keeps its value. work holds 3 nin doubles. */
+void hvsr_ko_smooth(const double *y1, const double *y2, int nin, double f0,
+                    double df, int off, int nout, double b, double *z1,
+                    double *z2, double *work);
 
 /* the per-window ratios of one receiver on the cpu: hov is
- * [n3][nfreq][2], the geometric mean over tapers of h1/v and h2/v;
- * 0 on success */
+ * [n3][nfreq][2] over the ratios' bins from ilo, the geometric mean
+ * over tapers of h1/v and h2/v; 0 on success */
 int hvsr_ratios_cpu(const hvsr_plan *p, const double *tapers, int ir,
                     double *hov, char *msg, size_t msgn);
 
 /* the rest of the chain for one receiver, shared by both backends:
- * sta/lta rejection, the log-mean over kept windows, konno-ohmachi,
- * the combine, the log std; writes the receiver's four rows of out
- * ([4][n2][nfreq]), kept[ir], and p->nonfin[ir] when it is set */
+ * sta/lta rejection, the log-mean over kept windows, konno-ohmachi
+ * over the ratios' bins cut to the output's, the combine, the log
+ * std; writes the receiver's four rows of out ([4][n2][nout]),
+ * kept[ir], and p->nonfin[ir] when it is set */
 void hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
                  int32_t *kept);
 
-/* the whole chain on the cpu: out is [4][n2][nfreq] (combined, h1/v,
+/* the whole chain on the cpu: out is [4][n2][nout] (combined, h1/v,
  * h2/v, log std), kept is [n2]; 0 on success, else msg says why */
 int hvsr_cpu_run(const hvsr_plan *p, const double *tapers, float *out,
                  int32_t *kept, char *msg, size_t msgn);
