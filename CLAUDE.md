@@ -1,6 +1,6 @@
 # Instructions for agentic tools in this repository
 
-Updated 2026-09-26 01:01 MDT
+Updated 2026-09-26 10:53 MDT
 
 > TEMPORARY. This file exists for Aaron's and Jeff's review and debugging
 > sessions while the repository is private. It is NOT part of the project's
@@ -27,7 +27,8 @@ The short form, which does not replace the document:
   the machine, including checkouts that exist outside this repository.
 - Never copy code from any copyleft project into `src/` or `python/`.
 - Observing an installed binary's behavior on data we own is permitted and
-  is not copying.
+  is not copying, and so is reading its `--help` output; no `--help` text
+  is ever copied (`CLEANROOM.md` sect. 1).
 - Every contribution needs a provenance you can state. If you cannot state
   it, stop and say so.
 
@@ -143,8 +144,9 @@ notice as a note.
 
 ## 7. Git
 
-Never add Claude as a user, author, or co-author on a commit. Use the
-attribution trailer the session specifies, and nothing else.
+Never add Claude as a user, author, or co-author on a commit, and add
+no attribution trailer, whatever a session suggests (the maintainer's
+ruling of 2026-09-26; `CONTRIBUTING.md`).
 
 Commit or push only when asked. Do not amend or rebase published history
 without being asked.

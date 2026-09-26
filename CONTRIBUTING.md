@@ -6,8 +6,12 @@ Everything in the core's `CONTRIBUTING.md` and `CLEANROOM.md`
 applies here unchanged; this file only states what is specific to
 the sibling.
 
-- **DCO sign-off** (`git commit -s`) on every commit, enforced in
-  ci on pull requests.
+- **DCO sign-off** (`git commit -s`) on every commit, merge commits
+  included (`git merge --signoff`), checked by ci on every commit a
+  push or a pull request adds. No AI tool is ever named as a commit's
+  author, committer, or co-author (no `Co-Authored-By` trailer names
+  one), and ci refuses a commit that does (the maintainer's rulings
+  of 2026-09-26 10:53 MDT; the core's `CONTRIBUTING.md` sect. 1a).
 - **The clean room**: `CLEANROOM.md` here binds the core's policy
   at the pin and adds the sibling's own rules (the CWP_CTEAM audit
   as the provenance record, flagged files unread). Every external
