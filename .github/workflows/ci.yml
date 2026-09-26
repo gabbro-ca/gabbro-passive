@@ -46,7 +46,12 @@ jobs:
     name: policy gates at the core pin
     runs-on: [self-hosted, Linux]
     steps:
+      ## full history: the header gate dates each file from this
+      ## tree's git log, and a shallow checkout would shift every
+      ## month to today's.
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - name: read the core pin
         id: pin
@@ -60,11 +65,30 @@ jobs:
           path: build-core
           token: ${{ secrets.CORE_READ_TOKEN || github.token }}
 
+      ## the sha the pin resolved to, in the log of every job: a moved
+      ## tag is then visible (the 2026-09-26 review, c04).
+      - name: the core the gates ran at
+        run: git -C build-core rev-parse HEAD
+
+      ## all eight of the core's gates (ADR 0014: a sibling cannot run
+      ## stale gates), each through the core script's --root (c03).
       - name: SPDX and provenance headers, the core's gate
         run: python3 build-core/scripts/check_provenance.py --root .
 
       - name: no m8r-shaped identifiers, the core's gate
         run: python3 build-core/scripts/check_no_m8r.py --root .
+
+      - name: uniform file headers, months true to git, the core's gate
+        run: python3 build-core/scripts/stamp_headers.py --root . --check
+
+      - name: no hardcoded project name, the core's gate
+        run: python3 build-core/scripts/check_hardcoded_name.py --root .
+
+      - name: documentation coverage, the core's gate
+        run: python3 build-core/scripts/check_docs.py --root .
+
+      - name: vendored code matches its manifests, the core's gate
+        run: python3 build-core/scripts/check_third_party.py --root .
 
   build-and-anchors:
     name: build at the core pin, run the anchors
@@ -87,6 +111,9 @@ jobs:
           path: build-core
           fetch-depth: 0
           token: ${{ secrets.CORE_READ_TOKEN || github.token }}
+
+      - name: the core the build ran at
+        run: git -C build-core rev-parse HEAD
 
       ## the registry must match the tool.toml files, the same gate
       ## the core runs on itself, through the core's codegen --root.
@@ -132,6 +159,9 @@ jobs:
           path: build-core
           fetch-depth: 0
           token: ${{ secrets.CORE_READ_TOKEN || github.token }}
+
+      - name: the core the agreement gate ran at
+        run: git -C build-core rev-parse HEAD
 
       - name: the toolchain and the card are present
         run: nvcc --version && nvidia-smi -L
