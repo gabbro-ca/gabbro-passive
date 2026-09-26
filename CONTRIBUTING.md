@@ -1,5 +1,7 @@
 # Contributing to gabbro-passive
 
+Updated 2026-09-26 11:21 MDT
+
 Everything in the core's `CONTRIBUTING.md` and `CLEANROOM.md`
 applies here unchanged; this file only states what is specific to
 the sibling.
@@ -14,7 +16,11 @@ the sibling.
 - **The core pin** (`meta/CORE_PIN`) is bumped deliberately, in its
   own commit, with the reason in the message. A tooling fix in the
   core reaches this repo only through a bump, which is what keeps
-  the gates and the library versioned together (ADR 0014).
+  the gates and the library versioned together (ADR 0014). The file
+  is one line, the tag and the full sha it resolves to; a bump
+  writes both, the sha from `git rev-parse <tag>^{commit}` in the
+  core, and `make core-pin CORE=<the core at that sha>` passes
+  before the commit, as it must in every ci job.
 - **Spec before code.** A kernel lands after its spec: the analytic
   or reference case, the tolerance, and the cpu/gpu agreement gate,
   written first. A tool without an executable example does not
