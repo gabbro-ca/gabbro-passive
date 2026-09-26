@@ -268,3 +268,18 @@ confirms them or adds what the record does not show.
              every number is the session's own computation.
 - copied?:   no; no Madagascar source, selfdoc, wiki or binary was
              consulted, and no file under ~/CWP_CTEAM was opened.
+
+### examples/wa_dnr/README.md (the reference curve above 6 Hz, traced)
+- source:    no external source. In the tree and the core's:
+             tools/pickpanel/tool.toml (the corridor walk and its
+             noise-floor warning), tools/dispersion/tool.toml (the
+             phase-shift sum of Park, Miller and Xia (1998), which
+             it cites, recomputed with numpy in scratch) and
+             tools/offgather/tool.toml; make_synthetic.py and ci.json
+             here (the synthetic's band).
+- consulted: 2026-09-26, 15:20 MDT
+- by:        aaronjgirard, through an agentic session
+- what:      why the reference leaves $c(f)$ above 6 Hz; every number
+             is the session's own computation on the flow's outputs.
+- copied?:   no; no Madagascar source, selfdoc, wiki or binary was
+             consulted, and no file under ~/CWP_CTEAM was opened.
