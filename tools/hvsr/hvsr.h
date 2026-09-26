@@ -60,6 +60,7 @@ typedef struct {
     const float *z;         /* [n3][n2][n1] */
     const float *h1;
     const float *h2;
+    int32_t     *nonfin;    /* [n2] windows rejected for a NaN or Inf, or NULL */
 } hvsr_plan;
 
 /* the tapers: ntaper rows of n samples, unit energy, eigenvalues of
@@ -79,7 +80,7 @@ int hvsr_ratios_cpu(const hvsr_plan *p, const double *tapers, int ir,
 /* the rest of the chain for one receiver, shared by both backends:
  * sta/lta rejection, the log-mean over kept windows, konno-ohmachi,
  * the combine, the log std; writes the receiver's four rows of out
- * ([4][n2][nfreq]) and kept[ir] */
+ * ([4][n2][nfreq]), kept[ir], and p->nonfin[ir] when it is set */
 void hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
                  int32_t *kept);
 

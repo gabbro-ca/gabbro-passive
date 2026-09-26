@@ -402,6 +402,50 @@ def h3_stalta_early(h):
           f'{kept} vs {want}')
 
 
+def h3_nonfinite(h):
+    '''a window holding a NaN or an Inf sample is not a quiet window:
+    the gate rejects it, keptout= counts it out, stderr says how many,
+    and the receiver equals the run without it.'''
+    rng = np.random.default_rng(13)
+    n3, n2, n1 = 8, 2, 400
+    d1  = 0.01
+    z   = rng.standard_normal((n3, n2, n1))
+    h1  = rng.standard_normal((n3, n2, n1))
+    h2  = rng.standard_normal((n3, n2, n1))
+    z[2, 0, 17]   = np.nan
+    h1[5, 1, 300] = np.inf
+    h2[6, 1, 3]   = -np.inf
+    zp, p1, p2 = (h.write(f'h3n{c}.rsf', a, d1=d1)
+                  for c, a in (('z', z), ('1', h1), ('2', h2)))
+    o = h.out()
+    args = ['fmin=1', 'fmax=40', 'sta=0.1', 'lta=1', 'sthr=1e9', 'kob=0']
+    r = h.run([zp, f'h1={p1}', f'h2={p2}', f'out={o}',
+               'keptout=h3nkept.rsf'] + args, expect_fail=True)
+    check('H3 non-finite samples: exit 0', r.returncode == 0,
+          r.stderr.decode()[-200:])
+    if r.returncode != 0:
+        return
+    got  = np.array(h.read(o).array, dtype='=f8')
+    kept = np.array(h.read('h3nkept.rsf').array)
+    check('H3 a window holding a NaN or Inf is rejected and counted out',
+          np.array_equal(kept, [n3 - 1, n3 - 2]), repr(kept))
+    check('H3 and the output is finite', np.all(np.isfinite(got)),
+          f'{np.count_nonzero(~np.isfinite(got))} non-finite')
+    check('H3 and stderr says how many',
+          b'3 windows' in r.stderr and b'NaN or Inf' in r.stderr,
+          r.stderr.decode())
+    for ir, drop in ((0, [2]), (1, [5, 6])):
+        keep = np.setdiff1d(np.arange(n3), drop)
+        sub  = [h.write(f'h3n{ir}{c}.rsf', a[keep][:, ir:ir + 1], d1=d1)
+                for c, a in (('z', z), ('1', h1), ('2', h2))]
+        o2 = h.out()
+        h.run([sub[0], f'h1={sub[1]}', f'h2={sub[2]}', f'out={o2}'] + args)
+        ref = np.array(h.read(o2).array, dtype='=f8')[:, 0]
+        check(f'H3 receiver {ir} equals the run without its bad windows',
+              np.allclose(got[:, ir], ref, rtol=1e-6, atol=1e-7),
+              f'max diff {np.max(np.abs(got[:, ir] - ref))}')
+
+
 def h4_smoothing(h):
     rng = np.random.default_rng(4)
     n3, n2, n1 = 6, 1, 256
@@ -506,6 +550,7 @@ def body(h):
     h2_combine_peaks(h)
     h3_rejection(h)
     h3_stalta_early(h)
+    h3_nonfinite(h)
     h4_smoothing(h)
     h5_agreement(h)
     refusals(h)

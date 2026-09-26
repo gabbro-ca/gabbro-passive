@@ -77,7 +77,7 @@ int gb_tool_hvsr(int argc, char **argv)
     gb_file    *kf = NULL, *tf = NULL;
     float      *z = NULL, *h1 = NULL, *h2 = NULL, *res = NULL, *tapf = NULL;
     double     *tapers = NULL, *eig = NULL;
-    int32_t    *kept = NULL;
+    int32_t    *kept = NULL, *nonfin = NULL;
     hvsr_plan   p;
     gb_axis     ax1, ax2, ax3, oax;
     const char *p1, *p2, *comb, *kpath, *tpath;
@@ -215,15 +215,16 @@ int gb_tool_hvsr(int argc, char **argv)
     tapers = malloc((size_t)p.ntaper * (size_t)p.n1 * sizeof *tapers);
     eig    = malloc((size_t)p.ntaper * sizeof *eig);
     kept   = malloc((size_t)p.n2 * sizeof *kept);
+    nonfin = calloc((size_t)p.n2, sizeof *nonfin);
     if (z == NULL || h1 == NULL || h2 == NULL || res == NULL ||
-        tapers == NULL || eig == NULL || kept == NULL) {
+        tapers == NULL || eig == NULL || kept == NULL || nonfin == NULL) {
         rc = fail_msg("out of memory");
         goto done;
     }
     if ((rc = read_all(fz, z,  total, "the vertical", &e)) != 0) goto done;
     if ((rc = read_all(f1, h1, total, "h1=", &e)) != 0) goto done;
     if ((rc = read_all(f2, h2, total, "h2=", &e)) != 0) goto done;
-    p.z = z; p.h1 = h1; p.h2 = h2;
+    p.z = z; p.h1 = h1; p.h2 = h2; p.nonfin = nonfin;
 
     if (hvsr_dpss(p.n1, p.ntaper, p.nw, tapers, eig) != 0) {
         rc = fail_msg("the tapers did not converge");
@@ -239,6 +240,19 @@ int gb_tool_hvsr(int argc, char **argv)
     if (k != 0) {
         rc = fail_msg(msg);
         goto done;
+    }
+    {
+        int64_t nbad = 0;
+        int     nrec = 0, ir;
+
+        for (ir = 0; ir < p.n2; ir++) {
+            nbad += nonfin[ir];
+            nrec += nonfin[ir] > 0;
+        }
+        if (nbad > 0)
+            fprintf(stderr, "hvsr: rejected %lld window%s holding a NaN or "
+                    "Inf sample, on %d receiver%s\n", (long long)nbad,
+                    nbad == 1 ? "" : "s", nrec, nrec == 1 ? "" : "s");
     }
 
     out = gb_open_write(gbcli_output(&a, 1), &e);
@@ -313,6 +327,7 @@ done:
     free(tapers);
     free(eig);
     free(kept);
+    free(nonfin);
     free(tapf);
     gb_close(fz, &e);
     gb_close(f1, &e);

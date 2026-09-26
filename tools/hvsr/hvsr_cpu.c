@@ -211,7 +211,8 @@ static double combine(double a, double b, int mode)
 }
 
 /* the largest short-term over long-term average of |x| over the
- * window, or a negative number when the long term ever vanishes. the
+ * window, -1 when the long term ever vanishes, -2 when a sample is
+ * not finite (a NaN or an Inf is not a quiet window). the
  * sweep starts at the first full STA (Allen 1978; Withers and others
  * 1998), so no sample is out of its reach: the STA is the sta_n
  * samples ending at i, the LTA the lta_n ending at i or, while fewer
@@ -225,7 +226,10 @@ static double stalta_max(const float *x, int n, int sta_n, int lta_n,
 
     if (n < lta_n) return -1.0;
     csum[0] = 0.0;
-    for (i = 0; i < n; i++) csum[i + 1] = csum[i] + fabs((double)x[i]);
+    for (i = 0; i < n; i++) {
+        if (!isfinite(x[i])) return -2.0;
+        csum[i + 1] = csum[i] + fabs((double)x[i]);
+    }
     for (i = sta_n; i <= n; i++) {
         const int e   = i > lta_n ? i : lta_n;
         double    lta = (csum[e] - csum[e - lta_n]) / lta_n;
@@ -322,7 +326,9 @@ void hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
         kept[ir] = 0;
         goto write;                                /* zeros, said by kept */
     }
-    /* sta/lta rejection on every component */
+    /* sta/lta rejection on every component; a window holding a NaN
+     * or an Inf is rejected and counted apart */
+    if (p->nonfin != NULL) p->nonfin[ir] = 0;
     for (iw = 0; iw < n3; iw++) {
         size_t base = ((size_t)iw * (size_t)n2 + (size_t)ir) * (size_t)n1;
         double rmax = 0.0, r;
@@ -330,11 +336,12 @@ void hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
 
         for (comp = 0; comp < 3 && !bad; comp++) {
             r = stalta_max(src[comp] + base, n1, p->sta_n, p->lta_n, csum);
-            if (r < 0.0) bad = 1;
+            if (r < 0.0) bad = r < -1.5 ? 2 : 1;
             else if (r > rmax) rmax = r;
         }
         valid[iw] = (!bad && rmax <= p->sthr) ? 1 : 0;
         nvalid   += valid[iw];
+        if (bad == 2 && p->nonfin != NULL) p->nonfin[ir]++;
     }
     kept[ir] = nvalid;
     if (nvalid >= p->nmin) {

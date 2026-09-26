@@ -1,6 +1,6 @@
 # Multitaper H/V spectral ratio: spec, v1
 
-Updated 2026-09-26 08:10 MDT
+Updated 2026-09-26 08:12 MDT
 
 **Status: spec, written 2026-09-16, before any code here**, per the
 spec-before-code rule, with real data holding the veto. Sources:
@@ -69,6 +69,13 @@ does it:
    to the samples before $i$ instead would hold the STA inside it, the
    ratio at most $i/n_{sta}$, so a spike in the first
    $(s_{thr} - 1)\,n_{sta}$ samples could still never trip the gate.
+   **Amended 2026-09-26, 08:12 MDT** (the 2026-09-25 external review,
+   4.7): a window holding a NaN or an Inf sample on any component is
+   not a quiet window, and the gate rejects it; the NaN compared false
+   against `sthr=` and was kept, so one NaN sample made the receiver
+   NaN and one Inf made its ratio vanish, with exit 0. Such windows
+   leave `keptout=` like any rejected window, and stderr gives their
+   count and the receivers they sat on.
 5. **The receiver-level ratio**: the log-mean over kept windows
    of each horizontal ratio; each is then **Konno-Ohmachi
    smoothed** in log frequency with bandwidth `kob=` (40; 0
@@ -143,6 +150,10 @@ float64 accumulation), the tapers held tighter:
   395 of a 400-sample window (`sta` 10 samples, `lta` 100) drops
   that window, and the kept counts equal a numpy gate written from
   the sentence of sect. 1 item 4.
+  Added 2026-09-26: a NaN on the vertical of one window and an Inf and
+  a $-$Inf on the horizontals of two others are rejected and counted
+  out of `keptout=`, stderr says "3 windows", the output is finite,
+  and each receiver equals the run without its bad windows.
 - **H4, smoothing**: `kob=0` returns the unsmoothed log-mean; a
   single-bin peak under `kob=40` spreads with the Konno-Ohmachi
   weights exactly as numpy computes them.

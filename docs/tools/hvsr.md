@@ -24,7 +24,9 @@ ratios. A window whose short-term over long-term average of |x|
 dropped, and a receiver with fewer than nmin= kept windows is
 written as zeros. The ratio is taken at every sample where the STA
 fits, from the window's start: the LTA is the lta= seconds before
-it, or the window's first lta= seconds while fewer precede it. The receiver's two ratios are the log-mean over
+it, or the window's first lta= seconds while fewer precede it. A
+window holding a NaN or an Inf sample is rejected too, and stderr
+says how many were. The receiver's two ratios are the log-mean over
 kept windows, Konno-Ohmachi smoothed in log frequency with
 bandwidth kob= (0 leaves them alone), and combined by combine=:
 nakamura sqrt(H1^2 + H2^2)/V, the vector sum of the two ratios and
