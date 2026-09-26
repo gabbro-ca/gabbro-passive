@@ -160,6 +160,11 @@ jobs:
       - name: the examples run
         run: make examples
 
+      ## the core's review fixtures for xcorr, ellipticity and hvsr:
+      ## each tool against an analytic answer, not its own loop.
+      - name: the review's independent fixtures agree
+        run: make fixtures
+
       ## the flows under examples/, through the core's gate: each run
       ## in a copy, held to its check.py, planned idle, and rerun
       ## apart by gb repro (examples/README.md, which has the timings:

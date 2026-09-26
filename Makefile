@@ -138,7 +138,7 @@ BIN  = $(BUILD)/$(CLI_PREFIX)passive
 LINK = $(TOOL_NAMES:%=$(BUILD)/$(CLI_PREFIX)%)
 
 .PHONY: all gen check core-pin test agreement core-tools examples \
-        exampleflows clean
+        exampleflows fixtures clean
 
 all: $(BIN) $(LINK)
 
@@ -247,6 +247,17 @@ FLOW_GATE = PATH="$(abspath $(BUILD)):$$PATH" $(PYTHON) -B \
 exampleflows: all core-tools
 	@$(FLOW_GATE) --self-test
 	@$(FLOW_GATE) --flows examples
+
+## the core's 2026-09-26 review sect. 4.9: an independent line for the
+## transcribed references of xcorr (A1, A6), ellipticity (E2) and hvsr
+## (H2, H4). the review's fixtures f18 to f20 hold each tool to an
+## analytic answer; they run from the core checkout at the pin.
+FIXTURES = $(CORE)/tests/reviews/2026-09-26/numerics
+fixtures: all core-tools
+	@for f in $(FIXTURES)/f18_*.py $(FIXTURES)/f19_*.py $(FIXTURES)/f20_*.py; do \
+	    $(PYTHON) -B $$f --build $(CORE)/build-make --passive $(BUILD) \
+	        || exit 1; done
+	@echo "fixtures: f18 to f20 agree with their tools"
 
 clean:
 	rm -rf $(BUILD)
