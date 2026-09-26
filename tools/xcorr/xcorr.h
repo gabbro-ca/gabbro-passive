@@ -68,11 +68,11 @@ typedef int (*xcorr_sink)(void *ctx, int b, int mi, const double *row);
 
 /* the per-window normalization (spec sect. 3): the raw product, the
  * product over the master's power (deconvolution), or the product
- * over both amplitude spectra (cross-coherency). */
+ * over both amplitude spectra (per-window whitening). */
 enum {
-    XCORR_NORM_NONE      = 0,
-    XCORR_NORM_DECON     = 1,
-    XCORR_NORM_COHERENCY = 2
+    XCORR_NORM_NONE   = 0,
+    XCORR_NORM_DECON  = 1,
+    XCORR_NORM_WHITEN = 2
 };
 
 typedef struct {

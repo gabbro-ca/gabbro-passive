@@ -411,22 +411,26 @@ def refusals(h, rng):
                             keys={'xcorr_decon': 1})
     refused('a deconvolved volume', [p], 'decon')
 
-    ## norm=coherency divides every window by both amplitude spectra, so
-    ## the blocks carry phase alone and the ratio would read one.
+    ## norm=whiten divides every window by both amplitude spectra, so
+    ## the blocks carry phase alone and the ratio would read one; a
+    ## volume written before the rename of 2026-09-26 says coherency.
+    p, _, _ = blocks_volume(h, rng, 'rwh.rsf', NINE,
+                            keys={'xcorr_norm': 'whiten'})
+    refused('a whitened volume', [p], 'norm=whiten')
     p, _, _ = blocks_volume(h, rng, 'rcoh.rsf', NINE,
                             keys={'xcorr_norm': 'coherency'})
-    refused('a coherency volume', [p], 'norm=coherency')
+    refused('a volume from before the rename', [p], 'norm=coherency')
     xs    = [0.0, 40.0, 95.0]                             # [m]
     psi   = np.deg2rad(30.0)
     X, _  = synthetic(rng, psi, xs, np.ones((3, 9)), np.ones((4, 9)), 4, 16,
                       vel=7.0)
-    paths = [h.write(f'rcoh{c}.rsf', X[i], keys={'fft1_n': 16})
+    paths = [h.write(f'rwh{c}.rsf', X[i], keys={'fft1_n': 16})
              for i, c in enumerate('NEZ')]
-    rp    = h.write('rcohrecs.rsf', line_of(xs, psi))
-    h.run(paths + ['rotate=y', f'recs={rp}', 'norm=coherency',
-                   'out=rcohc.rsf', 'device=cpu'], tool=h.xcorr)
-    refused('xcorr norm=coherency through the pair', ['rcohc.rsf'],
-            'norm=coherency')
+    rp    = h.write('rwhrecs.rsf', line_of(xs, psi))
+    h.run(paths + ['rotate=y', f'recs={rp}', 'norm=whiten',
+                   'out=rwhc.rsf', 'device=cpu'], tool=h.xcorr)
+    refused('xcorr norm=whiten through the pair', ['rwhc.rsf'],
+            'norm=whiten')
 
     miss = NINE.copy()
     miss[miss.index('RZ')] = 'RQ'

@@ -28,7 +28,7 @@ A1 holds the cpu backend to an independent numpy construction of the
 spec's sect. 3 math over the parameter grid; A2 pins the lag sign
 with a plane wave; A3 the rotation; A4 the involution and the sym
 shortcut; A5 rides A1's decon cells; A6 the RMS curve; A9 the
-master batches; A10 the coherency estimator; A11 the zero-power
+master batches; A10 per-window whitening; A11 the zero-power
 rule of both estimators. A7 is the cpu/gpu
 agreement gate: it runs when the build carries the cuda backend and
 a card is visible, and says out loud when it skips, so the suite
@@ -105,7 +105,7 @@ def rotated(X, c, theta, rotate):
 def per_window(v, den):
     '''a window's normalized product: v over den where den is above
     zero; where it vanishes the window had no power at that bin in the
-    master (and, under coherency, none in the receiver) and the
+    master (and, under whitening, none in the receiver) and the
     reference power is zero too, so the window adds nothing there
     (spec sect. 3, the zero-power rule).'''
     live = den > 0
@@ -116,7 +116,7 @@ def reference(X, recs=None, masters=None, rotate=False, dtheta=0.0,
               decon=False, eps=1e-4, norm=None):
     '''X: list of (nwin, nr, nfreq) complex arrays, one per
     component. returns (nblocks, nm, nr, nfreq) complex128. norm is
-    none, decon, or coherency (spec sect. 3); decon=True is the
+    none, decon, or whiten (spec sect. 3); decon=True is the
     older spelling of norm='decon'.'''
     ncomp = len(X)
     nwin, nr, nfreq = X[0].shape
@@ -154,7 +154,7 @@ def reference(X, recs=None, masters=None, rotate=False, dtheta=0.0,
                     v = Xm[i] * np.conj(Xr[j])
                     if norm == 'decon':
                         v = per_window(v, np.abs(Xm[i]) ** 2 + eps * pref[i])
-                    elif norm == 'coherency':
+                    elif norm == 'whiten':
                         v = per_window(v, np.abs(Xm[i]) * np.abs(Xr[j]) +
                                        eps * np.sqrt(pref[i] * pref[j]))
                     acc[i * ncomp + j, mi, r, :] = v.sum(axis=0)
@@ -186,7 +186,7 @@ def reference_rms(X, masters=None, decon=False, eps=1e-4, norm=None):
         if norm == 'decon':
             v = per_window(v, np.abs(Z[w, masters, None, :]) ** 2 +
                            eps * pref)
-        elif norm == 'coherency':
+        elif norm == 'whiten':
             v = per_window(v, np.abs(Z[w, masters, None, :]) *
                            np.abs(Z[w, None, :, :]) + eps * pref)
         S += v
@@ -305,11 +305,11 @@ def body(h):
         paths = [h.write(f'c{ncomp}{c}.rsf', X[c], d1=df,
                          keys={'fft1_n': ntime}) for c in range(ncomp)]
         grid  = [dict()]
-        grid += [dict(decon=True), dict(norm='coherency')]
+        grid += [dict(decon=True), dict(norm='whiten')]
         if ncomp >= 3:
             grid += [dict(rotate=True), dict(rotate=True, decon=True),
                      dict(rotate=True, dtheta=15.0),
-                     dict(rotate=True, norm='coherency')]
+                     dict(rotate=True, norm='whiten')]
         for g in grid:
             argv = list(paths)
             o    = h.out()
@@ -347,7 +347,7 @@ def body(h):
     ## the header records the window count, so the amplitude of a stack
     ## (a sum over windows) can be read from the file, in every mode.
     for argv, tag in (([], 'none'), (['norm=decon'], 'decon'),
-                      (['norm=coherency'], 'coherency'),
+                      (['norm=whiten'], 'whiten'),
                       (['domain=time'], 'time')):
         o = h.out()
         h.run([p, f'out={o}'] + argv)
@@ -647,8 +647,8 @@ def body(h):
             (p3, ['rotate=y', f'recs={rpath}', 'sym=n'], 'three no sym'),
             (p3, ['rotate=y', f'recs={rpath}', 'decon=y', 'eps=1e-3'],
              'three decon'),
-            (p3, ['rotate=y', f'recs={rpath}', 'norm=coherency', 'eps=1e-3'],
-             'three coherency'),
+            (p3, ['rotate=y', f'recs={rpath}', 'norm=whiten', 'eps=1e-3'],
+             'three whiten'),
             (p3, ['domain=time', 'rms=y', 'rmsout=b_rms1.rsf'],
              'three time rms')]:
         o1 = h.out()
@@ -677,7 +677,7 @@ def body(h):
           r.returncode != 0 and b'name out= a file' in r.stderr,
           r.stderr.decode())
 
-    ## ---- A10: coherency ------------------------------------------
+    ## ---- A10: whitening ------------------------------------------
     ## windows of known amplitude and phase, the amplitudes over
     ## three decades: the stack is the sum of the unit-magnitude
     ## cross-phases, whatever the amplitudes were, at a water level
@@ -689,12 +689,12 @@ def body(h):
     ph  = np.angle(Xc.astype(np.complex128))
     p   = h.write('a10.rsf', Xc, d1=df, keys={'fft1_n': ntime})
     o   = h.out()
-    h.run([p, f'out={o}', 'norm=coherency', 'eps=1e-12'])
+    h.run([p, f'out={o}', 'norm=whiten', 'eps=1e-12'])
     want = np.sum(np.exp(1j * (ph[:, :, None, :] - ph[:, None, :, :])),
                   axis=0)[None]
     close('A10 the stack is the sum of unit cross-phases', h.read(o), want)
     close('A10 and equals the numpy reference', h.read(o),
-          reference([Xc], norm='coherency', eps=1e-12))
+          reference([Xc], norm='whiten', eps=1e-12))
     ## a station 2^10 times louder (exact in float32) changes nothing.
     ## the water level is a fraction of the mean level, which the
     ## loud station raises by 2^20 / 3, so eps sits far below the
@@ -704,18 +704,18 @@ def body(h):
     Xl[:, 1, :] *= 1024.0
     p2 = h.write('a10loud.rsf', Xl, d1=df, keys={'fft1_n': ntime})
     o2 = h.out()
-    h.run([p2, f'out={o2}', 'norm=coherency', 'eps=1e-20'])
+    h.run([p2, f'out={o2}', 'norm=whiten', 'eps=1e-20'])
     close('A10 amplitude is removed', h.read(o2), want)
     close('A10 and the loud run equals the numpy reference', h.read(o2),
-          reference([Xl], norm='coherency', eps=1e-20))
+          reference([Xl], norm='whiten', eps=1e-20))
     ## one window: unit magnitude at every frequency and pair.
     p1 = h.write('a10one.rsf', Xc[:1], d1=df, keys={'fft1_n': ntime})
     o1 = h.out()
-    h.run([p1, f'out={o1}', 'norm=coherency', 'eps=1e-12'])
+    h.run([p1, f'out={o1}', 'norm=whiten', 'eps=1e-12'])
     close('A10 one window stacks to unit magnitude',
           np.abs(h.read(o1)), np.ones((1, nr, nr, nfreq)))
 
-    ## the involution holds under coherency (the denominator is
+    ## the involution holds under whitening (the denominator is
     ## symmetric in the pair), so the shortcut runs and equals the
     ## brute force; the header says it ran.
     X3    = fixture(rng, 3, nwin=4, nr=4, ntime=ntime)
@@ -724,26 +724,26 @@ def body(h):
     on  = h.out()
     oy  = h.out()
     h.run(paths + [f'out={on}', 'rotate=y', f'recs={rpath}',
-                   'norm=coherency', 'eps=1e-3', 'sym=n'])
+                   'norm=whiten', 'eps=1e-3', 'sym=n'])
     h.run(paths + [f'out={oy}', 'rotate=y', f'recs={rpath}',
-                   'norm=coherency', 'eps=1e-3', 'sym=y'])
-    close('A10 sym=y equals the brute force under coherency',
+                   'norm=whiten', 'eps=1e-3', 'sym=y'])
+    close('A10 sym=y equals the brute force under whitening',
           h.read(oy), h.read(on))
     hdr = h.rsf.RsfFile(h.work / oy).header
-    check('A10 the shortcut ran under coherency',
-          hdr.get('xcorr_sym') == '1' and hdr.get('xcorr_norm') == 'coherency'
+    check('A10 the shortcut ran under whitening',
+          hdr.get('xcorr_sym') == '1' and hdr.get('xcorr_norm') == 'whiten'
           and hdr.get('xcorr_decon') == '0', str(hdr))
     close('A10 sym=n equals the numpy reference', h.read(on),
-          reference(X3, recs=recs, rotate=True, norm='coherency', eps=1e-3))
+          reference(X3, recs=recs, rotate=True, norm='whiten', eps=1e-3))
 
-    ## the RMS curve under coherency.
+    ## the RMS curve under whitening.
     X  = fixture(rng, 1, nwin=12, nr=3, ntime=ntime)
     p  = h.write('a10rms.rsf', X[0], d1=df, keys={'fft1_n': ntime})
     o  = h.out()
-    h.run([p, f'out={o}', 'norm=coherency', 'eps=1e-3', 'rms=y',
+    h.run([p, f'out={o}', 'norm=whiten', 'eps=1e-3', 'rms=y',
            'rmsout=a10rms_out.rsf'])
     close('A10 the RMS curve equals numpy', h.read('a10rms_out.rsf'),
-          reference_rms(X, norm='coherency', eps=1e-3))
+          reference_rms(X, norm='whiten', eps=1e-3))
 
     ## the synonym: decon=y and norm=decon write the same volume.
     od = h.out()
@@ -752,16 +752,30 @@ def body(h):
     h.run([p, f'out={on}', 'norm=decon', 'eps=1e-3'])
     check('A10 decon=y equals norm=decon bit for bit',
           np.array_equal(h.read(od), h.read(on)))
-    r = h.run([p, f'out={h.out()}', 'decon=y', 'norm=coherency'],
+    r = h.run([p, f'out={h.out()}', 'decon=y', 'norm=whiten'],
               expect_fail=True)
-    check('A10 decon=y beside norm=coherency is refused',
+    check('A10 decon=y beside norm=whiten is refused',
           r.returncode != 0 and b'norm=' in r.stderr, r.stderr.decode())
     r = h.run([p, f'out={h.out()}', 'norm=whitened'], expect_fail=True)
     check('A10 an unknown norm= is refused',
-          r.returncode != 0 and b'coherency' in r.stderr, r.stderr.decode())
-    r = h.run([p, f'out={h.out()}', 'norm=coherency', 'eps=0'],
+          r.returncode != 0 and b'none, decon, or whiten' in r.stderr,
+          r.stderr.decode())
+    ## the ruling of 2026-09-26 renamed norm=coherency, not aliased it:
+    ## the old name is refused with the new one, before any output, and
+    ## norm=prieto, reserved for the ensemble estimator, is not built.
+    o = h.out()
+    r = h.run([p, f'out={o}', 'norm=coherency'], expect_fail=True)
+    check('A10 the old name is refused by name, giving norm=whiten',
+          r.returncode != 0 and b'norm=coherency' in r.stderr and
+          b'norm=whiten' in r.stderr and not (h.work / o).exists(),
+          r.stderr.decode())
+    o = h.out()
+    r = h.run([p, f'out={o}', 'norm=prieto'], expect_fail=True)
+    check('A10 norm=prieto is reserved, not built',
+          r.returncode != 0 and not (h.work / o).exists(), r.stderr.decode())
+    r = h.run([p, f'out={h.out()}', 'norm=whiten', 'eps=0'],
               expect_fail=True)
-    check('A10 norm=coherency needs eps above zero',
+    check('A10 norm=whiten needs eps above zero',
           r.returncode != 0 and b'eps' in r.stderr, r.stderr.decode())
 
     ## ---- A11: zero power -----------------------------------------
@@ -864,7 +878,7 @@ def a11_zero_power(h, rng, df, ntime):
     p    = [h.write('a11one.rsf', X[0], d1=df, keys={'fft1_n': ntime})]
     mp   = h.write('a11m.rsf', np.array([0, 2], dtype=np.int32))
     lmax = (ntime - 1) // 2
-    for norm in ('decon', 'coherency'):
+    for norm in ('decon', 'whiten'):
         want = reference(X, masters=[0, 2], norm=norm)
         check(f'A11 dead masters {norm}: the rule gives zero',
               np.all(want == 0))
@@ -880,7 +894,7 @@ def a11_zero_power(h, rng, df, ntime):
     X[0][1, [0, 2], :] = 0.0
     X[0][:, [0, 2], 2] = 0.0
     p = [h.write('a11mask.rsf', X[0], d1=df, keys={'fft1_n': ntime})]
-    for norm in ('decon', 'coherency'):
+    for norm in ('decon', 'whiten'):
         want = reference(X, masters=[0, 2], norm=norm)
         cell(f'masked bin {norm}', p, [f'masters={mp}', f'norm={norm}'],
              want, zero=2)
@@ -910,7 +924,7 @@ def a11_zero_power(h, rng, df, ntime):
     rp    = h.write('a11recs.rsf', recs)
     pe    = [h.write(f'a11e{c}.rsf', Xe[i], d1=1.0 / nt1,
                      keys={'fft1_n': nt1}) for i, c in enumerate('NEZ')]
-    for norm in ('decon', 'coherency'):
+    for norm in ('decon', 'whiten'):
         want = reference(list(Xe), recs=recs.T, rotate=True, norm=norm)
         argv = ['rotate=y', f'recs={rp}', f'norm={norm}']
         cell(f'E1 synthetic {norm}', pe, argv, want, zero=[0, nf1 - 1])
@@ -938,11 +952,11 @@ def agreement(h, rng, ntime, df, rpath):
         paths = [h.write(f'a7c{ncomp}{c}.rsf', X[c], d1=df,
                          keys={'fft1_n': ntime}) for c in range(ncomp)]
         grid  = [dict(), dict(decon=True), dict(sym=False),
-                 dict(norm='coherency')]
+                 dict(norm='whiten')]
         if ncomp >= 3:
             grid += [dict(rotate=True), dict(rotate=True, decon=True),
                      dict(rotate=True, dtheta=15.0),
-                     dict(rotate=True, norm='coherency')]
+                     dict(rotate=True, norm='whiten')]
         for g in grid:
             argv = list(paths)
             if g.get('rotate'):
@@ -984,7 +998,7 @@ def agreement(h, rng, ntime, df, rpath):
     Xz[0][:, [0, 2], 2] = 0.0
     pz = h.write('a7z.rsf', Xz[0], d1=df, keys={'fft1_n': ntime})
     mz = h.write('a7zm.rsf', np.array([0, 2], dtype=np.int32))
-    for norm in ('decon', 'coherency'):
+    for norm in ('decon', 'whiten'):
         g, c = both([pz, f'masters={mz}', f'norm={norm}'], f'a7z{norm}')
         check(f'A7 zero power {norm}: the device writes no NaN',
               np.all(np.isfinite(g)) and np.all(g[..., 2] == 0))
@@ -1012,7 +1026,7 @@ def agreement(h, rng, ntime, df, rpath):
                       [0.0, 40.0,  5.0, 90.0, 20.0]], dtype=np.float32)
     r5    = h.write('recs5.rsf', recs5.T.copy())
     for g in ([], ['rotate=y', f'recs={r5}'], ['decon=y'], ['sym=n'],
-              ['norm=coherency'], ['rms=y', 'rmsout=a7g_rms1.rsf']):
+              ['norm=whiten'], ['rms=y', 'rmsout=a7g_rms1.rsf']):
         o1 = h.out(tag='a7g1')
         o2 = h.out(tag='a7g2')
         g2 = [a.replace('rms1', 'rms2') for a in g]

@@ -158,10 +158,10 @@ __global__ void stack_kernel(const float2 *__restrict__ win, int nb,
             sum[i] = make_float2(0.0f, 0.0f);
             wl[i]  = 0.0f;
         }
-        /* the coherency water level per block, eps times the root of
+        /* the whitening water level per block, eps times the root of
          * the mean master powers' product (spec sect. 3): window
          * independent, so once per thread. */
-        if (norm == XCORR_NORM_COHERENCY)
+        if (norm == XCORR_NORM_WHITEN)
             for (i = 0; i < NC * NC; i++)
                 wl[i] = eps * sqrtf(pref[(i / NC) * nfreq + f] *
                                     pref[(i % NC) * nfreq + f]);
@@ -198,13 +198,13 @@ __global__ void stack_kernel(const float2 *__restrict__ win, int nb,
                     const float den = pw + eps * pref[i * nfreq + f];
 
                     inv = den > 0.0f ? 1.0f / den : 0.0f;
-                } else if (norm == XCORR_NORM_COHERENCY) {
+                } else if (norm == XCORR_NORM_WHITEN) {
                     am = sqrtf(xm[i].x * xm[i].x + xm[i].y * xm[i].y);
                 }
                 for (j = 0; j < NC; j++) {
                     float2 v = cmul_conj(xm[i], xr[j]);
 
-                    if (norm == XCORR_NORM_COHERENCY) {
+                    if (norm == XCORR_NORM_WHITEN) {
                         const float ar  = sqrtf(xr[j].x * xr[j].x +
                                                 xr[j].y * xr[j].y);
                         const float den = am * ar + wl[i * NC + j];

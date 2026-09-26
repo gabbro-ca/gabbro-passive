@@ -34,8 +34,9 @@ frequency, o1=0; a volume windowed in frequency is refused there.
 
 A deconvolved volume is refused: decon=y divides the master-side
 RZ block by the master's horizontal power, which turns that half of
-the estimate into V/H. A norm=coherency volume is refused too: its
-per-window normalization divides out both amplitude spectra, so the
+the estimate into V/H. A norm=whiten volume is refused too, as is
+one that says norm=coherency, its name before 2026-09-26: its
+per-window whitening divides out both amplitude spectra, so the
 blocks carry phase alone and the ratio would read one.
 
 ## Inputs

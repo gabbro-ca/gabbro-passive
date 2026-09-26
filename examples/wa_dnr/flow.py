@@ -227,7 +227,7 @@ def build(f):
 
     ## the correlator: nine blocks, rotated, at lags, under the
     ## estimator the config names (norm: decon is the deliverable's,
-    ## coherency the like-for-like against a coherency product)
+    ## whiten the per-window whitening, named coherency until 2026-09-26)
     xc = cfg['xcorr']
     c9 = f.run('c9.rsf', inputs=[spec[c] for c in comps] + [recs], pipeline=[
         ('xcorr', dict(rotate=True, norm=xc.get('norm', 'decon'), eps=xc['eps'],

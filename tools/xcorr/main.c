@@ -378,14 +378,20 @@ int gb_tool_xcorr(int argc, char **argv)
     eps    = gbcli_float(&a, "eps", 1e-4);
     /* the normalization (spec sect. 3): norm= names it, and decon=y
      * stays the older spelling of norm=decon, so the two may only
-     * agree. */
-    if (normv == NULL)                        norm = decon ? XCORR_NORM_DECON
-                                                           : XCORR_NORM_NONE;
-    else if (strcmp(normv, "none") == 0)      norm = XCORR_NORM_NONE;
-    else if (strcmp(normv, "decon") == 0)     norm = XCORR_NORM_DECON;
-    else if (strcmp(normv, "coherency") == 0) norm = XCORR_NORM_COHERENCY;
-    else {
-        rc = fail_msg("norm= is none, decon, or coherency");
+     * agree. the ruling of 2026-09-26 renamed norm=coherency to what
+     * it builds, norm=whiten, and the old name is refused by name. */
+    if (normv == NULL)                     norm = decon ? XCORR_NORM_DECON
+                                                        : XCORR_NORM_NONE;
+    else if (strcmp(normv, "none") == 0)   norm = XCORR_NORM_NONE;
+    else if (strcmp(normv, "decon") == 0)  norm = XCORR_NORM_DECON;
+    else if (strcmp(normv, "whiten") == 0) norm = XCORR_NORM_WHITEN;
+    else if (strcmp(normv, "coherency") == 0) {
+        rc = fail_msg("norm=coherency is now norm=whiten: it whitens "
+                      "each window, which is not the ensemble coherency "
+                      "of Prieto and others (2009)");
+        goto done;
+    } else {
+        rc = fail_msg("norm= is none, decon, or whiten");
         goto done;
     }
     if (decon && norm != XCORR_NORM_DECON) {
@@ -406,7 +412,7 @@ int gb_tool_xcorr(int argc, char **argv)
         goto done;
     }
     if (norm != XCORR_NORM_NONE && !(eps > 0.0)) {
-        rc = fail_msg("norm=decon and norm=coherency need eps= above zero");
+        rc = fail_msg("norm=decon and norm=whiten need eps= above zero");
         goto done;
     }
     if (rms && gbcli_str(&a, "rmsout", NULL) == NULL) {
@@ -451,7 +457,7 @@ int gb_tool_xcorr(int argc, char **argv)
 
     /* the symmetry shortcut, exactly where it is exact (spec
      * sect. 4): the full master set and no deconvolution; the
-     * coherency denominator is symmetric in the pair, so the
+     * whitening denominator is symmetric in the pair, so the
      * shortcut stands under it. RT against TR at one pair is signal
      * and is never symmetrized; the shortcut pairs (m, r) with
      * (r, m) across blocks. */
@@ -538,7 +544,7 @@ int gb_tool_xcorr(int argc, char **argv)
     /* the water level's reference: the per-frequency mean master
      * power, over masters and windows, per raw component; a first
      * pass over the input, so the water level is known before
-     * anything divides by it. decon divides by it directly, coherency
+     * anything divides by it. decon divides by it directly, whiten
      * by the root of two components' product (spec sect. 3). rotated
      * horizontals share the rotation-invariant half of the horizontal
      * power, (P_N + P_E) / 2. */
@@ -659,10 +665,10 @@ int gb_tool_xcorr(int argc, char **argv)
         rc = gbcli_fail("xcorr", &e);
         goto done;
     }
-    /* the coherency volume says so; the two older modes' headers
+    /* the whitened volume says so; the two older modes' headers
      * are unchanged, xcorr_decon= alone telling them apart. */
-    if (norm == XCORR_NORM_COHERENCY &&
-        gb_put_string(out, "xcorr_norm", "coherency", &e) != 0) {
+    if (norm == XCORR_NORM_WHITEN &&
+        gb_put_string(out, "xcorr_norm", "whiten", &e) != 0) {
         rc = gbcli_fail("xcorr", &e);
         goto done;
     }

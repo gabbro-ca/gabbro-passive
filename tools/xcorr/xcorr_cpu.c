@@ -107,7 +107,7 @@ int xcorr_cpu_run(const xcorr_plan *p, int m0, int nb,
     /* the stack. per window: read one slab per component, then for
      * every (master, receiver) pair and block accumulate
      * X_i,m conj(X_j,r), rotated per pair when asked, divided by the
-     * master's power (decon) or by both amplitudes (coherency) plus
+     * master's power (decon) or by both amplitudes (whiten) plus
      * the water level when asked (spec sect. 3); a denominator of
      * zero (no power in the window, none in the reference) adds
      * nothing, as ellipticity writes zero where its own vanishes.
@@ -158,7 +158,7 @@ int xcorr_cpu_run(const xcorr_plan *p, int m0, int nb,
                                         cimag(xm) * cimag(xm);
 
                             den = pw + p->eps * p->pref[i * nfreq + f];
-                        } else if (p->norm == XCORR_NORM_COHERENCY) {
+                        } else if (p->norm == XCORR_NORM_WHITEN) {
                             double am = sqrt(creal(xm) * creal(xm) +
                                              cimag(xm) * cimag(xm));
                             double ar = sqrt(creal(xr) * creal(xr) +

@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-09-26 08:26 MDT
+Updated 2026-09-26 10:59 MDT
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -32,6 +32,12 @@ records the window count, `xcorr_nwin=`, and a capped `maxlag=` is
 said on stderr (sect. 2); the correlation is stated circular, with
 its remedy and the lags written (sect. 3); the transverse
 handedness is pinned, $\hat T = \hat Z \times \hat R$ (sect. 3).
+**2026-09-26, 10:59 MDT: `norm=coherency` is renamed `norm=whiten`**,
+by the maintainer's ruling on the 2026-09-25 external review, 3.7:
+what is built is per-window spectral whitening, not Prieto and
+others' coherency (sect. 3, the amendment; sect. 8; sect. 11,
+item 5). The old name is refused by name, and `norm=prieto` is
+reserved for the ensemble estimator, not built.
 
 **Corrections of 2026-09-14, from building the cpu backend the
 same day.** Recorded inline at their sections, dated, in the
@@ -116,7 +122,7 @@ skew added. Flagged for the maintainer with this spec.
 
 Inputs are windowed spectra, not continuous data: the QC chain
 and a windowed forward FFT (core tools) run upstream, and this
-tool never windows, tapers, or whitens. The input contract:
+tool never windows, tapers, or whitens a trace. The input contract:
 
 - positional inputs (correction 1): complex float32 cubes,
   `n1` = frequency (Hz axis, as `fft1` writes it), `n2` =
@@ -138,8 +144,8 @@ Parameters, beyond the generated `device=`:
 | `rotate` | bool | `n` | per-pair rotation of horizontals to R, T ($n \ge 3$ only) |
 | `dtheta` | float | `0` | added to every pair azimuth, degrees |
 | `decon` | bool | `n` | deconvolve by the master's power spectrum |
-| `norm` | enum | `none` | added 2026-09-23: the per-window normalization, `none`, `decon`, or `coherency` (sect. 3); `decon=y` is a synonym for `norm=decon` |
-| `eps` | float | `1e-4` | decon water level, dimensionless (sect. 3); from 2026-09-23 the coherency water level too, same meaning |
+| `norm` | enum | `none` | added 2026-09-23: the per-window normalization, `none`, `decon`, or `whiten` (sect. 3; `coherency` until 2026-09-26, now refused by name); `decon=y` is a synonym for `norm=decon` |
+| `eps` | float | `1e-4` | decon water level, dimensionless (sect. 3); from 2026-09-23 the whitening water level too, same meaning |
 | `sym` | bool | `y` | exploit Hermitian symmetry where exact (sect. 4) |
 | `domain` | string | `freq` | `freq`: native $C(\omega)$; `time`: inverse FFT to lags |
 | `maxlag` | float | full | `domain=time`: keep lags in $[-\tau, +\tau]$ seconds; past the lags the window holds it is capped, and from 2026-09-26 stderr says so with the value used; the lag count is decided in double, so a `maxlag=` past what an int holds (`1e300`, `inf`) saturates to the full axis on every architecture |
@@ -157,12 +163,13 @@ block names are recorded in the header (`xcorr_blocks=`), with
 `rotate`, `dtheta`, `decon`, `eps`, and `sym` alongside, so the
 volume is self-describing. `rmsout=` is an auxiliary output,
 `n1` = window count $1..N_W$, one curve (sect. 5). Under
-`norm=coherency` (2026-09-23) the header adds `xcorr_norm=coherency`
-beside `xcorr_decon=0`; the two older modes' headers are unchanged,
-so a volume written before that date reads as it did.
+`norm=whiten` the header adds `xcorr_norm=whiten` beside
+`xcorr_decon=0` (`xcorr_norm=coherency` from 2026-09-23 until the
+rename of 2026-09-26); the two older modes' headers are unchanged,
+so a volume written before 2026-09-23 reads as it did.
 **Added 2026-09-26, 08:04 MDT** (the 2026-09-26 internal review, 4.7):
 every volume records `xcorr_nwin=`, the window count $N_W$ the
-stack summed over. Under `norm=none` and `norm=coherency` the stack
+stack summed over. Under `norm=none` and `norm=whiten` the stack
 is a sum over windows (sect. 3), so its amplitude is read against
 $N_W$ from the file alone; the key is added beside the others and
 changes no sample.
@@ -277,13 +284,14 @@ and independent of the input's amplitude normalization. The
 denominator depends on which station plays the master, which is
 why no symmetry shortcut exists under `decon=y` (sect. 4).
 
-**Cross-coherency** (added 2026-09-23, 17:00 MDT). `norm=coherency`
-normalizes each window's cross-spectrum by both amplitude spectra,
-the coherency of Prieto, Lawrence and Beroza (2009); it is the
-spectral whitening of Bensen and others (2007) applied per pair
-and window, inside the stack, rather than per trace upstream:
+**Per-window whitening** (added 2026-09-23, 17:00 MDT, as
+cross-coherency; renamed 2026-09-26, the amendment below).
+`norm=whiten` normalizes each window's cross-spectrum by both
+amplitude spectra: the spectral whitening of Bensen and others
+(2007) applied per pair and window, inside the stack, rather than
+per trace upstream:
 
-$$C^{coh}_{ij}(m, r;\ \omega) \;=\; \sum_{w}
+$$C^{wh}_{ij}(m, r;\ \omega) \;=\; \sum_{w}
 \frac{X_{i,m,w}(\omega)\, \overline{X_{j,r,w}(\omega)}}
      {\;|X_{i,m,w}(\omega)|\,|X_{j,r,w}(\omega)| \;+\; \varepsilon\,
       A_{ij}(\omega)\;}, \qquad
@@ -298,28 +306,54 @@ across modes: a fraction of the per-frequency mean level, never an
 absolute. Every window contributes a phasor of unit magnitude per
 frequency (to within the water level), so the stack is phase
 alone: the amplitude the raw stack carries and the virtual-source
-scaling of deconvolution are both removed, and $|C^{coh}| \le N_W$
+scaling of deconvolution are both removed, and $|C^{wh}| \le N_W$
 counts how consistently the pair's phase repeats across windows.
-Prieto and others write the estimator with $1/N_W$ in front; here
-the stack stays a sum like the other two modes, and the count
-enters through the RMS curve's $1/N_W$ (sect. 5). The denominator
+An average over windows would put $1/N_W$ in front; here the stack
+stays a sum like the other two modes, and the count enters through
+the RMS curve's $1/N_W$ (sect. 5). The denominator
 is symmetric in the pair: $|X_m|\,|X_r|$ and $\sqrt{P_i P_j}$ do
 not depend on which station is the master, and the station swap's
 rotation by $180°$ changes signs and not magnitudes, so the
-involution of sect. 4 holds under coherency and the shortcut stays
+involution of sect. 4 holds under whitening and the shortcut stays
 available there (sect. 4, the addendum).
+
+**Amendment, 2026-09-26, 10:59 MDT: the name, `norm=whiten`.** The
+2026-09-25 external review (3.7) found that the paragraph above
+defines per-window spectral whitening, not the coherency of Prieto,
+Lawrence and Beroza (2009): each window's cross-spectrum is divided
+by that window's own amplitude product before the stack, where
+Prieto and others normalize the ensemble cross-spectrum by ensemble
+powers, so the two agree in phase and not in amplitude, and the
+like-for-like comparison of sect. 11 item 5 compared two
+estimators. The maintainer ruled on 2026-09-26 (the core's
+`docs/design/critic-review-2026-09-26.md` sect. 9a, item 11):
+"rename, and add the ensemble estimator as `norm=prieto` when
+wanted". The estimator is therefore `norm=whiten`: the name says
+what is built, the whitening of both spectra of each window, per
+pair and inside the stack (a verb, as `decon` is), and it claims no
+published estimator whose amplitude it does not reproduce. Nothing
+numerical changes: the formula, the water level, the shortcut and
+every sample of a volume are as before, and its header differs only
+in `xcorr_norm=whiten`. `norm=coherency` is not kept as an alias, so
+no command line goes on reading as the estimator it is not: it is
+refused by name, before any output, with a sentence giving the new
+name. A volume written before the rename says
+`xcorr_norm=coherency`, and `ellipticity` refuses it as it refuses
+`xcorr_norm=whiten` (sect. 8). `norm=prieto` is the name reserved
+for Prieto and others' ensemble estimator; it is not built, and
+until it is, it is refused as any unknown `norm=` is.
 
 **Zero power** (added 2026-09-26, 07:59 MDT; the 2026-09-25 external
 review, 3.5). A window's denominator can vanish at a bin: under
 `norm=decon` it is zero exactly when $|X_{i,m,w}(\omega)| = 0$ and
-$P_i(\omega) = 0$, under `norm=coherency` exactly when
+$P_i(\omega) = 0$, under `norm=whiten` exactly when
 $|X_{i,m,w}(\omega)|\,|X_{j,r,w}(\omega)| = 0$ and
 $A_{ij}(\omega) = 0$, and in both cases the numerator
 $X_{i,m,w}\overline{X_{j,r,w}}$ is zero with it. Such a window adds
 nothing to the stack at that bin, which is the rule `ellipticity`
 applies where its own denominator vanishes (sect. 8, $\alpha = 0$):
 
-$$C^{dec}_{ij}, \; C^{coh}_{ij} \;=\; \sum_{w:\ D_w(\omega) > 0}
+$$C^{dec}_{ij}, \; C^{wh}_{ij} \;=\; \sum_{w:\ D_w(\omega) > 0}
 \frac{X_{i,m,w}(\omega)\, \overline{X_{j,r,w}(\omega)}}{D_w(\omega)}$$
 
 with $D_w$ the mode's denominator. A master set dead in every window,
@@ -370,10 +404,11 @@ cross-block fill exact, and anchor A4 proves it numerically
 before it is trusted.
 
 **Addendum, 2026-09-23, 17:00 MDT.** Condition 3 reads
-`norm=decon` off, not "no normalization": `norm=coherency` divides
-by a product the station swap leaves alone (sect. 3), so the
-involution is exact there and `sym=y` takes effect under it.
-Anchor A10 holds the shortcut to the brute force under coherency
+`norm=decon` off, not "no normalization": `norm=whiten` (then
+`norm=coherency`) divides by a product the station swap leaves
+alone (sect. 3), so the involution is exact there and `sym=y` takes
+effect under it.
+Anchor A10 holds the shortcut to the brute force under whitening
 as A4 does under the raw stack.
 
 ## 5. The RMS convergence diagnostic
@@ -465,26 +500,29 @@ Anchors, each a fixture-scale test in ci:
   one-batch run bit for bit on every placing path (the shortcut's
   fill, lags, a `masters=` subset, the RMS curve), and a pipe on
   either side is refused, not garbled.
-- **A10, coherency** (added 2026-09-23): numpy exactness over A1's
-  grid with `norm=coherency` (component counts, rotation,
-  `domain=time`); the phase synthetic: windows of known amplitude
+- **A10, whitening** (added 2026-09-23, as coherency): numpy
+  exactness over A1's grid with `norm=whiten` (component counts,
+  rotation, `domain=time`); the phase synthetic: windows of known amplitude
   and phase, the amplitudes spanning three decades, at a water
   level small against their products, whose stack equals the sum
   over windows of the unit-magnitude cross-phases
   $e^{i(\phi_m - \phi_r)}$ at `rtol=1e-6`; a station made $2^{10}$
   times louder leaves that stack unchanged, and one window stacks
   to unit magnitude at every frequency; `sym=y` equals `sym=n`
-  under coherency and the header says the shortcut ran; the RMS
+  under whitening and the header says the shortcut ran; the RMS
   curve equals numpy; the batches equal one batch bit for bit;
   `decon=y` and `norm=decon` write equal volumes; `decon=y` beside
   another `norm=`, an unknown `norm=`, and a zero `eps=` are each
-  refused. A7 carries the coherency cells, plain and rotated, and
+  refused. A7 carries the whitening cells, plain and rotated, and
   the `ngpu=1` against `ngpu=2` comparison.
+  Added 2026-09-26 (the amendment of sect. 3): `norm=coherency` is
+  refused by name, the message giving `norm=whiten`, before any
+  output, and `norm=prieto` is refused, not built.
 - **A11, zero power** (added 2026-09-26): the masters dead in the
   only window, the masters dead in one window of four and empty at
   one bin in all of them (the RMS curve too), and E1's synthetic
   (sect. 8) with its empty DC and Nyquist bins through `rotate=y`,
-  each under `norm=decon` and `norm=coherency` and in both domains:
+  each under `norm=decon` and `norm=whiten` and in both domains:
   exit 0, no NaN anywhere, equal at `rtol=1e-6` to A1's reference,
   which states the zero-power rule of sect. 3 rather than dividing,
   and the empty bins exactly zero.
@@ -751,11 +789,12 @@ exists:
   turns its estimate into $V/H$, while the receiver-side ZR block
   is divided by the master's vertical power and survives, so the
   two halves no longer average;
-- a volume with `xcorr_norm=coherency` (added 2026-09-26, 08:00 MDT; the
-  2026-09-25 external review, 3.6, and sect. 11 item 5): coherency
-  divides every window's cross-spectrum by both amplitude spectra,
-  so ZR, RZ, and ZZ carry phase alone and the ratio reads one
-  wherever a wave crosses, whatever its $H/V$;
+- a volume with `xcorr_norm=whiten`, or `xcorr_norm=coherency` as a
+  volume written before the rename of 2026-09-26 says it (added
+  2026-09-26, 08:00 MDT; the 2026-09-25 external review, 3.6, and
+  sect. 11 item 5): whitening divides every window's cross-spectrum
+  by both amplitude spectra, so ZR, RZ, and ZZ carry phase alone and
+  the ratio reads one wherever a wave crosses, whatever its $H/V$;
 - an `xcorr_blocks=` that lacks any of ZR, RZ, ZZ or disagrees
   with `n4`;
 - a `side=` other than `both`, `causal`, or `acausal`, and a
@@ -856,7 +895,10 @@ in the tool's `references`, verified 2026-09-15:
 The coherency estimator of sect. 3 (2026-09-23) is written from its
 published formula; the two papers sit in the tool's `references`
 and in `PROVENANCE.md`, verified against the publishers' pages the
-same day:
+same day (renamed `norm=whiten` on 2026-09-26, sect. 3, the
+amendment: what is built is Bensen and others' whitening, per
+window, and Prieto and others stay cited as the estimator
+`norm=prieto` is reserved for):
 
     Prieto, Lawrence and Beroza (2009), Journal of Geophysical
         Research 114, B07303, doi:10.1029/2008JB006067;
@@ -921,12 +963,16 @@ Flagged for the maintainer before code:
    $H/V$; it reads `xcorr_norm=` off the header when it does.
    **Done 2026-09-26, 08:00 MDT**: `ellipticity` reads `xcorr_norm=` and
    refuses a coherency volume by name (sect. 8, the refusals).
+   **Renamed 2026-09-26, 10:59 MDT**: the estimator is `norm=whiten`, and
+   `norm=coherency` is refused by name (sect. 3, the amendment,
+   which quotes the ruling); `norm=prieto` is reserved for the
+   ensemble estimator of Prieto and others, not built.
 
 6. **The normalization denominator is a raw periodogram, and its
    variance does not fall with window length. Raised 2026-09-24,
    not decided.** Both estimators of sect. 3 divide by a
    single-window quantity: `norm=decon` by
-   $|X_{m}|^2 + \varepsilon\,\overline{|X_{m}|^2}$, `norm=coherency`
+   $|X_{m}|^2 + \varepsilon\,\overline{|X_{m}|^2}$, `norm=whiten`
    by the amplitude product on the same water level. For noise,
    $|X(f)|^2$ at each frequency is exponentially distributed, so
    its standard deviation equals its mean and **a longer window

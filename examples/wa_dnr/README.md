@@ -1,6 +1,6 @@
 # The WA DNR chain as a flow
 
-Updated 2026-09-26 10:17 MDT
+Updated 2026-09-26 10:59 MDT
 
 The nine-component ambient-noise chain of the WA DNR Phase I
 deliverable (core `docs/design/wa-dnr-reproduction.md`), written as
@@ -37,10 +37,10 @@ of 0 mean all; the first run on real data is a subset (a few
 stations, a day of windows) to find the convention differences
 between the deliverable's programs and gabbro's tools.
 `xcorr.norm` names the correlator's estimator: `decon` (the
-deliverable's deconvolution, the default), `coherency` (the
-cross-coherency of the xcorr spec sect. 3, for a like-for-like
-comparison against a product built with it), or `none`;
-`xcorr.eps` is the water level of either.
+deliverable's deconvolution, the default), `whiten` (the per-window
+whitening of the xcorr spec sect. 3, named `coherency` until
+2026-09-26, a name `xcorr` now refuses), or `none`; `xcorr.eps` is
+the water level of either.
 
 The local budget is a count of cpus, by default the node's usable
 cores (bounded by a SLURM allocation and the cgroup cpuset) less

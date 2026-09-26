@@ -80,8 +80,9 @@ static const char desc_ellipticity[] =
     "\n"
     "A deconvolved volume is refused: decon=y divides the master-side\n"
     "RZ block by the master's horizontal power, which turns that half of\n"
-    "the estimate into V/H. A norm=coherency volume is refused too: its\n"
-    "per-window normalization divides out both amplitude spectra, so the\n"
+    "the estimate into V/H. A norm=whiten volume is refused too, as is\n"
+    "one that says norm=coherency, its name before 2026-09-26: its\n"
+    "per-window whitening divides out both amplitude spectra, so the\n"
     "blocks carry phase alone and the ratio would read one.\n";
 static const char *const usage_ellipticity[] = {
     "" GB_CLI_PREFIX "ellipticity c.rsf out=alpha.rsf",
@@ -205,9 +206,10 @@ static const gb_param params_xcorr[] = {
       "the older spelling of norm=decon" },
     { "norm",    "enum",   "none",
       "per-window normalization: none, decon (the master's power), "
-      "or coherency (both amplitude spectra, phase only)" },
+      "or whiten (both amplitude spectra, phase only); coherency, "
+      "whiten's older name, is refused" },
     { "eps",     "float",  "1e-4",
-      "water level of norm=decon and norm=coherency, dimensionless "
+      "water level of norm=decon and norm=whiten, dimensionless "
       "against the per-frequency mean master power" },
     { "sym",     "bool",   "true",
       "fill half the pairs by the station-swap conjugate rule where "
@@ -263,11 +265,14 @@ static const char desc_xcorr[] =
     "normalization:\n"
     "norm=decon (decon=y is its older spelling) divides by the master's\n"
     "power spectrum plus eps times the per-frequency mean master power,\n"
-    "the master as a virtual source; norm=coherency divides by both\n"
+    "the master as a virtual source; norm=whiten divides by both\n"
     "amplitude spectra plus eps times the root of the two mean master\n"
     "powers' product, so every window contributes unit-magnitude phase\n"
-    "and the stack carries no amplitude (the cross-coherency of Prieto,\n"
-    "Lawrence and Beroza, 2009). Where a window's denominator is zero at\n"
+    "and the stack carries no amplitude (the spectral whitening of Bensen\n"
+    "and others, 2007, per pair and window). norm=coherency, its name\n"
+    "until 2026-09-26, is refused: it is not the ensemble coherency of\n"
+    "Prieto, Lawrence and Beroza (2009), for which norm=prieto is\n"
+    "reserved and not built. Where a window's denominator is zero at\n"
     "a bin (no power there in the window and none in the reference) the\n"
     "window adds nothing to that bin. sym=y computes half the pairs and\n"
     "fills the rest by the station-swap conjugate rule wherever that is\n"
@@ -275,7 +280,7 @@ static const char desc_xcorr[] =
     "otherwise; RT against TR at one pair is signal and is never\n"
     "symmetrized.\n"
     "The header records the window count as xcorr_nwin=: under\n"
-    "norm=none and norm=coherency the stack is a sum over that many\n"
+    "norm=none and norm=whiten the stack is a sum over that many\n"
     "windows, so its amplitude reads against it.\n"
     "domain=time inverse-transforms each block to lags: positive lag is\n"
     "energy arriving at the master later. The correlation is circular:\n"
@@ -290,7 +295,7 @@ static const char desc_xcorr[] =
     "which is +n/2 and -n/2 at once on the circle, is not written.\n"
     "rms=y also writes the\n"
     "convergence curve of the stack to rmsout=. The tool never windows,\n"
-    "tapers, or whitens; that is the QC chain upstream.\n"
+    "tapers, or whitens a trace; that is the QC chain upstream.\n"
     "\n"
     "Memory: the masters run in batches sized to what the backend holds\n"
     "(mem= on the cpu, the cards' free memory on cuda), one pass over\n"
@@ -302,7 +307,7 @@ static const char *const usage_xcorr[] = {
     "" GB_CLI_PREFIX "xcorr Z.rsf out=c.rsf",
     "" GB_CLI_PREFIX "xcorr N.rsf E.rsf Z.rsf rotate=y recs=recs.rsf out=c.rsf",
     "" GB_CLI_PREFIX "xcorr N.rsf E.rsf Z.rsf P.rsf decon=y eps=1e-4 > c.rsf",
-    "" GB_CLI_PREFIX "xcorr Z.rsf norm=coherency out=c.rsf",
+    "" GB_CLI_PREFIX "xcorr Z.rsf norm=whiten out=c.rsf",
 };
 static const gb_input inputs_xcorr[] = {
     { "N.rsf E.rsf Z.rsf [P.rsf]", "one or more", "complex",
@@ -312,8 +317,8 @@ static const gb_example examples_xcorr[] = {
     { "Delta windows autocorrelate to the zero lag, once per window",
       "" GB_CLI_PREFIX "spike n1=8 d1=1 n2=2 n3=3 k1=4 | " GB_CLI_PREFIX "fft1 > w.rsf; " GB_CLI_PREFIX "xcorr w.rsf domain=time maxlag=1 out=c.rsf; " GB_CLI_PREFIX "disfil < c.rsf",
       "0:             0            3            0            0            3", 0 },
-    { "Coherency stacks phase alone: a window a hundred times louder counts once",
-      "" GB_CLI_PREFIX "spike n1=8 d1=1 n2=1 n3=2 nsp=2 k1=4,4 k3=1,2 mag=1,100 | " GB_CLI_PREFIX "fft1 > w.rsf; " GB_CLI_PREFIX "xcorr w.rsf norm=coherency eps=1e-12 domain=time maxlag=1 out=c.rsf; " GB_CLI_PREFIX "disfil < c.rsf",
+    { "Whitening stacks phase alone: a window a hundred times louder counts once",
+      "" GB_CLI_PREFIX "spike n1=8 d1=1 n2=1 n3=2 nsp=2 k1=4,4 k3=1,2 mag=1,100 | " GB_CLI_PREFIX "fft1 > w.rsf; " GB_CLI_PREFIX "xcorr w.rsf norm=whiten eps=1e-12 domain=time maxlag=1 out=c.rsf; " GB_CLI_PREFIX "disfil < c.rsf",
       "0:             0            2            0", 0 },
     { "Float input is refused; the tool wants spectra",
       "" GB_CLI_PREFIX "spike n1=8 n2=2 n3=2 | " GB_CLI_PREFIX "xcorr - out=c.rsf",

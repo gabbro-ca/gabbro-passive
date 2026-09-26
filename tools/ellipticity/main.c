@@ -241,8 +241,9 @@ int gb_tool_ellipticity(int argc, char **argv)
     }
 
     /* the input is xcorr's volume, and says so: complex, the block
-     * names, rotated, neither deconvolved nor coherency-normalized
-     * (spec sect. 8). */
+     * names, rotated, neither deconvolved nor whitened (spec sect. 8);
+     * a volume written before the rename of 2026-09-26 spells
+     * norm=whiten as coherency. */
     in = gb_open_read(gbcli_input(&a, 0), &e);
     if (in == NULL) { rc = gbcli_fail("ellipticity", &e); goto done; }
     if (gb_format_get(in) != GB_NATIVE_COMPLEX) {
@@ -267,11 +268,13 @@ int gb_tool_ellipticity(int argc, char **argv)
         goto done;
     }
     if (gb_get_string(in, "xcorr_norm", &nrm) &&
-        strcmp(nrm, "coherency") == 0) {
-        rc = fail_msg("the volume was correlated with norm=coherency, "
-                      "whose per-window normalization divides out both "
-                      "amplitude spectra, so its blocks carry no H/V; "
-                      "correlate with norm=none");
+        (strcmp(nrm, "whiten") == 0 || strcmp(nrm, "coherency") == 0)) {
+        fprintf(stderr, "ellipticity: the volume was correlated with "
+                "norm=%s%s, whose per-window whitening divides out both "
+                "amplitude spectra, so its blocks carry no H/V; "
+                "correlate with norm=none\n", nrm,
+                nrm[0] == 'c' ? " (norm=whiten's older name)" : "");
+        rc = 1;
         goto done;
     }
 
