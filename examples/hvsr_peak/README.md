@@ -1,6 +1,6 @@
 # The H/V ratio of a site with a known resonance
 
-Updated 2026-09-26 10:17 MDT
+Updated 2026-09-26 15:36 MDT
 
 We give three components of synthetic ambient noise a site response we
 know exactly, take them through `hvsr` to each receiver's
@@ -139,8 +139,30 @@ Hz to 6.54 at 1.953 Hz, either side of the analog 1.98 Hz.
   before the oscillator gives an $H_1/V$ whose mean over receivers
   sits a median 0.6% above one. The sampled, 4 s oscillator differs
   from the analog $|G(f)|$ by a median 0.7% and by 4.2% at most over
-  the band; the curve we hold the flow to is the analog one, and we
-  have not traced the remaining 2%.
+  the band; the curve we hold the flow to is the analog one. The rest
+  is the multitaper estimator's on a spectrum that is not flat, and
+  it can be computed exactly. Each taper sees $|G|^2$ through its own
+  spectral window, of half-width $W = NW/(n\,\Delta t) = 0.146$ Hz and
+  wider with the taper's order, and the fifth taper at $NW = 3$ keeps
+  only 94.6% of its energy inside $\pm W$ (Thomson 1982; Percival and
+  Walden 1993, ch. 7). The log of a ratio of two complex Gaussian bins
+  has mean $\frac{1}{2}\ln(E|H_k|^2 / E|V_k|^2)$, so the expected
+  ratio follows from second moments alone: $E|H_k(f)|^2$ of the
+  sampled oscillator driven by white noise under `convolve`'s
+  transient convention, through scipy's Slepian tapers, half its log
+  averaged over the five tapers, then smoothed as `hvsr` smooths. That
+  expectation sits a median 1.9% above the analog curve, and 5.0%
+  above it at 9.9 Hz. The tapers' windows lower the peak (5.9% under
+  the sampled oscillator at 1.95 Hz, averaged over the tapers) and
+  raise its flanks (3.8% at 2.49 Hz), and above 5 Hz the fifth taper
+  leaks the resonance, 41 dB up, into the band (8.0% on that taper at
+  9.9 Hz, 1.9% on the average). Smoothing the exponential of a
+  log-mean over 100 taper-windows adds $e^{\sigma^2/2} - 1 = 0.41\%$,
+  $\sigma^2 = 2\,(\pi^2/24)/100$ the variance of that log-mean: the
+  gap the flat test shows. Over the 28 receivers of the seven seed
+  sets the mean ratio sits a median 2.7% above the analog curve and
+  0.2% below this expectation, its worst bin 2.2% off against a
+  standard error of 0.7% at a bin.
 
 We ran the flow and `check.py` with six other seed sets (11 to 13, 21
 to 23, and so on to 61 to 63); every claim held. Moving $f_0$ in `CFG`
@@ -155,3 +177,11 @@ on log axes, over the known curve smoothed (dashed) and unsmoothed
 (dotted).
 
 ![the combined H/V of four receivers over the known curve](hvsr.png)
+
+## References
+
+- Percival, D. B., and Walden, A. T., 1993, Spectral analysis for
+  physical applications: multitaper and conventional univariate
+  techniques: Cambridge University Press.
+- Thomson, D. J., 1982, Spectrum estimation and harmonic analysis:
+  Proceedings of the IEEE, 70, 1055-1096.
