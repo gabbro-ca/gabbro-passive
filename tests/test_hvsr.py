@@ -542,6 +542,32 @@ def refusals(h):
         p = h.run(args, expect_fail=True)
         check(f'refuses {why}', p.returncode != 0 and not (h.work / o).exists(),
               p.stderr.decode()[-120:])
+    ## the taper counts of Thomson (1982) and Percival and Walden (1993)
+    ## sect. 7.1: K <= 2 NW - 1 tapers concentrate in the band, and a
+    ## half-bandwidth NW/n1 must stay below half the sampling rate. the
+    ## review's n05: nw=1 ntaper=5, and nw=200 on 256 samples.
+    z2 = np.random.default_rng(4).standard_normal((6, 1, 256))
+    zq = h.write('rz2.rsf', z2, d1=0.01)
+    hq = h.write('rh2.rsf', 2 * z2, d1=0.01)
+    for args, why, said in (
+        (['nw=1', 'ntaper=5'], 'ntaper above 2 nw - 1', b'ntaper=5'),
+        (['nw=3', 'ntaper=6'], 'ntaper one above 2 nw - 1', b'ntaper=6'),
+        (['nw=200', 'ntaper=2'], 'nw at or past half the sampling rate',
+         b'nw=200'),
+        (['nw=128', 'ntaper=1'], '2 nw equal to n1', b'nw=128'),
+    ):
+        o = h.out()
+        p = h.run([zq, f'h1={hq}', f'h2={hq}', f'out={o}', 'fmin=1',
+                   'fmax=45', 'sthr=1e9'] + args, expect_fail=True)
+        check(f'refuses {why}, by name',
+              p.returncode != 0 and said in p.stderr and
+              not (h.work / o).exists(), p.stderr.decode()[-160:])
+    for args in (['nw=3', 'ntaper=5'], ['nw=1', 'ntaper=1'],
+                 ['nw=127', 'ntaper=1']):
+        p = h.run([zq, f'h1={hq}', f'h2={hq}', f'out={h.out()}', 'fmin=1',
+                   'fmax=45', 'sthr=1e9'] + args, expect_fail=True)
+        check(f'runs {" ".join(args)}, inside the bounds', p.returncode == 0,
+              p.stderr.decode()[-160:])
 
 
 def body(h):

@@ -59,8 +59,8 @@ anything else.
 |---|---|---|---|
 | `h1=` | string | `-` | the first horizontal component, the vertical's shape; must be given |
 | `h2=` | string | `-` | the second horizontal component, the vertical's shape; must be given |
-| `ntaper=` | int | 5 | Slepian tapers per window |
-| `nw=` | int | 3 | the tapers' time-bandwidth product |
+| `ntaper=` | int | 5 | Slepian tapers per window, at most 2 nw - 1 (the ones that concentrate in the band) |
+| `nw=` | int | 3 | the tapers' time-bandwidth product; 2 nw must stay below the samples per window |
 | `fmin=` | float | 0.1 | the lowest output frequency, Hz |
 | `fmax=` | float | 45 | the highest output frequency, Hz |
 | `sta=` | float | 1 | the short-term average's length, s |

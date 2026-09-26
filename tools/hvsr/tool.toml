@@ -85,6 +85,7 @@ references = [
     "Nakamura, Y., 1989, A method for dynamic characteristics estimation of subsurface using microtremor on the ground surface: Quarterly Report of RTRI, 30, 25-33.",
     "Allen, R. V., 1978, Automatic earthquake recognition and timing from single traces: Bulletin of the Seismological Society of America, 68, 1521-1532.",
     "Withers, M., Aster, R., Young, C., Beiriger, J., Harris, M., Moore, S., and Trujillo, J., 1998, A comparison of select trigger algorithms for automated global seismic phase and event detection: Bulletin of the Seismological Society of America, 88, 95-106.",
+    "Percival, D. B., and Walden, A. T., 1993, Spectral Analysis for Physical Applications: Multitaper and Conventional Univariate Techniques: Cambridge University Press (sect. 7.1).",
     "Konno, K., and Ohmachi, T., 1998, Ground-motion characteristics estimated from spectral ratio between horizontal and vertical components of microtremor: Bulletin of the Seismological Society of America, 88, 228-241.",
     "O'Connell, D. R. H., 2026, HVSR code for 2023 Kilauea horizontal-component signal/noise assessment of a large three-component nodal array: Zenodo, doi:10.5281/zenodo.19929263 (CC-BY-4.0).",
     "O'Connell, D. R. H., and Girard, A. J., 2026, 2023 Kilauea horizontal-component signal/noise assessment of a large three-component nodal array: Seismica, submitted.",
@@ -121,13 +122,13 @@ doc  = "the second horizontal component, the vertical's shape; must be given"
 name = "ntaper"
 type = "int"
 default = "5"
-doc  = "Slepian tapers per window"
+doc  = "Slepian tapers per window, at most 2 nw - 1 (the ones that concentrate in the band)"
 
 [[param]]
 name = "nw"
 type = "int"
 default = "3"
-doc  = "the tapers' time-bandwidth product"
+doc  = "the tapers' time-bandwidth product; 2 nw must stay below the samples per window"
 
 [[param]]
 name = "fmin"

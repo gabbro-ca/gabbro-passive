@@ -1,6 +1,6 @@
 # Multitaper H/V spectral ratio: spec, v1
 
-Updated 2026-09-26 08:12 MDT
+Updated 2026-09-26 08:14 MDT
 
 **Status: spec, written 2026-09-16, before any code here**, per the
 spec-before-code rule, with real data holding the veto. Sources:
@@ -42,6 +42,14 @@ does it:
    eigenproblem (Sturm bisection for the largest eigenvalues,
    inverse iteration for the vectors), unit energy, sign fixed
    (even tapers positive sum, odd tapers positive start).
+   **Amended 2026-09-26, 08:14 MDT** (the 2026-09-26 internal review,
+   4.6): only the first $2NW - 1$ tapers concentrate their energy in
+   the band $|f| \le NW/n_1$ (Thomson 1982; Percival and Walden 1993,
+   sect. 7.1), and the band must stay inside Nyquist, so with
+   $NW$ = `nw=` and $K$ = `ntaper=`, $K > 2NW - 1$ and $2NW \ge n_1$
+   are refused by name before any output; they ran silently, `nw=1
+   ntaper=5` averaging three tapers of concentration 0.31 and below
+   into the ratio. The default `nw=3 ntaper=5` sits on the bound.
 2. **Per-window multitaper amplitude spectra** of each component:
    for every taper, the trace times the taper, transformed, its
    magnitude kept.
@@ -154,6 +162,10 @@ float64 accumulation), the tapers held tighter:
   a $-$Inf on the horizontals of two others are rejected and counted
   out of `keptout=`, stderr says "3 windows", the output is finite,
   and each receiver equals the run without its bad windows.
+- **The taper counts** (added 2026-09-26): `nw=1 ntaper=5`,
+  `nw=3 ntaper=6`, `nw=200` and `nw=128` on 256 samples are each
+  refused, naming the value, with no output; `nw=3 ntaper=5`,
+  `nw=1 ntaper=1` and `nw=127` on 256 samples run.
 - **H4, smoothing**: `kob=0` returns the unsmoothed log-mean; a
   single-bin peak under `kob=40` spreads with the Konno-Ohmachi
   weights exactly as numpy computes them.
@@ -234,6 +246,9 @@ rotation of the horizontals; any picking of the peak.
   Moore, S. and Trujillo, J. (1998). A comparison of select trigger
   algorithms for automated global seismic phase and event detection.
   BSSA 88(1), 95-106.
+- Percival, D. B. and Walden, A. T. (1993). Spectral Analysis for
+  Physical Applications: Multitaper and Conventional Univariate
+  Techniques. Cambridge University Press.
 - Konno, K. and Ohmachi, T. (1998). Ground-motion characteristics
   estimated from spectral ratio between horizontal and vertical
   components of microtremor. BSSA 88(1), 228-241.

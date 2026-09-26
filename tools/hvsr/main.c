@@ -189,6 +189,24 @@ int gb_tool_hvsr(int argc, char **argv)
         rc = fail_msg("ntaper= exceeds the samples per window");
         goto done;
     }
+    /* the tapers that concentrate in the band number 2 nw - 1, and
+     * the half-bandwidth nw/n1 must stay below half the sampling rate
+     * (Thomson 1982; Percival and Walden 1993, sect. 7.1). */
+    if (2 * (int64_t)p.nw >= p.n1) {
+        fprintf(stderr, "hvsr: nw=%d puts the half-bandwidth nw/n1 at or "
+                "past half the sampling rate on n1=%d samples; need "
+                "2 nw < n1\n", p.nw, p.n1);
+        rc = 1;
+        goto done;
+    }
+    if (p.ntaper > 2 * p.nw - 1) {
+        fprintf(stderr, "hvsr: ntaper=%d asks for more than the 2 nw - 1 = "
+                "%d tapers that concentrate in the band at nw=%d; the rest "
+                "leak, so raise nw= or lower ntaper=\n", p.ntaper,
+                2 * p.nw - 1, p.nw);
+        rc = 1;
+        goto done;
+    }
     p.sta_n = (int)(sta / p.d1);
     p.lta_n = (int)(lta / p.d1);
     if (p.sta_n < 1) p.sta_n = 1;
