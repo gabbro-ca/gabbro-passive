@@ -318,7 +318,7 @@ def e1_twosided(h, rng):
 
 
 def blocks_volume(h, rng, name, names, nm=3, nr=4, ntime=10, perm=True,
-                  keys=None, zero_bin=None):
+                  keys=None, zero_bin=None, o1=0.0):
     '''random blocks under a permuted xcorr_blocks=, as xcorr writes
     them (fft1_n, xcorr_rotate, xcorr_decon, and the names).'''
     nf    = ntime // 2 + 1
@@ -331,7 +331,7 @@ def blocks_volume(h, rng, name, names, nm=3, nr=4, ntime=10, perm=True,
     k = {'fft1_n': ntime, 'xcorr_blocks': ','.join(order),
          'xcorr_rotate': 1, 'xcorr_decon': 0}
     k.update(keys or {})
-    return h.write(name, V, d1=0.1, keys=k), V, order
+    return h.write(name, V, d1=0.1, o1=o1, keys=k), V, order
 
 
 def e2_exactness(h, rng):
@@ -433,6 +433,22 @@ def refusals(h, rng):
     p, _, _ = blocks_volume(h, rng, 'rnolen.rsf', NINE,
                             keys={'fft1_n': 12})
     refused('one side on a mismatched fft1_n', [p, 'side=causal'], 'fft1_n')
+
+    ## a volume windowed in frequency starts past bin zero; the lag
+    ## transform of side= needs the spectrum from zero, so it is refused
+    ## there, and side=both, bin by bin, still runs.
+    p, V, order = blocks_volume(h, rng, 'ro1.rsf', NINE, o1=0.3)
+    refused('one side on a spectrum not starting at zero',
+            [p, 'side=causal'], 'o1=')
+    refused('the acausal side on a spectrum not starting at zero',
+            [p, 'side=acausal'], 'o1=')
+    o = h.out()
+    r = h.run([p, f'out={o}'], expect_fail=True)
+    check('side=both on a spectrum not starting at zero runs',
+          r.returncode == 0, r.stderr.decode())
+    if r.returncode == 0:
+        close('side=both on a spectrum not starting at zero',
+              h.read(o).array, reference(V, order))
     refused('device=, on a cpu-only tool', [good, 'device=cpu'],
             "no option named 'device'")
 

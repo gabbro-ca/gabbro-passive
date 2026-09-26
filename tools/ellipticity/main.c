@@ -55,6 +55,7 @@
 #include <string.h>
 
 #include "gb/file.h"
+#include "fmt.h"
 #include "gbcli.h"
 #include "gbutil.h"
 #include "pocketfft/pocketfft.h"
@@ -67,6 +68,14 @@ static int fail_msg(const char *msg)
 {
     fprintf(stderr, "ellipticity: %s\n", msg);
     return 1;
+}
+
+/* a number for a message, through the header formatter: positional,
+ * never an exponent. */
+static const char *num(char *buf, double v)
+{
+    if (gb_fmt_double(buf, GB_NUM_MAX, v) < 0) snprintf(buf, GB_NUM_MAX, "?");
+    return buf;
 }
 
 /* the keys an output handle derives for itself: its axes and its
@@ -194,6 +203,7 @@ int gb_tool_ellipticity(int argc, char **argv)
     int             b, u, f, rc = 0;
     int64_t         npair, p;
     ssize_t         got;
+    char            nbuf[GB_NUM_MAX];
 
     gb_error_clear(&e);
     self = gb_tool_find("ellipticity");
@@ -282,6 +292,17 @@ int gb_tool_ellipticity(int argc, char **argv)
          nfreq != ntime / 2 + 1)) {
         rc = fail_msg("side= needs a half spectrum whose length "
                       "matches its fft1_n");
+        goto done;
+    }
+    /* the lag transform takes bin k as frequency k/(n dt); a volume
+     * windowed in frequency starts elsewhere, and its bins would go to
+     * lag as the wrong frequencies. */
+    if (side != SIDE_BOTH && gb_axis_get(in, 1).o != 0.0) {
+        fprintf(stderr, "ellipticity: side= needs the spectrum from zero "
+                "frequency, but o1=%s; the lag transform would take "
+                "these bins as the wrong frequencies\n",
+                num(nbuf, gb_axis_get(in, 1).o));
+        rc = 1;
         goto done;
     }
 

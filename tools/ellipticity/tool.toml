@@ -48,7 +48,9 @@ way along the pair: with both directions in the stack the ratio is
 not H/V. side=causal keeps only the positive lags of ZR, RZ, and ZZ
 before the ratio, side=acausal only the negative, which makes the
 field one-way for pairs whose arrivals sit clear of zero lag.
-side=both, the default, is the plain frequency-domain ratio.
+side=both, the default, is the plain frequency-domain ratio. A
+one-sided run needs the whole half spectrum of fft1_n from zero
+frequency, o1=0; a volume windowed in frequency is refused there.
 
 A deconvolved volume is refused: decon=y divides the master-side
 RZ block by the master's horizontal power, which turns that half of

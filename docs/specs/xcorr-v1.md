@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-09-26 08:00 MDT
+Updated 2026-09-26 08:02 MDT
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -26,7 +26,8 @@ like against a reference product built with coherency.**
 **2026-09-26, 07:59 MDT: the review fixes of the 2026-09-25 external
 and 2026-09-26 internal reviews**, each dated where it lands: the
 zero-power rule (sect. 3; anchor A11); `ellipticity` refuses a
-coherency volume (sect. 8).
+coherency volume and, under `side=`, a volume whose `o1` is not zero
+(sect. 8).
 
 **Corrections of 2026-09-14, from building the cpu backend the
 same day.** Recorded inline at their sections, dated, in the
@@ -671,7 +672,12 @@ exists:
   with `n4`;
 - a `side=` other than `both`, `causal`, or `acausal`, and a
   one-sided run on a volume whose `n1` is not the half spectrum of
-  its `fft1_n` (the lag axis needs the time length).
+  its `fft1_n` (the lag axis needs the time length), or, added
+  2026-09-26, 08:02 MDT (the 2026-09-26 internal review, S2), whose `o1` is
+  not zero: a volume windowed in frequency starts past the zero bin,
+  and the lag transform, which takes bin $k$ as frequency
+  $k/(n\,\Delta t)$, would move the wrong frequencies to lag.
+  `side=both` works bin by bin and takes any `o1`.
 
 **Output.** Complex $\alpha$, `n1` = frequency, `n2` = receivers,
 `n3` = masters, the input's first three axes unchanged, with
