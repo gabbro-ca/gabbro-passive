@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-09-26 08:03 MDT
+Updated 2026-09-26 08:04 MDT
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -27,7 +27,8 @@ like against a reference product built with coherency.**
 and 2026-09-26 internal reviews**, each dated where it lands: the
 zero-power rule (sect. 3; anchor A11); `ellipticity` refuses a
 coherency volume and, under `side=`, a volume whose `o1` is not zero
-(sect. 8); `rotate=y` refuses two receivers at one point (sect. 3).
+(sect. 8); `rotate=y` refuses two receivers at one point (sect. 3); the header
+records the window count, `xcorr_nwin=` (sect. 2).
 
 **Corrections of 2026-09-14, from building the cpu backend the
 same day.** Recorded inline at their sections, dated, in the
@@ -156,6 +157,12 @@ volume is self-describing. `rmsout=` is an auxiliary output,
 `norm=coherency` (2026-09-23) the header adds `xcorr_norm=coherency`
 beside `xcorr_decon=0`; the two older modes' headers are unchanged,
 so a volume written before that date reads as it did.
+**Added 2026-09-26, 08:04 MDT** (the 2026-09-26 internal review, 4.7):
+every volume records `xcorr_nwin=`, the window count $N_W$ the
+stack summed over. Under `norm=none` and `norm=coherency` the stack
+is a sum over windows (sect. 3), so its amplitude is read against
+$N_W$ from the file alone; the key is added beside the others and
+changes no sample.
 
 A single-component run is the degenerate case: one block, no
 rotation, and the naming carries no component letter.
@@ -358,6 +365,8 @@ Anchors, each a fixture-scale test in ci:
   combination that changes the math (`rotate`, `decon`, `sym`,
   `domain`, component counts 1, 3, 4, `masters=` subsets),
   against a straightforward numpy evaluation of sect. 3.
+  Added 2026-09-26: `xcorr_nwin=` equals the input's window count under
+  every `norm=` and in both domains.
 - **A2, the lag convention**: a band-limited plane wave with
   known slowness across a synthetic line; the time-domain peak
   sits at $\tau = +\vec p \cdot \Delta\vec x$ with the sect. 3

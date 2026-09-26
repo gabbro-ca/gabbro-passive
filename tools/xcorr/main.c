@@ -569,9 +569,10 @@ int gb_tool_xcorr(int argc, char **argv)
     }
 
     /* the output. one file: frequency (or lag), receiver, master,
-     * block, with the block names recorded so the volume stays
-     * self-describing. opened before the stack: the product may be
-     * placed in it row by row. */
+     * block, with the block names and the window count recorded so
+     * the volume stays self-describing (the stack is a sum over
+     * xcorr_nwin windows). opened before the stack: the product may
+     * be placed in it row by row. */
     out = gb_open_write(gbcli_output(&a, -1), &e);
     if (out == NULL) { rc = gbcli_fail("xcorr", &e); goto done; }
     if (gbcli_stamp(out, self, &a, ncomp, &e) != 0 ||
@@ -614,7 +615,8 @@ int gb_tool_xcorr(int argc, char **argv)
         gb_put_float(out, "xcorr_dtheta", dth * 180.0 / PI, &e) != 0 ||
         gb_put_int(out, "xcorr_decon", decon, &e) != 0 ||
         gb_put_float(out, "xcorr_eps", eps, &e) != 0 ||
-        gb_put_int(out, "xcorr_sym", sym_on, &e) != 0) {
+        gb_put_int(out, "xcorr_sym", sym_on, &e) != 0 ||
+        gb_put_int(out, "xcorr_nwin", nwin, &e) != 0) {
         rc = gbcli_fail("xcorr", &e);
         goto done;
     }

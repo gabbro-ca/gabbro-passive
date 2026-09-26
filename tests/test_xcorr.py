@@ -333,6 +333,17 @@ def body(h):
     close('A1 masters subset', h.read(o),
           reference(X, masters=[2, 0]))
 
+    ## the header records the window count, so the amplitude of a stack
+    ## (a sum over windows) can be read from the file, in every mode.
+    for argv, tag in (([], 'none'), (['norm=decon'], 'decon'),
+                      (['norm=coherency'], 'coherency'),
+                      (['domain=time'], 'time')):
+        o = h.out()
+        h.run([p, f'out={o}'] + argv)
+        hdr = h.rsf.RsfFile(h.work / o).header
+        check(f'A1 the header records the window count, {tag}',
+              hdr.get('xcorr_nwin') == str(X[0].shape[0]), str(hdr))
+
     ## maxlag trims the lag axis.
     o = h.out()
     h.run([p, f'out={o}', 'domain=time', f'maxlag={2 / (ntime * df)}'])

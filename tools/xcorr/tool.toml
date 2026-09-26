@@ -61,6 +61,9 @@ fills the rest by the station-swap conjugate rule wherever that is
 exact (full master set and not norm=decon) and silently does nothing
 otherwise; RT against TR at one pair is signal and is never
 symmetrized.
+The header records the window count as xcorr_nwin=: under
+norm=none and norm=coherency the stack is a sum over that many
+windows, so its amplitude reads against it.
 domain=time inverse-transforms each block to lags: positive lag is
 energy arriving at the master later. rms=y also writes the
 convergence curve of the stack to rmsout=. The tool never windows,
