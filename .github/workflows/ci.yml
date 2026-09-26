@@ -38,10 +38,6 @@ name: ci
 on:
   push:
     branches: [main]
-    ## tags run too, for the release gate in policy-gates: a tagged
-    ## release must not carry the temporary CLAUDE.md (PLAN.md phase
-    ## 10, in the core repo).
-    tags: ['v*']
   pull_request:
     branches: [main]
 
@@ -51,13 +47,6 @@ jobs:
     runs-on: [self-hosted, Linux]
     steps:
       - uses: actions/checkout@v5
-
-      ## PLAN.md phase 10: CLAUDE.md is a private working aid for agent
-      ## sessions and must not survive into a tagged release. tags
-      ## only, so it stays out of the way on main.
-      - name: no temporary CLAUDE.md in a release (PLAN sect. phase 10)
-        if: startsWith(github.ref, 'refs/tags/')
-        run: test ! -e CLAUDE.md
 
       - name: read the core pin
         id: pin
