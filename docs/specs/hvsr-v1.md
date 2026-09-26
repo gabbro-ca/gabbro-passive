@@ -1,6 +1,6 @@
 # Multitaper H/V spectral ratio: spec, v1
 
-Updated 2026-09-26 08:19 MDT
+Updated 2026-09-26 08:26 MDT
 
 **Status: spec, written 2026-09-16, before any code here**, per the
 spec-before-code rule, with real data holding the veto. Sources:
@@ -158,6 +158,13 @@ window), `n2` (receivers), `n3` (windows), and `d1`. Parameters:
 45), `sta=`, `lta=` (s, 1 and 10), `sthr=` (2.5), `nmin=` (5),
 `kob=` (40), `combine=` (enum, nakamura), plus the generated
 `device=`.
+**Added 2026-09-26, 08:26 MDT** (the 2026-09-25 external review, 4.6):
+the sample counts of `sta=` and `lta=` and the band's bins from
+`fmin=` and `fmax=` are decided in double and saturated at the
+window's length and the spectrum's last bin before any conversion to
+an int, so a value past what an int holds (`1e300`, `inf`) gives the
+same output on every architecture: `sta=1e300 lta=inf` is the
+window's own length, `fmax=1e300` is Nyquist.
 
 Output: float, `n1` = frequency bins between `fmin=` and `fmax=`
 (`o1` the first bin, `d1 = 1/(n_1 \Delta t)`, `Frequency`, `Hz`),

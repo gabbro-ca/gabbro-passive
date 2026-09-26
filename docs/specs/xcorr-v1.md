@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-09-26 08:07 MDT
+Updated 2026-09-26 08:26 MDT
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -142,7 +142,7 @@ Parameters, beyond the generated `device=`:
 | `eps` | float | `1e-4` | decon water level, dimensionless (sect. 3); from 2026-09-23 the coherency water level too, same meaning |
 | `sym` | bool | `y` | exploit Hermitian symmetry where exact (sect. 4) |
 | `domain` | string | `freq` | `freq`: native $C(\omega)$; `time`: inverse FFT to lags |
-| `maxlag` | float | full | `domain=time`: keep lags in $[-\tau, +\tau]$ seconds; past the lags the window holds it is capped, and from 2026-09-26 stderr says so with the value used |
+| `maxlag` | float | full | `domain=time`: keep lags in $[-\tau, +\tau]$ seconds; past the lags the window holds it is capped, and from 2026-09-26 stderr says so with the value used; the lag count is decided in double, so a `maxlag=` past what an int holds (`1e300`, `inf`) saturates to the full axis on every architecture |
 | `rms` | bool | `n` | also write the RMS convergence curve to `rmsout=` |
 | `ngpu` | int | `0` | cuda backend: devices to use, 0 = all visible |
 
@@ -415,7 +415,10 @@ Anchors, each a fixture-scale test in ci:
   every `norm=` and in both domains; a `maxlag=` past the lags the
   window holds (at `fft1_n=10`, 100 s and the wrap's 5 s) is capped
   to them and stderr gives the value used, one at or inside them is
-  silent.
+  silent; `maxlag=1e300` and `maxlag=inf` give the full axis, bit for
+  bit the run without `maxlag=` (the 2026-09-25 external review, 4.6:
+  it crashed here, and gave $n_1 = 5$ against $n_1 = 1$ across
+  architectures).
 - **A2, the lag convention**: a band-limited plane wave with
   known slowness across a synthetic line; the time-domain peak
   sits at $\tau = +\vec p \cdot \Delta\vec x$ with the sect. 3

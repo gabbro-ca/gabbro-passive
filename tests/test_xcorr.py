@@ -365,19 +365,37 @@ def body(h):
     ## maxlag= past the lags the window holds is capped, and said, with
     ## the value used; at or inside them it is silent. at fft1_n=10 the
     ## lags are -4..4 of dt=1 s, so maxlag=5 (the wrap) is a cap too.
-    for ml, capped in ((100, True), (5, True), (4, False), (2, False)):
+    for ml, capped in ((100, True), (5, True), (4, False), (2, False),
+                       ('1e300', True), ('inf', True)):
         o = h.out()
-        r = h.run([p, f'out={o}', 'domain=time', f'maxlag={ml}'])
-        n = h.read(o).shape[-1]
+        r = h.run([p, f'out={o}', 'domain=time', f'maxlag={ml}'],
+                  expect_fail=True)
         said = r.stderr.decode()
+        if r.returncode != 0:
+            check(f'A1 maxlag={ml} runs', False, f'rc {r.returncode} {said!r}')
+            continue
+        n = h.read(o).shape[-1]
         if capped:
             check(f'A1 maxlag={ml} is capped to the lags there are, said',
-                  n == 9 and f'maxlag={ml}' in said and 'maxlag=4 ' in said,
-                  f'n1 {n}, stderr {said!r}')
+                  n == 9 and 'maxlag=4 ' in said, f'n1 {n}, stderr {said!r}')
         else:
             check(f'A1 maxlag={ml} inside the window is silent',
                   n == 2 * ml + 1 and 'maxlag' not in said,
                   f'n1 {n}, stderr {said!r}')
+    ## a maxlag= past what an int holds saturates explicitly: the full
+    ## axis, the same bytes on every architecture (the 2026-09-25
+    ## external review, 4.6: 1e300 gave n1=5 on arm64, n1=1 on x86-64).
+    of, oh = h.out(), h.out()
+    h.run([p, f'out={of}', 'domain=time'])
+    r = h.run([p, f'out={oh}', 'domain=time', 'maxlag=1e300'],
+              expect_fail=True)
+    ok = r.returncode == 0
+    if ok:
+        ax = h.rsf.RsfFile(h.work / oh).axes[0]
+        ok = (np.array_equal(h.read(oh), h.read(of)) and ax.n == 9 and
+              ax.o == -4.0)
+    check('A1 maxlag=1e300 is the full axis, bit for bit', ok,
+          f'rc {r.returncode}')
 
     ## an odd transform length: the half spectrum cannot tell 2k from
     ## 2k + 1, so the lag axis comes from fft1_n, and without it the

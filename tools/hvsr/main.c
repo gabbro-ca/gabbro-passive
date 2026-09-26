@@ -48,6 +48,15 @@ static int fail_msg(const char *msg)
     return 1;
 }
 
+/* a count from a value, truncated toward zero and saturated at cap
+ * in double before the conversion, so a value past what an int holds
+ * gives the same count on every architecture */
+static int count_of(double v, int cap)
+{
+    if (!(v < (double)cap)) return cap;
+    return v > 0.0 ? (int)v : 0;
+}
+
 static int is_float(const gb_file *f)
 {
     gb_format fm = gb_format_get(f);
@@ -81,7 +90,7 @@ int gb_tool_hvsr(int argc, char **argv)
     hvsr_plan   p;
     gb_axis     ax1, ax2, ax3, oax;
     const char *p1, *p2, *comb, *kpath, *tpath;
-    double      fmin, fmax, sta, lta, df;
+    double      fmin, fmax, sta, lta, df, blo, bhi;
     int         nf, ihi, k, rc = 0;
     int64_t     total;
     int         shp[3];
@@ -218,8 +227,8 @@ int gb_tool_hvsr(int argc, char **argv)
         rc = 1;
         goto done;
     }
-    p.sta_n = (int)(sta / p.d1);
-    p.lta_n = (int)(lta / p.d1);
+    p.sta_n = count_of(sta / p.d1, p.n1);
+    p.lta_n = count_of(lta / p.d1, p.n1);
     if (p.sta_n < 1) p.sta_n = 1;
     if (p.lta_n <= p.sta_n) p.lta_n = p.sta_n + 1;
     if (p.lta_n > p.n1) p.lta_n = p.n1;
@@ -227,14 +236,19 @@ int gb_tool_hvsr(int argc, char **argv)
 
     nf     = p.n1 / 2 + 1;
     df     = 1.0 / ((double)p.n1 * p.d1);
-    p.olo  = (int)ceil(fmin / df - 1e-9);
-    ihi    = (int)floor(fmax / df + 1e-9);
-    if (p.olo < 0) p.olo = 0;
-    if (ihi > nf - 1) ihi = nf - 1;
-    if (ihi < p.olo) {
+    /* the band's bins, decided in double and clipped to the spectrum
+     * before the conversion, so an fmin= or fmax= past what an int
+     * holds saturates on every architecture */
+    blo = ceil(fmin / df - 1e-9);
+    bhi = floor(fmax / df + 1e-9);
+    if (blo < 0.0)             blo = 0.0;
+    if (bhi > (double)(nf - 1)) bhi = (double)(nf - 1);
+    if (bhi < blo) {
         rc = fail_msg("no frequency bin lies between fmin= and fmax=");
         goto done;
     }
+    p.olo  = (int)blo;
+    ihi    = (int)bhi;
     p.nout = ihi - p.olo + 1;
     /* konno-ohmachi smooths over every bin of the spectrum and the
      * band is cut after (spec sect. 1 item 5), so under kob= the

@@ -634,6 +634,35 @@ def refusals(h):
     check('refuses a pipe declaring more samples than int64 counts',
           r.returncode != 0 and b'int64' in r.stderr and
           not (h.work / o).exists(), r.stderr.decode()[-160:])
+    ## values past what an int holds saturate explicitly, the same bytes
+    ## on every architecture (the 2026-09-25 external review, 4.6):
+    ## sta=1e300 lta=inf is the window's own length, sta 1.27 s and lta
+    ## 1.28 s of 128 samples at 0.01 s, and sthr=1.01 makes the gate's
+    ## lengths matter; fmax=1e300 is Nyquist.
+    z3 = np.random.default_rng(6).standard_normal((6, 1, 128))
+    zs = h.write('rz3.rsf', z3, d1=0.01)
+    for tag, sat, fin in (
+        ('sta=1e300 lta=inf', ['sta=1e300', 'lta=inf', 'sthr=1.01'],
+         ['sta=1.27', 'lta=1.28', 'sthr=1.01']),
+        ('fmax=1e300', ['fmax=1e300'], ['fmax=50']),
+        ('fmax=inf', ['fmax=inf'], ['fmax=50'])):
+        oa, ob = h.out(), h.out()
+        base = [zs, f'h1={zs}', f'h2={zs}', 'fmin=1', 'nmin=1']
+        ra = h.run(base + [f'out={oa}', f'keptout=ka{h.n}.rsf'] + sat,
+                   expect_fail=True)
+        rb = h.run(base + [f'out={ob}', f'keptout=kb{h.n}.rsf'] + fin,
+                   expect_fail=True)
+        same = (ra.returncode == 0 and rb.returncode == 0 and
+                np.array_equal(h.read(oa).array, h.read(ob).array) and
+                np.array_equal(h.read(f'ka{h.n}.rsf').array,
+                               h.read(f'kb{h.n}.rsf').array))
+        check(f'{tag} saturates to the window, bit for bit', same,
+              (ra.stderr + rb.stderr).decode()[-200:])
+    r = h.run([zs, f'h1={zs}', f'h2={zs}', f'out={h.out()}', 'fmin=1e300',
+               'fmax=inf'], expect_fail=True)
+    check('fmin=1e300 finds no bin and is refused', r.returncode != 0 and
+          b'no frequency bin' in r.stderr, r.stderr.decode()[-160:])
+
     ## the taper counts of Thomson (1982) and Percival and Walden (1993)
     ## sect. 7.1: K <= 2 NW - 1 tapers concentrate in the band, and a
     ## half-bandwidth NW/n1 must stay below half the sampling rate. the

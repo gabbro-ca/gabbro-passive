@@ -509,11 +509,14 @@ int gb_tool_xcorr(int argc, char **argv)
         dt   = 1.0 / (ntime * ax1.d);
         lmax = (ntime - 1) / 2;
         maxlag = gbcli_float(&a, "maxlag", -1.0);
+        /* the lag count is decided in double and converted only when
+         * it is below lmax, so a maxlag= past what an int holds
+         * saturates to the full axis on every architecture */
         if (maxlag >= 0.0) {
-            int l = (int)floor(maxlag / dt + 0.5);
+            const double l = floor(maxlag / dt + 0.5);   /* [samples] */
 
-            if (l < lmax) lmax = l;
-            else if (l > lmax)
+            if (l < (double)lmax) lmax = (int)l;
+            else if (l > (double)lmax)
                 fprintf(stderr, "xcorr: maxlag=%s reaches past the lags "
                         "the window holds; using maxlag=%s (%d lags each "
                         "side of zero)\n", num(nbx, maxlag),
