@@ -24,7 +24,8 @@ component, receiver component) and named in xcorr_blocks=.
 
 rotate=y turns horizontals to radial and transverse with the pair
 azimuth (radial points master to receiver, transverse 90 degrees
-counterclockwise from above, both stations with the same angle),
+counterclockwise from above, T = Z cross R with Z up, so R, T, Z is
+right-handed like E, N, Z; both stations with the same angle),
 and needs recs=, in which no two receivers may share a coordinate
 (a pair at one point has no azimuth). norm= picks the per-window
 normalization:

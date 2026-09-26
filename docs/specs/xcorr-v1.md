@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-09-26 08:06 MDT
+Updated 2026-09-26 08:07 MDT
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -30,7 +30,8 @@ coherency volume and, under `side=`, a volume whose `o1` is not zero
 (sect. 8); `rotate=y` refuses two receivers at one point (sect. 3); the header
 records the window count, `xcorr_nwin=`, and a capped `maxlag=` is
 said on stderr (sect. 2); the correlation is stated circular, with
-its remedy and the lags written (sect. 3).
+its remedy and the lags written (sect. 3); the transverse
+handedness is pinned, $\hat T = \hat Z \times \hat R$ (sect. 3).
 
 **Corrections of 2026-09-14, from building the cpu backend the
 same day.** Recorded inline at their sections, dated, in the
@@ -233,6 +234,24 @@ station-swap sign rule below hold. Swapping the stations turns
 $\theta$ by $180°$, so $R \to -R$ and $T \to -T$ while $Z$ and
 $P$ are unchanged.
 
+**The handedness, pinned** (added 2026-09-26, 08:07 MDT; the 2026-09-25
+external review, 3.12). With $\hat Z$ up,
+
+$$\hat T \;=\; \hat Z \times \hat R, \qquad
+\hat R \times \hat T \;=\; \hat Z,$$
+
+which is the transverse of the two equations above. The reason:
+(E, N, Z-up) is right-handed, and with $\hat T = \hat Z \times \hat R$
+the map from (E, N) to (R, T) is a rotation by $\theta$, determinant
+$+1$, so $\theta = 0$ leaves the horizontals as they are ($R = E$,
+$T = N$) and no azimuth reflects them. The other choice,
+$\hat T = \hat R \times \hat Z$, composes that rotation with a
+reflection: a volume built with it has every block with one $T$
+index negated (RT, TR, TZ, ZT, and TP, PT with four components) and
+RR, TT, ZZ unchanged, which is the difference a comparison against a
+product of that convention shows. Anchor A3 holds the convention
+with $\hat T$ from a cross product, independently of the formula.
+
 **Receivers at one point** (added 2026-09-26, 08:03 MDT; the 2026-09-26
 internal review, 4.1). Two distinct receivers at one coordinate
 have no pair azimuth: $\operatorname{atan2}(0, 0) = 0$ gives them
@@ -411,6 +430,12 @@ Anchors, each a fixture-scale test in ci:
 - **A3, rotation**: purely radial synthetic motion gives energy
   in RR and none in TT (below $10^{-10}$ relative); an isotropic
   field's ZZ is invariant under `dtheta=`.
+  Added 2026-09-26: motion along one fixed horizontal direction $u$ in
+  phase with the vertical gives block $ij$ at pair $(m, r)$ equal to
+  $(u \cdot \hat\imath)(u \cdot \hat\jmath) \sum_w |s|^2$ with
+  $\hat T = \hat Z \times \hat R$ from numpy's cross product, at
+  `rtol=1e-6` under `sym=y` and `sym=n`; a flipped transverse fails
+  it where A1, A3's radial motion, and A4 pass.
   Added 2026-09-26: under `rotate=y` a `recs=` with two (or three)
   distinct receivers at one point is refused with both names and
   the point and no output, `sym=y` and `sym=n` alike; the same

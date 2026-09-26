@@ -468,6 +468,41 @@ def body(h):
     h.run(p3 + [f'out={o2}', 'rotate=y', f'recs={lp}', 'dtheta=37'])
     close('A3 ZZ ignores dtheta', h.read(o2)[8], C[8])
 
+    ## the transverse handedness, independently of the rotation formula:
+    ## T = Z x R with Z up (spec sect. 3). every station moves along one
+    ## fixed horizontal direction u in phase with its vertical, the same
+    ## signal everywhere, so block ij at pair (m, r) is
+    ## (u . i-hat)(u . j-hat) sum_w |s|^2 with R-hat along the pair and
+    ## T-hat from numpy's cross product; a flipped T negates RT, TR, TZ
+    ## and ZT, which A1 (the formula transcribed), A3's radial motion
+    ## and A4's involution cannot see.
+    rng3 = np.random.default_rng(33)
+    phi  = np.deg2rad(20.0)                      # [rad] ccw from east
+    u    = np.array([np.cos(phi), np.sin(phi), 0.0])
+    zhat = np.array([0.0, 0.0, 1.0])
+    nrh  = recs.shape[1]
+    S    = (rng3.standard_normal((4, 1, nfreq)) +
+            1j * rng3.standard_normal((4, 1, nfreq))).astype(np.complex64)
+    S    = np.repeat(S, nrh, axis=1)
+    ph   = [h.write(f'a3h{c}.rsf', (S * a).astype(np.complex64), d1=df,
+                    keys={'fft1_n': ntime})
+            for c, a in (('N', u[1]), ('E', u[0]), ('Z', 1.0))]
+    pw   = np.sum(np.abs(S[:, 0, :].astype(np.complex128)) ** 2, axis=0)
+    want = np.zeros((9, nrh, nrh, nfreq))
+    for m in range(nrh):
+        for r in range(nrh):
+            th   = np.arctan2(recs[1, r] - recs[1, m], recs[0, r] - recs[0, m])
+            rhat = np.array([np.cos(th), np.sin(th), 0.0])
+            that = np.cross(zhat, rhat)
+            a    = [u @ rhat, u @ that, 1.0]
+            for i in range(3):
+                for j in range(3):
+                    want[i * 3 + j, m, r] = a[i] * a[j] * pw
+    for sym in ('y', 'n'):
+        o = h.out()
+        h.run(ph + [f'out={o}', 'rotate=y', f'recs={rpath}', f'sym={sym}'])
+        close(f'A3 the transverse is Z x R, sym={sym}', h.read(o), want)
+
     ## two distinct receivers at one point have no pair azimuth
     ## (atan2 of zero gives east), and swapping them turns nothing, so
     ## the rotation and the involution's sign are both undefined there:
