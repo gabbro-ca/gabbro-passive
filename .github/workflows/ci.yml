@@ -212,27 +212,56 @@ jobs:
       - name: the anchors and the agreement gate
         run: make agreement
 
+  ## ruling 32 of the core's critic review of 2026-09-26: "merges need
+  ## a sign-off, and ci checks pushes too", and "never add Claude as a
+  ## user, author, or co-author". on a push to main and on a pull
+  ## request, every commit the event adds, merge commits included,
+  ## needs a Signed-off-by and may not name an AI assistant as its
+  ## author, its committer, or in a Co-Authored-By trailer; each
+  ## failing commit is named. history before the event is not read. a
+  ## new branch (a zero base) is its head alone. the check is inline
+  ## until the pin carries the core's own script for it, being written
+  ## in the core's scripts/ on its rulings-tools branch; then this step
+  ## runs that script from build-core/scripts/ at the pin, as the
+  ## policy gates run theirs (ADR 0014).
   dco:
     name: DCO sign-off check
     runs-on: [self-hosted, Linux]
-    if: github.event_name == 'pull_request'
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - name: verify every commit is signed off
+      - name: every commit the event adds is signed off, and no AI is its author
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.after }}
         run: |
-          base="${{ github.event.pull_request.base.sha }}"
-          head="${{ github.event.pull_request.head.sha }}"
-          missing=$(git log --format='%H %s' "$base..$head" \
-            | while read -r sha subject; do
-                if ! git show --no-patch --format='%B' "$sha" \
-                    | grep -qE '^Signed-off-by: .+ <.+@.+>'; then
-                  echo "$sha $subject"
-                fi
-              done)
-          if [ -n "$missing" ]; then
-            echo "commits missing Signed-off-by:" >&2
-            echo "$missing" >&2
+          zero=0000000000000000000000000000000000000000
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "$zero" ]; then
+            revs=$(git rev-list -n 1 "$HEAD_SHA")
+          elif git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            revs=$(git rev-list "$BASE_SHA..$HEAD_SHA")
+          else
+            echo "the event's base $BASE_SHA is not in the clone" >&2
             exit 1
           fi
+          ai='claude|anthropic|copilot|chatgpt|openai|gemini'
+          bad=0
+          for sha in $revs; do
+            what="$sha $(git show -s --format=%s "$sha")"
+            body=$(git show -s --format=%B "$sha")
+            if ! grep -qE '^Signed-off-by: .+ <.+@.+>' <<<"$body"; then
+              echo "no Signed-off-by: $what" >&2
+              bad=1
+            fi
+            who=$(git show -s --format='author %an <%ae>%ncommitter %cn <%ce>' "$sha")
+            who+=$'\n'$(grep -iE '^co-authored-by:' <<<"$body" || true)
+            hits=$(grep -iE "$ai" <<<"$who" || true)
+            if [ -n "$hits" ]; then
+              echo "an AI assistant named in $what:" >&2
+              sed 's/^/    /' <<<"$hits" >&2
+              bad=1
+            fi
+          done
+          exit "$bad"

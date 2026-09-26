@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# the ci contract: the core pin and what every job checks it against.
+# the ci contract: the core pin, a venv per job, and the sign-off check.
 #
 # Written by Aaron Girard, Center for Wave Phenomena,
 # Colorado School of Mines, September 2026.
@@ -39,6 +39,15 @@ venv in its workspace, installs there, and puts its bin/ first on
 PATH before any step that runs make or python, so every python step
 of the job is the venv's.
 
+D1 and D2, the sign-off and the authors (ruling 32): ci runs on pushes
+to main and on pull requests, and its dco job on both; the job's check,
+run as the workflow runs it (bash -eo pipefail) against scratch
+histories, passes what a person signed off and fails, naming each
+commit, on a commit the event adds without a Signed-off-by, merge
+commits included, or with an AI assistant as its author, its committer
+or a Co-Authored-By trailer, and never looks at the history before
+the event.
+
 stdlib only: the workflows are read by their layout, not by a yaml
 parser the runners may not carry.
 
@@ -51,6 +60,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 from pathlib import Path
 
 fails  = []
@@ -101,13 +111,14 @@ def jobs_of(text):
     return jobs
 
 
-def git(cwd, *argv):
+def git(cwd, *argv, env=None):
     '''git in a scratch repository, with an identity and no signing.'''
     p = subprocess.run(['git', '-c', 'user.name=ci', '-c',
                         'user.email=ci@localhost', '-c',
                         'commit.gpgsign=false', '-c', 'tag.gpgsign=false',
                         '-c', 'advice.detachedHead=false'] + list(argv),
-                       cwd=cwd, capture_output=True, text=True)
+                       cwd=cwd, capture_output=True, text=True,
+                       env=dict(os.environ, **(env or {})))
     if p.returncode != 0:
         raise RuntimeError(f'git {" ".join(argv)}: {p.stderr}')
     return p.stdout.strip()
@@ -197,6 +208,112 @@ def venv_per_job(root):
                   not early, str(early))
 
 
+def run_block(step):
+    '''the script of a step's run: | block, dedented.'''
+    lines = step.splitlines()
+    at    = [i for i, ln in enumerate(lines)
+             if re.match(r'^\s*run: \|\s*$', ln)]
+    if not at:
+        return ''
+    ind  = len(lines[at[0]]) - len(lines[at[0]].lstrip())
+    body = [ln for ln in lines[at[0] + 1:]
+            if not ln.strip() or len(ln) - len(ln.lstrip()) > ind]
+    return textwrap.dedent('\n'.join(body)) + '\n'
+
+
+def dco_job(root, work):
+    '''D1, D2: the dco job on pushes and pull requests, and its check.'''
+    text = (root / '.github/workflows/ci.yml').read_text()
+    on   = text.split('\njobs:')[0]
+    check('D1 ci runs on pushes to main and on pull requests',
+          re.search(r'\n  push:\n    branches: \[main\]', on) is not None and
+          '\n  pull_request:' in on, on[-120:])
+    m   = re.search(r'(?ms)^  dco:\n(.*?)(?=^  \S|\Z)', text)
+    job = m.group(1) if m else ''
+    check('D1 the dco job runs on every event, not on pull requests alone',
+          m is not None and not re.search(r'(?m)^    if:', job), job[:200])
+    step = [code(s) for s in jobs_of(text).get('dco', []) if 'BASE_SHA' in s]
+    base = 'BASE_SHA: ${{ github.event.pull_request.base.sha || ' \
+           'github.event.before }}'
+    head = 'HEAD_SHA: ${{ github.event.pull_request.head.sha || ' \
+           'github.event.after }}'
+    check('D1 the dco check reads the range the event adds, in bash',
+          len(step) == 1 and base in step[0] and head in step[0] and
+          'shell: bash' in step[0], step[0] if step else 'no such step')
+    if len(step) != 1:
+        return
+    script = work / 'dco.sh'
+    script.write_text(run_block(step[0]))
+
+    repo = work / 'dco'
+    repo.mkdir()
+    git(repo, 'init', '-q')
+    signed = '\n\nSigned-off-by: A Person <a.person@example.org>'
+
+    def commit(msg, env=None):
+        git(repo, 'commit', '-q', '--allow-empty', '-m', msg, env=env)
+        return git(repo, 'rev-parse', 'HEAD')
+
+    def dco(frm, to):
+        env = dict(os.environ, BASE_SHA=frm, HEAD_SHA=to)
+        return subprocess.run(['bash', '--noprofile', '--norc', '-eo',
+                               'pipefail', str(script)], cwd=repo, env=env,
+                              capture_output=True, text=True)
+
+    old  = commit('history before the event, unsigned')
+    one  = commit('a person signs off' + signed)
+    p    = dco(old, one)
+    check('D2 a signed-off range passes, the history before it unread',
+          p.returncode == 0 and old not in p.stderr, p.stderr)
+    bare = commit('no sign-off')
+    p    = dco(one, bare)
+    check('D2 a commit without a sign-off fails, named',
+          p.returncode != 0 and bare in p.stderr and one not in p.stderr,
+          p.stderr)
+    git(repo, 'checkout', '-q', '-b', 'side', one)
+    side = commit('a side commit' + signed)
+    git(repo, 'checkout', '-q', '-b', 'trunk', one)
+    main = commit('a trunk commit' + signed)
+    git(repo, 'merge', '-q', '--no-ff', '--no-signoff', '-m', 'a merge',
+        'side')
+    merge = git(repo, 'rev-parse', 'HEAD')
+    p     = dco(one, merge)
+    check('D2 a merge without a sign-off fails, named',
+          p.returncode != 0 and merge in p.stderr and side not in p.stderr
+          and main not in p.stderr, p.stderr)
+    git(repo, 'reset', '-q', '--hard', main)
+    git(repo, 'merge', '-q', '--no-ff', '--signoff', '-m', 'a merge',
+        'side')
+    merge = git(repo, 'rev-parse', 'HEAD')
+    p     = dco(one, merge)
+    check('D2 a signed-off merge passes', p.returncode == 0, p.stderr)
+    for tag, msg, env in [
+            ('a Co-Authored-By trailer',
+             'help' + signed +
+             '\nCo-Authored-By: Claude <noreply@anthropic.com>',
+             None),
+            ('the author', 'help' + signed,
+             dict(GIT_AUTHOR_NAME='Claude', GIT_AUTHOR_EMAIL='c@example.org')),
+            ('the committer', 'help' + signed,
+             dict(GIT_COMMITTER_NAME='Bot',
+                  GIT_COMMITTER_EMAIL='noreply@anthropic.com'))]:
+        at  = git(repo, 'rev-parse', 'HEAD')
+        bad = commit(msg, env)
+        p   = dco(at, bad)
+        check(f'D2 an AI assistant as {tag} fails, named',
+              p.returncode != 0 and bad in p.stderr, p.stderr)
+        git(repo, 'reset', '-q', '--hard', at)
+    p = dco('0' * 40, one)
+    check('D2 a new branch checks its head alone, signed: passes',
+          p.returncode == 0, p.stderr)
+    p = dco('0' * 40, bare)
+    check('D2 a new branch checks its head alone, unsigned: fails, named',
+          p.returncode != 0 and bare in p.stderr, p.stderr)
+    p = dco('1' * 40, one)
+    check('D2 a base the clone lacks fails, named',
+          p.returncode != 0 and '1' * 40 in p.stderr, p.stderr)
+
+
 def pin_mechanism(root, work):
     '''P3: make core-pin on a scratch core with an annotated tag.'''
     core = work / 'core'
@@ -265,6 +382,7 @@ def main():
     work = Path(tempfile.mkdtemp(prefix='ci-contract-'))
     try:
         pin_mechanism(root, work)
+        dco_job(root, work)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     pin_resolves(Path(args.core), tag, sha)

@@ -224,7 +224,8 @@ core-pin:
 ## the anchors of docs/specs/xcorr-v1.md, against numpy references:
 ## the correlator's A1 to A7, then the ellipticity consumer's E1, E2,
 ## then the hvsr port's H1 to H4 (docs/specs/hvsr-v1.md); then the ci
-## contract (tests/test_ci.py): the core pin and core-pin, P1 to P4.
+## contract (tests/test_ci.py): the core pin, the venv per job, and the
+## sign-off check.
 test: all
 	@$(PYTHON) -B tests/test_xcorr.py --build $(BUILD) --core $(CORE)
 	@$(PYTHON) -B tests/test_ellipticity.py --build $(BUILD) --core $(CORE)
