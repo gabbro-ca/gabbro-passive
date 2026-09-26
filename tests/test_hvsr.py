@@ -33,8 +33,10 @@ combine=. H3 holds the STA/LTA rejection and the nmin= floor.
 H4 holds the Konno-Ohmachi smoothing to numpy. H5 is the cpu/gpu
 agreement gate, run when the build carries the cuda backend and a
 card is visible, skipped out loud otherwise (--require-cuda makes the
-skip a failure, the agreement target's setting). Then the refusals.
-Every anchor but H5 runs the tool with device=cpu explicitly.
+skip a failure, the agreement target's setting). Then the refusals,
+and the citation of the companion paper in the tool's sources and
+documents. Every anchor but H5 runs the tool with device=cpu
+explicitly.
 
     tests/test_hvsr.py --build build --core <core checkout>
 '''
@@ -691,6 +693,27 @@ def refusals(h):
               p.stderr.decode()[-160:])
 
 
+def citations():
+    '''every source and document of the tool that cites O'Connell and
+    Girard (2026) cites it as published, as the core's
+    docs/design/authorship-offers.md records it (2026-09-10): Seismica
+    5(2), doi:10.26443/seismica.v5i2.3013; none says submitted.'''
+    root = Path(__file__).resolve().parents[1]
+    for p in sorted(root.glob('tools/hvsr/*')) + \
+            [root / 'docs/specs/hvsr-v1.md', root / 'PROVENANCE.md']:
+        text = ' '.join(re.sub(r'(?m)^\s*(?:\*|#+)\s?', '',
+                               p.read_text()).split())
+        at   = [m.end() for m in re.finditer(r'Seismica', text)]
+        if not at:
+            continue
+        check(f'{p.relative_to(root)} cites the companion paper as '
+              'published', 'Seismica, submitted' not in text and
+              all('5(2)' in text[i:i + 60] and
+                  'doi:10.26443/seismica.v5i2.3013' in text[i:i + 60]
+                  for i in at),
+              ' | '.join(text[i - 8:i + 60] for i in at))
+
+
 def body(h):
     h1_tapers(h)
     h2_known_ratio(h)
@@ -702,6 +725,7 @@ def body(h):
     h4_lnstd(h)
     h5_agreement(h)
     refusals(h)
+    citations()
     print(f'test_hvsr: {checks} checks, {len(fails)} failed', file=sys.stderr)
     return 1 if fails else 0
 

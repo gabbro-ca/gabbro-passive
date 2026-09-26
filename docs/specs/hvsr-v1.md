@@ -1,6 +1,6 @@
 # Multitaper H/V spectral ratio: spec, v1
 
-Updated 2026-09-26 08:29 MDT
+Updated 2026-09-26 11:09 MDT
 
 **Status: spec, written 2026-09-16, before any code here**, per the
 spec-before-code rule, with real data holding the veto. Sources:
@@ -250,8 +250,9 @@ its own short spec if the figure work (H6) needs it (D3).
                 (multitaper); Nakamura (1989), QR RTRI 30(1):25-33
                 (the ratio); Konno and Ohmachi (1998), BSSA 88(1):
                 228-241 (the smoothing); O'Connell and Girard (2026),
-                Seismica, submitted; the port after Girard (2026),
-                hvsr_DRHO, github.com/aaronjgirard/hvsr_DRHO.
+                Seismica 5(2), doi:10.26443/seismica.v5i2.3013; the
+                port after Girard (2026), hvsr_DRHO,
+                github.com/aaronjgirard/hvsr_DRHO.
 
 **Corrected 2026-09-26, 08:28 MDT** (the 2026-09-25 external review, 1.1).
 The block above named the upstream, which was never fetched
@@ -269,9 +270,9 @@ permitted. Every `tools/hvsr/*` header now carries:
                 30(1):25-33; Allen (1978), BSSA 68(5):1521-1532;
                 Withers and others (1998), BSSA 88(1):95-106; Konno and
                 Ohmachi (1998), BSSA 88(1):228-241; O'Connell and Girard
-                (2026), Seismica, submitted. Read in full, the
-                maintainer's own programs (core audit rule 4,
-                2026-09-25; docs/specs/hvsr-v1.md): Mhvsr.c,
+                (2026), Seismica 5(2), doi:10.26443/seismica.v5i2.3013.
+                Read in full, the maintainer's own programs (core audit
+                rule 4, 2026-09-25; docs/specs/hvsr-v1.md): Mhvsr.c,
                 Mhvsr_gpu.c and Mhvsr_env.c of hvsr_DRHO,
                 github.com/aaronjgirard/hvsr_DRHO, with its README and
                 the tool page beside it.
@@ -358,4 +359,6 @@ rotation of the horizontals; any picking of the peak.
   three-component nodal array. Zenodo, doi:10.5281/zenodo.19929263.
 - O'Connell, D. R. H. and Girard, A. J. (2026). 2023 Kilauea
   horizontal-component signal/noise assessment of a large
-  three-component nodal array. Seismica, submitted.
+  three-component nodal array. Seismica 5(2),
+  doi:10.26443/seismica.v5i2.3013, published 2026-09-10 (cited here
+  as submitted until 2026-09-26, 11:09 MDT).

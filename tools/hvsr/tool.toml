@@ -25,9 +25,9 @@
 #             30(1):25-33; Allen (1978), BSSA 68(5):1521-1532;
 #             Withers and others (1998), BSSA 88(1):95-106; Konno and
 #             Ohmachi (1998), BSSA 88(1):228-241; O'Connell and Girard
-#             (2026), Seismica, submitted. Read in full, the
-#             maintainer's own programs (core audit rule 4,
-#             2026-09-25; docs/specs/hvsr-v1.md): Mhvsr.c,
+#             (2026), Seismica 5(2), doi:10.26443/seismica.v5i2.3013.
+#             Read in full, the maintainer's own programs (core audit
+#             rule 4, 2026-09-25; docs/specs/hvsr-v1.md): Mhvsr.c,
 #             Mhvsr_gpu.c and Mhvsr_env.c of hvsr_DRHO,
 #             github.com/aaronjgirard/hvsr_DRHO, with its README and
 #             the tool page beside it.
@@ -98,7 +98,7 @@ references = [
     "Percival, D. B., and Walden, A. T., 1993, Spectral Analysis for Physical Applications: Multitaper and Conventional Univariate Techniques: Cambridge University Press (sect. 7.1).",
     "Konno, K., and Ohmachi, T., 1998, Ground-motion characteristics estimated from spectral ratio between horizontal and vertical components of microtremor: Bulletin of the Seismological Society of America, 88, 228-241.",
     "O'Connell, D. R. H., 2026, HVSR code for 2023 Kilauea horizontal-component signal/noise assessment of a large three-component nodal array: Zenodo, doi:10.5281/zenodo.19929263 (CC-BY-4.0).",
-    "O'Connell, D. R. H., and Girard, A. J., 2026, 2023 Kilauea horizontal-component signal/noise assessment of a large three-component nodal array: Seismica, submitted.",
+    "O'Connell, D. R. H., and Girard, A. J., 2026, 2023 Kilauea horizontal-component signal/noise assessment of a large three-component nodal array: Seismica, 5(2), doi:10.26443/seismica.v5i2.3013.",
 ]
 
 [[input]]

@@ -25,9 +25,9 @@
  *             30(1):25-33; Allen (1978), BSSA 68(5):1521-1532;
  *             Withers and others (1998), BSSA 88(1):95-106; Konno and
  *             Ohmachi (1998), BSSA 88(1):228-241; O'Connell and Girard
- *             (2026), Seismica, submitted. Read in full, the
- *             maintainer's own programs (core audit rule 4,
- *             2026-09-25; docs/specs/hvsr-v1.md): Mhvsr.c,
+ *             (2026), Seismica 5(2), doi:10.26443/seismica.v5i2.3013.
+ *             Read in full, the maintainer's own programs (core audit
+ *             rule 4, 2026-09-25; docs/specs/hvsr-v1.md): Mhvsr.c,
  *             Mhvsr_gpu.c and Mhvsr_env.c of hvsr_DRHO,
  *             github.com/aaronjgirard/hvsr_DRHO, with its README and
  *             the tool page beside it.

@@ -1,6 +1,6 @@
 # Provenance log, gabbro-passive
 
-Updated 2026-09-26 10:17 MDT
+Updated 2026-09-26 11:09 MDT
 
 Running record of every external source consulted, per module, for
 this repository. Updated in the same PR as the code that consulted
@@ -163,7 +163,9 @@ confirms them or adds what the record does not show.
              hvsr-v1.md sect. 8: Thomson (1982), Proc. IEEE
              70(9):1055-1096; Nakamura (1989), QR RTRI 30(1):25-33;
              Konno and Ohmachi (1998), BSSA 88(1):228-241; O'Connell
-             and Girard (2026), Seismica, submitted. the upstream,
+             and Girard (2026), Seismica 5(2),
+             doi:10.26443/seismica.v5i2.3013 (published 2026-09-10;
+             cited as submitted until 2026-09-26, 11:09 MDT). the upstream,
              O'Connell (2026), HVSR code, Zenodo
              doi:10.5281/zenodo.19929263, CC-BY-4.0, was not
              fetched; it reached the port through hvsr_DRHO.
