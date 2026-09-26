@@ -31,9 +31,13 @@ to all three), the trace balance, the spectra; then the correlator
 across the three, the offset gathers, the symmetrized stacks, the
 band panels, the dispersion panels, and the SEG-Y export.
 
-Everything is read from wa_dnr.json beside this file; the raw data
-directory comes from its root key or WA_DNR_ROOT. stations.count
-and windows.count of 0 mean all; a subset is the first run.
+Everything is read from one configuration beside this file:
+WA_DNR_CONFIG when it is set; else wa_dnr.json, the deliverable's,
+when WA_DNR_ROOT names the raw data directory; else ci.json, whose
+synthetic block makes make_synthetic.py's input set inside the flow,
+so a plain gb run here needs nothing outside this directory.
+stations.count and windows.count of 0 mean all; a subset is the
+first run on real data.
 
     export WA_DNR_ROOT=/path/to/inputs   # N.rsf E.rsf Z.rsf coords.rsf teleseisms.csv
     gb plan
@@ -51,13 +55,27 @@ from gabbro.io import rsf
 HERE = Path(__file__).resolve().parent
 
 
-def _steps():
-    '''the actions beside this file, loaded by path so the flow file
+def _load(name, file):
+    '''a module beside this file, loaded by path so the flow file
     needs no package on sys.path.'''
-    spec = importlib.util.spec_from_file_location('wa_dnr_steps', HERE / 'steps.py')
+    spec = importlib.util.spec_from_file_location(name, HERE / file)
     mod  = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def _steps():
+    '''the actions beside this file.'''
+    return _load('wa_dnr_steps', 'steps.py')
+
+
+def config_path():
+    '''the configuration a run reads: WA_DNR_CONFIG when it is set;
+    else wa_dnr.json, the deliverable's, when WA_DNR_ROOT is set; else
+    ci.json, the synthetic run.'''
+    if os.environ.get('WA_DNR_CONFIG'):
+        return Path(os.environ['WA_DNR_CONFIG'])
+    return HERE / ('wa_dnr.json' if os.environ.get('WA_DNR_ROOT') else 'ci.json')
 
 
 def load_config(path=None):
@@ -66,13 +84,12 @@ def load_config(path=None):
     from the environment.
 
     Args:
-        path    (str): the json file; default WA_DNR_CONFIG, else
-                       wa_dnr.json beside flow.py
+        path    (str): the json file; default config_path()
 
     Returns:
         dict: the configuration.
     '''
-    path = path or os.environ.get('WA_DNR_CONFIG') or HERE / 'wa_dnr.json'
+    path = path or config_path()
     cfg  = json.loads(Path(path).read_text())
 
     def expand(v):
@@ -94,6 +111,35 @@ def raw_axes(path):
     return f.axes
 
 
+def synthetic(f, cfg, res):
+    '''
+    The raw inputs made inside the flow from the synthetic block, one
+    task per file under the root directory, relative to the flow's,
+    so gb repro reruns them with everything else.
+
+    Args:
+        f       (Flow)     : the flow
+        cfg     (dict)     : the configuration, with a synthetic block
+        res     (Resources): what each task takes
+
+    Returns:
+        (raw, coords, catalog, axes): the paths of the component cubes
+        by name, of the coordinates and of the catalog, as f.fetch
+        gives them for real data, and the cubes' axes.
+    '''
+    syn   = _load('wa_dnr_synthetic', 'make_synthetic.py')
+    p     = syn.params_of(cfg)
+    root  = Path(cfg['root'])
+    files = {c: f'{c}.rsf' for c in cfg['comps']}
+    files.update(coords=cfg['coords'], catalog=cfg['catalog'])
+    made  = {part: f.add(Task(name=f'syn_{part}', tool='make_synthetic', inputs=[],
+                              output=str(root / name), action=syn.write_part,
+                              resources=res, params=dict(p, part=part)))
+             for part, name in files.items()}
+    raw   = {c: made[c].output for c in cfg['comps']}
+    return raw, made['coords'].output, made['catalog'].output, syn.cube_axes(p)
+
+
 def build(f):
     steps = _steps()
     cfg  = load_config()
@@ -109,10 +155,13 @@ def build(f):
     one = Resources(cpus=1, mem=res['mem'], time=res['time'])
 
     comps  = cfg['comps']
-    raw    = {c: f.fetch(str(root / f'{c}.rsf')) for c in comps}
-    coords = f.fetch(str(root / cfg['coords']))
-    cat    = f.fetch(str(root / cfg['catalog']))
-    ax     = raw_axes(raw[comps[0]])
+    if 'synthetic' in cfg:
+        raw, coords, cat, ax = synthetic(f, cfg, one)
+    else:
+        raw    = {c: f.fetch(str(root / f'{c}.rsf')) for c in comps}
+        coords = f.fetch(str(root / cfg['coords']))
+        cat    = f.fetch(str(root / cfg['catalog']))
+        ax     = raw_axes(raw[comps[0]])
     nt, dt = ax[0].n, ax[0].d
     nwin   = ax[1].n
     nsta   = ax[2].n

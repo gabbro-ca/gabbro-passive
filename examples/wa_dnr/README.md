@@ -1,5 +1,7 @@
 # The WA DNR chain as a flow
 
+Updated 2026-09-26 10:17 MDT
+
 The nine-component ambient-noise chain of the WA DNR Phase I
 deliverable (core `docs/design/wa-dnr-reproduction.md`), written as
 one flow under the engine: `flow.py` declares it, `steps.py` holds
@@ -93,3 +95,173 @@ constraint, each a decision for the maintainer:
 The first real run (twelve stations, one day) and its comparison
 with the deliverable's gathers are recorded in the core's
 `docs/design/wa-dnr-reproduction.md` sect. 6.
+
+## Running it under the gate
+
+With neither `WA_DNR_ROOT` nor `WA_DNR_CONFIG` set, the flow reads
+`ci.json`, and a plain run in this directory needs nothing outside
+it, like every example the core's gate runs:
+
+```sh
+gb plan --tree      # what would run, and why
+gb run              # make the synthetic, then every output
+python3 check.py    # hold the outputs to the claims below
+gb repro            # rerun apart and compare every output bit for bit
+```
+
+`PATH` must hold `gb` and the core's tools and this repository's
+(the [index](../README.md) says how from a source checkout), and
+`make exampleflows` at the top of this repository runs all of it
+through the core's gate. `ci.json` is `wa_dnr.json` with four
+changes:
+
+- `root` is `raw`, a directory inside this one, and a `synthetic` block
+  holds every number of `make_synthetic.py`'s input set: 192 windows
+  of 3000 samples at 20 ms by 8 stations, seed 2026, the curve
+  $c(f) = 800 + 1200\, e^{-f/2}$ m/s. With the block present the flow
+  writes the set itself, one python task per file (`syn_N`, `syn_E`,
+  `syn_Z`, `syn_coords`, `syn_catalog`), and reads the cube's axes
+  from the block rather than a file, so `gb repro` reruns the
+  synthetic with the rest. `make_synthetic.py` reads the same block
+  for its defaults, and at the triage's size (`--nwin 64` with the
+  block's 3000 samples and 8 stations) writes the same five files as
+  before the block existed, byte for byte.
+- `resources` is a laptop's: `cpus` 2, `mem` 4G, `time` 00:30:00, and
+  no card for the correlator.
+- `tomo.neps` is 15, not 30: half the L-curve's trial weights over the
+  same range, which halves `raytomo`, the longest task, from 37 s to
+  17 to 19 s. On the three seeds below, the map's two claimed
+  quantities moved by at most 0.4 percentage points.
+
+The first lines of `gb plan` on a fresh copy, and its last:
+
+```
+run   syn_N        this task has not run before
+run   syn_E        this task has not run before
+run   syn_Z        this task has not run before
+run   syn_coords   this task has not run before
+run   syn_catalog  this task has not run before
+run   recs         upstream syn_coords will rebuild
+```
+
+```
+124 of 124 task(s) would run
+```
+
+The flow writes seven side outputs through tool parameters:
+`keep.rsf` and `rms_Z.rsf` (`winselect`), `fold9.rsf` (`offgather`),
+`pairs.rsf` (`pickdisp`), `eps.rsf`, `hits.rsf` and `res.rsf`
+(`raytomo`). `gb repro` names them after its verdicts and does not
+compare them, since they have no sidecars; what the tasks downstream
+make of them is compared.
+
+### The size, by measurement
+
+We ran the unchanged flow (`tomo.neps` 30, the synthetic written by
+`make_synthetic.py` beforehand, seed 2026) at eight sizes on a
+four-core Linux machine, whose local pool is 2 cpus, and took the
+map's median over the cells rays cross against $c(f)$:
+
+| windows by stations | pairs | `gb run` | of it `raytomo` | map median error at 0.5, 1, 1.5, 2 Hz | at 3, 4, 5 Hz |
+|---|---:|---:|---:|---|---|
+| 32 by 8  | 27 |  47 s | 25 s | -8, +6, +11, +16 % | +24, +34 %, no map |
+| 48 by 8  | 28 |  54 s | 33 s | -4, +7, +10, +18 % | +25, +43, +80 % |
+| 64 by 8  | 27 |  47 s | 34 s | -3, +4, +11, +16 % | +34, +43, +45 % |
+| 96 by 8  | 28 |  50 s | 36 s | -2, +1, +1, +4 %   | +13, +20, +23 % |
+| 128 by 8 | 28 |  45 s | 33 s | -4, +2, +1, +5 %   | +13, +36, +34 % |
+| 192 by 8 | 28 |  48 s | 36 s | 0, +2, +2, +1 %    | +12, +16, +13 % |
+| 64 by 6  | 15 |  31 s | 20 s | -9, +1, +7, +10 %  | +27, +45 %, no map |
+| 64 by 10 | 44 | 106 s | 46 s | -6, +4, +7, +16 %  | +34, +43, +56 % |
+
+"No map" is a frequency with fewer than `tomo.minrays` picked pairs,
+which `raytomo` writes as zeros. The run's time does not follow the
+windows: `raytomo`, 30 inversions at each frequency with picks, takes
+most of it, and grows with the station pairs, as the rest of the run
+does (60 s of it at 10 stations, 13 s at 8). More windows do converge
+the stack: at 64 windows, the triage's size (the core's
+[critic-review-2026-09-26.md](https://github.com/gabbro-ca/gabbro/blob/main/docs/design/critic-review-2026-09-26.md)
+sect. 6), the map is 16% high at 2 Hz, and from 96 windows its median
+is within 5.3% of $c(f)$ at every frequency from 0.5 to 2 Hz. We use
+192 windows by 8 stations, the most windows we measured at no cost in
+time. With `tomo.neps` 15 and the synthetic made inside the flow,
+`gb run` took 44 s and `gb repro` 46 s; the run's directory holds 364
+MB, 53 MB of it the synthetic, and `gb repro` reruns into a scratch
+tree under `.gabbro/` that it removes when every output reproduced.
+`examples/README.md` has the gate's timings.
+
+### What check.py asserts, and why
+
+```
+ok   the catalog's windows are dropped: [1, 2, 3, 4] claimed, [] of them kept
+ok   the rms gate keeps its percentile: 178 of the 188 windows left survive, 95% is 178.6, within one
+ok   the lag axis is symmetric: 1499 lags from -29.96 s by 0.04 s, zero at sample 749
+ok   the fold: sym9 against (s(t) + s(-t)) / 2 of stk9: 2.7e-09 of its peak, at most 1e-06
+ok   the reference curve, 1 to 5 Hz: 121 points, median error +0.6% (at most 2%), 99% within 5% (at least 90%)
+ok   every pair is picked: 28 of 28 pairs, 1021 picks of 1288 pair-frequencies
+ok   the picks, 0.5 to 2 Hz: 402 picks, median error +0.9%, at most 3%
+ok   the map, 0.5 to 2 Hz, each frequency: median over the crossed cells within 12% of c(f) at all 16; worst -5.7% at 0.6 Hz, 264 to 279 of 576 cells crossed
+ok   the map, 0.5 to 2 Hz, the band: mean of those medians +0.6%, at most 4%
+     not claimed, the map above 2 Hz: +12% at 3.0 Hz, +16% at 4.0 Hz, +13% at 5.0 Hz
+```
+
+`check.py` reads the configuration as the flow does and the curve
+from `make_synthetic.py`, and refuses, exit 2, a configuration with no
+`synthetic` block: on real data there is no known answer. Every
+tolerance was set over three seeds at this size (2026, 7 and 11), on
+all of which every claim held.
+
+- **The selection.** The catalog's one event above the metric,
+  $m = M_w - 1.66 \log_{10} \Delta - 3.3 > 0$, lies in window 1 and
+  claims it and its three coda windows, the burst's window 2 among
+  them; none may survive. The rms gate then keeps the windows at or
+  below the 95th percentile of the rest, about 95% of 188, and the
+  claim allows one window either way for the percentile's
+  interpolation. Both are exact on every seed.
+- **The fold.** `sym9` is $\frac{1}{2}(s(t) + s(-t))$ of the stack
+  $s$ on its own grid, a lag axis with an odd count and its zero on
+  the middle sample; `reverse opt=n` and `add` write it as float32,
+  so the identity holds to rounding, $1.1 \times 10^{-8}$ of the peak at
+  worst, and the tolerance is $10^{-6}$.
+- **The reference curve.** `pickpanel` on the broadband ZZ panel
+  follows $c(f)$ from 1 to 5 Hz: the median error at most 2% (0.5% to
+  0.6% measured) and at least 90% of the points within 5% (96% to
+  99%). From 0.5 to 1 Hz its median error is 1.8% to 5.6%, and above
+  about 6 Hz it leaves the curve (below).
+- **The picks.** Every one of the 28 pairs is picked at some
+  frequency, and the two-station picks from 0.5 to 2 Hz have a median
+  error of at most 3% (0.1% to 1.7% measured). The number of picks is
+  printed, not claimed: 885 to 1060 of the 1288 pair-frequencies on
+  the three seeds.
+- **The map.** At each of the 16 frequencies from 0.5 to 2 Hz the
+  map's median over the cells rays cross is within 12% of $c(f)$, and
+  the mean of those 16 medians is within 4%. The per-frequency bound
+  is set by the band's low end: at 0.5 Hz the wavelength, about 3.5
+  km, is longer than the 3 km box the stations lie in, and the median
+  there was $-0.3\%$, $-10.7\%$ and $-8.5\%$ on the three seeds; from
+  0.7 Hz up the worst was 8%. The mean says the band carries no bias
+  of its own: $+0.6\%$, $+1.7\%$ and $+1.3\%$. The same `check.py` on
+  the 64-window run of the table fails both: $+15.8\%$ at 2 Hz, a
+  mean of $+7.3\%$.
+
+## What it does not yet get right
+
+- **The map above 2 Hz is biased high**: +12%, +16% and +13% at 3, 4
+  and 5 Hz here, and up to +36% on the other two seeds. `check.py`
+  prints it and claims nothing there. The triage (the core's
+  [critic-review-2026-09-26.md](https://github.com/gabbro-ca/gabbro/blob/main/docs/design/critic-review-2026-09-26.md),
+  sect. 6, "The wa_dnr map re-derived (4.10)") places the residue in
+  the picks above 2 Hz, where the rulings on `pickdisp` tier 2's
+  tolerance and on a group-arrival gate (its sect. 9) are the next
+  candidates. The table above adds that more windows shrink it
+  without removing it.
+- **The reference curve above about 6 Hz** follows another branch:
+  its median error from 7 to 10 Hz is $-57\%$. The picks' band ends at
+  5 Hz, so nothing downstream reads it there, and `check.py` holds the
+  curve from 1 to 5 Hz only.
+- **The synthetic is laterally uniform.** Its phase velocity is one
+  curve everywhere, so the map can be held to a constant per
+  frequency and says nothing about resolving structure; the lateral
+  spread it shows is error.
+- **The real data.** The run on the WA DNR data is the cluster's, not
+  the gate's. The dataset is open; its DOI is not yet issued, and we
+  add it here when it is.
