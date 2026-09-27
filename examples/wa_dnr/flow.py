@@ -301,6 +301,7 @@ def build(f):
             f.tool(f.resolver(t))
     zz = blocks.index('ZZ')
     curve = f.run('ref_curve.rsf', inputs=[panels[zz]], resources=one, pipeline=[
+        ('window',    dict(max1=pk['fmax'])),
         ('pickpanel', dict(corr=pk['corr'], qmin=pk['qmin'],
                            vmin=pk['vmin'], vmax=pk['vmax']))])
     ref = f.add(Task(name='ref', tool='curve_to_ref', inputs=[curve.output],

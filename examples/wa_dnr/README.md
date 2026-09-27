@@ -1,6 +1,6 @@
 # The WA DNR chain as a flow
 
-Updated 2026-09-26 15:36 MDT
+Updated 2026-09-27 10:16 MDT
 
 The nine-component ambient-noise chain of the WA DNR Phase I
 deliverable (core `docs/design/wa-dnr-reproduction.md`), written as
@@ -85,10 +85,11 @@ constraint, each a decision for the maintainer:
 - the dispersion panels come out frequency by velocity; the
   deliverable's are velocity by frequency (a transpose);
 - the velocity map is the flow's own addition (the deliverable
-  stops at the panels): `pickpanel` on the broadband ZZ panel for
-  the reference curve, `pickdisp` on the ZZ block (`pick.dmin` in
-  metres and `pick.tier` are the knobs the real array needs, see
-  two-station D7), `raytomo` under an L-curve whose sweep
+  stops at the panels): `pickpanel` on the broadband ZZ panel,
+  windowed to `pick.fmax`, for the reference curve, `pickdisp` on
+  the ZZ block (`pick.dmin` in metres and `pick.tier` are the knobs
+  the real array needs, see two-station D7), `raytomo` under an
+  L-curve whose sweep
   `tomo.epsmin` to `tomo.epsmax` is set for metre-scaled rays
   (tomography D7).
 
@@ -225,8 +226,9 @@ all of which every claim held.
 - **The reference curve.** `pickpanel` on the broadband ZZ panel
   follows $c(f)$ from 1 to 5 Hz: the median error at most 2% (0.5% to
   0.6% measured) and at least 90% of the points within 5% (96% to
-  99%). From 0.5 to 1 Hz its median error is 1.8% to 5.6%, and above
-  about 6 Hz it leaves the curve (below).
+  99%). From 0.5 to 1 Hz its median error is 1.8% to 5.6%. The panel
+  is windowed to `pick.fmax` first, since above about 6 Hz the curve
+  would leave $c(f)$ (below).
 - **The picks.** Every one of the 28 pairs is picked at some
   frequency, and the two-station picks from 0.5 to 2 Hz have a median
   error of at most 3% (0.1% to 1.7% measured). The number of picks is
@@ -254,8 +256,9 @@ all of which every claim held.
   tolerance and on a group-arrival gate (its sect. 9) are the next
   candidates. The table above adds that more windows shrink it
   without removing it.
-- **The reference curve above about 6 Hz** follows noise, not another
-  branch: its median error from 7 to 10 Hz is $-57\%$. The panel is
+- **The panel above about 6 Hz** is under its noise floor, and a
+  reference picked there follows noise, not another branch: its
+  median error from 7 to 10 Hz is $-57\%$. The panel is
   right (a numpy phase-shift sum over the same gather agrees with it
   to $3 \times 10^{-8}$) and `pickpanel` does what its description
   says; the panel is weak there. Its value at $c(f)$ falls from a
@@ -270,9 +273,13 @@ all of which every claim held.
   since it moves with the pick the curve does not come back.
   `pick.qmin` times the panel's maximum, 0.196, sits under the noise
   floor $1/\sqrt{23} = 0.209$, so it never ends the curve, the case
-  `pickpanel`'s description warns of. The picks' band ends at 5 Hz, so
-  nothing downstream reads it there, and `check.py` holds the curve
-  from 1 to 5 Hz only.
+  `pickpanel`'s description warns of. The flow therefore windows the
+  panel to `pick.fmax` (5 Hz) before `pickpanel` (the core's
+  2026-09-26 review, ruling 37). The curve from 0.5 to 5 Hz is the
+  same to the bit. `pickdisp` had read the reference above 5 Hz in
+  places, so 2 of the 28 pairs change: one gains 4 picks, the shared
+  picks move by at most 0.5%, and the map's medians by at most 0.6
+  m/s. `check.py` holds the curve from 1 to 5 Hz.
 - **The synthetic is laterally uniform.** Its phase velocity is one
   curve everywhere, so the map can be held to a constant per
   frequency and says nothing about resolving structure; the lateral
