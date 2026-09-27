@@ -314,6 +314,8 @@ def build(f):
                                    fmin=pk['fmin'], fmax=pk['fmax'], df=pk['df'],
                                    vmin=pk['vmin'], vmax=pk['vmax'],
                                    dmin=pk['dmin'], tier=pk['tier'],
+                                   repick=pk.get('repick', 'n'),
+                                   minlam=pk.get('minlam', 0.0),
                                    block='ZZ', pairout='pairs.rsf')))
     vmap = f.add(Task(name='map', tool='raytomo', inputs=[picks.output],
                       output='map.rsf',

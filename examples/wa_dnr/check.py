@@ -32,8 +32,10 @@ size: the selection drops every window the catalog claims and keeps
 about keep percent of the rest; the fold is (s(t) + s(-t)) / 2 of the
 stack on a lag axis symmetric about zero; the reference curve and the
 picks follow c(f); and the velocity map's median over the cells rays
-cross follows c(f) from MAP_BAND's low end to its high end. Above
-2 Hz the map is biased high, which is printed and not claimed.
+cross follows c(f) from MAP_BAND's low end to its high end. The band
+reaches 5 Hz since the flow re-picks a walked pick on the reference's
+branch (pick.repick); before it the map above 2 Hz was 12 to 17
+percent high, and was printed rather than claimed.
 Run after gb run with the synthetic configuration, in the flow's
 directory; exits 1 when any claim fails, 2 for a configuration with
 no synthetic block.
@@ -56,12 +58,11 @@ REF_BAND  = (1.0, 5.0)    # [Hz] where the reference curve is held
 REF_MED   = 0.02          # median relative error of the reference there
 REF_PT    = 0.05          # relative error a reference point may have
 REF_FRAC  = 0.90          # least share of reference points within REF_PT
-PICK_BAND = (0.5, 2.0)    # [Hz] where the two-station picks are held
+PICK_BAND = (0.5, 5.0)    # [Hz] where the two-station picks are held
 PICK_MED  = 0.03          # median relative error of the picks there
-MAP_BAND  = (0.5, 2.0)    # [Hz] where the map is held
+MAP_BAND  = (0.5, 5.0)    # [Hz] where the map is held
 MAP_TOL   = 0.12          # the map's median error at any frequency there
 MAP_MEAN  = 0.04          # the band's mean of those median errors
-SHOW      = (3.0, 4.0, 5.0)   # [Hz] where the map's bias is printed, not claimed
 BAND_TOL  = 1e-3          # [Hz] slack at a band's ends
 
 
@@ -78,11 +79,6 @@ def report(name, ok, detail):
     '''
     print(f'{"ok  " if ok else "FAIL"} {name}: {detail}')
     return ok
-
-
-def note(detail):
-    '''print a measurement that is shown and not claimed.'''
-    print(f'     {detail}')
 
 
 def values(path):
@@ -191,7 +187,7 @@ def check_picks(p):
 
 def check_map(p):
     '''the map's median over the cells rays cross follows c(f) in the
-    band; above it the bias is printed.'''
+    band.'''
     vmap, ax = values('map.rsf')
     hits, _  = values('hits.rsf')
     freq     = coords(ax[2])
@@ -215,9 +211,6 @@ def check_map(p):
     ok   &= report(f'the map, {MAP_BAND[0]:g} to {MAP_BAND[1]:g} Hz, the band',
                    abs(mean) <= MAP_MEAN,
                    f'mean of those medians {mean:+.1%}, at most {MAP_MEAN:.0%}')
-    shown = ', '.join(f'{med[k]:+.0%} at {freq[k]:.1f} Hz'
-                      for k in (int(np.argmin(np.abs(freq - s))) for s in SHOW))
-    note(f'not claimed, the map above 2 Hz: {shown}')
     return ok
 
 

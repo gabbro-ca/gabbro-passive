@@ -1,6 +1,6 @@
 # The WA DNR chain as a flow
 
-Updated 2026-09-27 10:16 MDT
+Updated 2026-09-27 12:24 MDT
 
 The nine-component ambient-noise chain of the WA DNR Phase I
 deliverable (core `docs/design/wa-dnr-reproduction.md`), written as
@@ -88,10 +88,14 @@ constraint, each a decision for the maintainer:
   stops at the panels): `pickpanel` on the broadband ZZ panel,
   windowed to `pick.fmax`, for the reference curve, `pickdisp` on
   the ZZ block (`pick.dmin` in metres and `pick.tier` are the knobs
-  the real array needs, see two-station D7), `raytomo` under an
-  L-curve whose sweep
-  `tomo.epsmin` to `tomo.epsmax` is set for metre-scaled rays
-  (tomography D7).
+  the real array needs, see two-station D7; `pick.repick` `y`
+  re-picks a pick that has left the reference's branch, which a
+  reference picked from these data allows, and `pick.minlam` 0.383
+  leaves a pair unpicked at a frequency where it is nearer than 0.383
+  of a wavelength, where tier 1 reads low; both are two-station D8,
+  ruled for this flow and not as the tool's defaults), `raytomo`
+  under an L-curve whose sweep `tomo.epsmin` to `tomo.epsmax` is set
+  for metre-scaled rays (tomography D7).
 
 The first real run (twelve stations, one day) and its comparison
 with the deliverable's gathers are recorded in the core's
@@ -132,7 +136,8 @@ changes:
 - `tomo.neps` is 15, not 30: half the L-curve's trial weights over the
   same range, which halves `raytomo`, the longest task, from 37 s to
   17 to 19 s. On the three seeds below, the map's two claimed
-  quantities moved by at most 0.4 percentage points.
+  quantities over 0.5 to 5 Hz moved by at most 0.6 percentage points
+  (0.4 when the claims stopped at 2 Hz).
 
 The first lines of `gb plan` on a fresh copy, and its last:
 
@@ -174,20 +179,22 @@ map's median over the cells rays cross against $c(f)$:
 | 64 by 6  | 15 |  31 s | 20 s | -9, +1, +7, +10 %  | +27, +45 %, no map |
 | 64 by 10 | 44 | 106 s | 46 s | -6, +4, +7, +16 %  | +34, +43, +56 % |
 
-"No map" is a frequency with fewer than `tomo.minrays` picked pairs,
-which `raytomo` writes as zeros. The run's time does not follow the
-windows: `raytomo`, 30 inversions at each frequency with picks, takes
-most of it, and grows with the station pairs, as the rest of the run
-does (60 s of it at 10 stations, 13 s at 8). More windows do converge
-the stack: at 64 windows, the triage's size (the core's
+The table was measured on 2026-09-26, before `pick.repick` and
+`pick.minlam`; its columns above 2 Hz are what they changed (the
+claims below). "No map" is a frequency with fewer than `tomo.minrays`
+picked pairs, which `raytomo` writes as zeros. The run's time does not
+follow the windows: `raytomo`, 30 inversions at each frequency with
+picks, takes most of it, and grows with the station pairs, as the rest
+of the run does (60 s of it at 10 stations, 13 s at 8). More windows
+do converge the stack: at 64 windows, the triage's size (the core's
 [critic-review-2026-09-26.md](https://github.com/gabbro-ca/gabbro/blob/main/docs/design/critic-review-2026-09-26.md)
 sect. 6), the map is 16% high at 2 Hz, and from 96 windows its median
 is within 5.3% of $c(f)$ at every frequency from 0.5 to 2 Hz. We use
 192 windows by 8 stations, the most windows we measured at no cost in
 time. With `tomo.neps` 15 and the synthetic made inside the flow,
-`gb run` took 44 s and `gb repro` 46 s; the run's directory holds 364
-MB, 53 MB of it the synthetic, and `gb repro` reruns into a scratch
-tree under `.gabbro/` that it removes when every output reproduced.
+`gb run` took 44 s and `gb repro` 46 s; the run's directory holds 364 MB,
+53 MB of it the synthetic, and `gb repro` reruns into a scratch tree
+under `.gabbro/` that it removes when every output reproduced.
 `examples/README.md` has the gate's timings.
 
 ### What check.py asserts, and why
@@ -198,11 +205,10 @@ ok   the rms gate keeps its percentile: 178 of the 188 windows left survive, 95%
 ok   the lag axis is symmetric: 1499 lags from -29.96 s by 0.04 s, zero at sample 749
 ok   the fold: sym9 against (s(t) + s(-t)) / 2 of stk9: 2.7e-09 of its peak, at most 1e-06
 ok   the reference curve, 1 to 5 Hz: 121 points, median error +0.6% (at most 2%), 99% within 5% (at least 90%)
-ok   every pair is picked: 28 of 28 pairs, 1021 picks of 1288 pair-frequencies
-ok   the picks, 0.5 to 2 Hz: 402 picks, median error +0.9%, at most 3%
-ok   the map, 0.5 to 2 Hz, each frequency: median over the crossed cells within 12% of c(f) at all 16; worst -5.7% at 0.6 Hz, 264 to 279 of 576 cells crossed
-ok   the map, 0.5 to 2 Hz, the band: mean of those medians +0.6%, at most 4%
-     not claimed, the map above 2 Hz: +12% at 3.0 Hz, +16% at 4.0 Hz, +13% at 5.0 Hz
+ok   every pair is picked: 28 of 28 pairs, 1065 picks of 1288 pair-frequencies
+ok   the picks, 0.5 to 5 Hz: 1065 picks, median error +1.4%, at most 3%
+ok   the map, 0.5 to 5 Hz, each frequency: median over the crossed cells within 12% of c(f) at all 46; worst +2.8% at 3.4 Hz, 218 to 279 of 576 cells crossed
+ok   the map, 0.5 to 5 Hz, the band: mean of those medians +1.4%, at most 4%
 ```
 
 `check.py` reads the configuration as the flow does and the curve
@@ -230,32 +236,31 @@ all of which every claim held.
   is windowed to `pick.fmax` first, since above about 6 Hz the curve
   would leave $c(f)$ (below).
 - **The picks.** Every one of the 28 pairs is picked at some
-  frequency, and the two-station picks from 0.5 to 2 Hz have a median
-  error of at most 3% (0.1% to 1.7% measured). The number of picks is
-  printed, not claimed: 885 to 1060 of the 1288 pair-frequencies on
+  frequency, and the two-station picks from 0.5 to 5 Hz have a median
+  error of at most 3% (1.4% to 1.7% measured). The number of picks is
+  printed, not claimed: 1041 to 1162 of the 1288 pair-frequencies on
   the three seeds.
-- **The map.** At each of the 16 frequencies from 0.5 to 2 Hz the
+- **The map.** At each of the 46 frequencies from 0.5 to 5 Hz the
   map's median over the cells rays cross is within 12% of $c(f)$, and
-  the mean of those 16 medians is within 4%. The per-frequency bound
-  is set by the band's low end: at 0.5 Hz the wavelength, about 3.5
-  km, is longer than the 3 km box the stations lie in, and the median
-  there was $-0.3\%$, $-10.7\%$ and $-8.5\%$ on the three seeds; from
-  0.7 Hz up the worst was 8%. The mean says the band carries no bias
-  of its own: $+0.6\%$, $+1.7\%$ and $+1.3\%$. The same `check.py` on
-  the 64-window run of the table fails both: $+15.8\%$ at 2 Hz, a
-  mean of $+7.3\%$.
+  the mean of those 46 medians is within 4%. The worst frequency on
+  the three seeds was $+2.8\%$ (3.4 Hz), $+3.9\%$ (1.9 Hz) and $+9.8\%$
+  (5 Hz), and the means $+1.4\%$, $+1.7\%$ and $+2.3\%$. At 0.5 Hz the
+  wavelength, about 3.5 km, is longer than the 3 km box the stations
+  lie in, and the median there was $+2.1\%$, $-3.1\%$ and $-4.1\%$.
+  The band reaches 5 Hz since 2026-09-27, when the flow took
+  `pick.repick` and `pick.minlam` (two-station D8; rulings 33 and 34
+  of the core's triage). Before, the ridge's chain slipped a cycle
+  fast above 2 Hz, and the map there was $+12\%$, $+16\%$ and $+13\%$
+  at 3, 4 and 5 Hz on seed 2026 and up to $+36\%$ on the other two;
+  `check.py` claimed 0.5 to 2 Hz only. The re-pick takes it to
+  $+2\%$, $+2\%$ and $0\%$, and the floor takes 0.5 Hz from $-6.8\%$,
+  where two pairs a tenth and a fifth of a wavelength long read about
+  40% low, to $+2.1\%$. The same `check.py` on 64 windows by 8
+  stations fails the per-frequency claim, $-12.6\%$ at 0.5 Hz, and
+  holds the other two.
 
 ## What it does not yet get right
 
-- **The map above 2 Hz is biased high**: +12%, +16% and +13% at 3, 4
-  and 5 Hz here, and up to +36% on the other two seeds. `check.py`
-  prints it and claims nothing there. The triage (the core's
-  [critic-review-2026-09-26.md](https://github.com/gabbro-ca/gabbro/blob/main/docs/design/critic-review-2026-09-26.md),
-  sect. 6, "The wa_dnr map re-derived (4.10)") places the residue in
-  the picks above 2 Hz, where the rulings on `pickdisp` tier 2's
-  tolerance and on a group-arrival gate (its sect. 9) are the next
-  candidates. The table above adds that more windows shrink it
-  without removing it.
 - **The panel above about 6 Hz** is under its noise floor, and a
   reference picked there follows noise, not another branch: its
   median error from 7 to 10 Hz is $-57\%$. The panel is

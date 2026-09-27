@@ -94,7 +94,9 @@
         "qmin": 0.2,
         "df": 0.1,
         "dmin": 0.0,
-        "tier": "auto"
+        "tier": "auto",
+        "repick": "y",
+        "minlam": 0.383
     },
     "tomo": {
         "nx": 24,
