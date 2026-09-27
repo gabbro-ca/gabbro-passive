@@ -1,6 +1,6 @@
 # Reproducible examples
 
-Updated 2026-09-26 10:17 MDT
+Updated 2026-09-27 12:41 MDT
 
 Each directory here is a flow that makes its own synthetic data and
 carries a `check.py` that holds its outputs to a known answer: a
@@ -31,6 +31,9 @@ From a source checkout of this repository, after `make CORE=<core>`
 and the core's own `make`:
 
 ```sh
+python3 -m venv .venv                             # a python of its own,
+. .venv/bin/activate                              # used from here on
+python3 -m pip install -e "<core>[plot]"          # the core's package, numpy and matplotlib
 export PATH=<core>/build-make:$PWD/build:$PATH   # gb, the core's tools, and gbxcorr, gbhvsr
 export PYTHONPATH=<core>/python                   # the package, for check.py
 cd examples/hvsr_peak
