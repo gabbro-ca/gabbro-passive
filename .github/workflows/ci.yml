@@ -81,6 +81,15 @@ jobs:
           git -C build-core rev-parse HEAD
           make core-pin
 
+      ## a venv for this job (ruling 10, c05), holding the pinned reuse
+      ## the licence gate below runs; the core's gates are stdlib only
+      ## and run in it unchanged.
+      - name: a fresh venv for this job, with reuse
+        run: |
+          python3 -m venv --clear build-venv
+          build-venv/bin/python -m pip install --quiet --disable-pip-version-check 'reuse==6.2.0'
+          echo "$PWD/build-venv/bin" >> "$GITHUB_PATH"
+
       ## all eight of the core's gates (ADR 0014: a sibling cannot run
       ## stale gates), each through the core script's --root (c03).
       - name: SPDX and provenance headers, the core's gate
@@ -100,6 +109,12 @@ jobs:
 
       - name: vendored code matches its manifests, the core's gate
         run: python3 build-core/scripts/check_third_party.py --root .
+
+      ## every file's licence and holder, by its own header or by
+      ## REUSE.toml, with the texts in LICENSES/: the core's gate 1,
+      ## which fails on any finding (the outside review of 2026-10-08).
+      - name: reuse lint, every file's licence on record
+        run: reuse lint
 
   build-and-anchors:
     name: build at the core pin, run the anchors
