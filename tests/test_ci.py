@@ -3,6 +3,7 @@
 #
 # Written by Aaron Girard, Center for Wave Phenomena,
 # Colorado School of Mines, September 2026.
+# Updated October 2026.
 #
 # Copyright 2026 The gabbro authors
 #
@@ -49,6 +50,11 @@ fails, naming each commit, on a commit the event adds without a
 Signed-off-by, merge commits included, or with an AI assistant as its
 author, its committer or a Co-Authored-By trailer, and never looks at
 the history before the event.
+
+P5, the pin a pip install takes: pyproject.toml's gabbro dependency
+names the tag meta/CORE_PIN names, so the package and the gates build
+against one core (the outside review of 2026-10-08 found it a pin
+behind).
 
 L1, the tree the gates read: no file carries its licence header twice
 (the Makefile did, once in the ## lines the core's header gate expects
@@ -149,6 +155,15 @@ def pin_format(root):
     check('P1 meta/CORE_PIN is one line, the tag and its sha', m is not None,
           repr(text))
     return m.groups() if m else (None, None)
+
+
+def pin_in_pyproject(root, tag):
+    '''P5: the gabbro dependency in pyproject.toml is a git pin at the
+    tag meta/CORE_PIN names.'''
+    text = (root / 'pyproject.toml').read_text()
+    pins = re.findall(r'"gabbro @ git\+\S+?\.git@([^"]+)"', text)
+    check('P5 pyproject.toml pins gabbro at the tag meta/CORE_PIN names',
+          tag is not None and pins == [tag], f'{pins} vs {tag}')
 
 
 def pin_in_jobs(root):
@@ -405,6 +420,7 @@ def main():
     root = Path(args.root).resolve()
 
     tag, sha = pin_format(root)
+    pin_in_pyproject(root, tag)
     pin_in_jobs(root)
     venv_per_job(root)
     one_licence_header(root)
