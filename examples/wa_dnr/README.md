@@ -1,6 +1,6 @@
 # The WA DNR chain as a flow
 
-Updated 2026-10-09 13:34 MDT
+Updated 2026-10-09 15:25 MDT
 
 The nine-component ambient-noise chain of the WA DNR Phase I
 deliverable (core `docs/design/wa-dnr-reproduction.md`), written as
@@ -290,7 +290,5 @@ all of which every claim held.
   frequency and says nothing about resolving structure; the lateral
   spread it shows is error.
 - **The real data.** The run on the WA DNR data is the cluster's, not
-  the gate's. The dataset is not yet open: redistribution beyond the
-  contracted parties is to be confirmed with the principal
-  investigator (the core's `docs/design/wa-dnr-reproduction.md` sect.
-  3), and its DOI is not yet issued; we add it here when it is.
+  the gate's. The dataset will be public as soon as its links are up,
+  and we add them here then.
