@@ -24,7 +24,8 @@
  *             doi:10.26182/5d1ad35f77f01;
  *             Girard and Shragge (2020), Geophysical Prospecting
  *             68(1):293-312, doi:10.1111/1365-2478.12794;
- *             Girard (2020), Geophysical Prospecting 68,
+ *             Girard and Shragge (2020), Direct migration of ambient
+ *             seismic data, Geophysical Prospecting 68(1):270-292,
  *             doi:10.1111/1365-2478.12792;
  *             Girard, Shragge and Olofsson (2023), Geophysics
  *             88(1):B21-B32, doi:10.1190/geo2021-0732.1;
