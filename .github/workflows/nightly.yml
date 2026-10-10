@@ -39,6 +39,9 @@
 ## this repository's less its -passive suffix, so this file spells no
 ## project name: the core's name gate allows ci.yml by its path, and
 ## not this one.
+##
+## the job names ubuntu24, as ci.yml's jobs do, to stay off wendian's
+## login node.
 
 name: nightly
 
@@ -54,7 +57,7 @@ concurrency:
 jobs:
   example-flows:
     name: example flows at the core pin
-    runs-on: [self-hosted, Linux]
+    runs-on: [self-hosted, Linux, ubuntu24]
     steps:
       - uses: actions/checkout@v5
 

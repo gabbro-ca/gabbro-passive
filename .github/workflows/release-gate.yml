@@ -31,6 +31,8 @@
 ## CLAUDE.md is a private working aid for agent sessions while the
 ## repo is private; it is not project documentation and must not
 ## ship. see the banner at the top of the file itself.
+##
+## on ubuntu24, as ci.yml's jobs are, to stay off wendian's login node.
 
 name: release gate
 
@@ -41,7 +43,7 @@ on:
 jobs:
   no-temporary-files:
     name: no temporary files in a tagged release
-    runs-on: [self-hosted, Linux]
+    runs-on: [self-hosted, Linux, ubuntu24]
     steps:
       - uses: actions/checkout@v5
 

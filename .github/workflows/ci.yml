@@ -35,6 +35,11 @@
 ## contents:read on gabbro-ca/gabbro). the fallback to github.token
 ## works only if the core repo is made readable to this repo's
 ## actions.
+##
+## every job names ubuntu24, agirard-gpu's label. on the unpinned
+## [self-hosted, Linux] pool a job could land on wendian, a cluster
+## login node, which ran the core's policy gates in 392 s against 21 s
+## on agirard-gpu (2026-10-09). the agreement job needs its card too.
 
 name: ci
 
@@ -47,7 +52,7 @@ on:
 jobs:
   policy-gates:
     name: policy gates at the core pin
-    runs-on: [self-hosted, Linux]
+    runs-on: [self-hosted, Linux, ubuntu24]
     steps:
       ## full history: the header gate dates each file from this
       ## tree's git log, and a shallow checkout would shift every
@@ -118,7 +123,7 @@ jobs:
 
   build-and-anchors:
     name: build at the core pin, run the anchors
-    runs-on: [self-hosted, Linux]
+    runs-on: [self-hosted, Linux, ubuntu24]
     steps:
       - uses: actions/checkout@v5
 
@@ -244,7 +249,7 @@ jobs:
   ## theirs (ADR 0014).
   dco:
     name: DCO sign-off, and no AI assistant credited
-    runs-on: [self-hosted, Linux]
+    runs-on: [self-hosted, Linux, ubuntu24]
     steps:
       - uses: actions/checkout@v5
         with:
