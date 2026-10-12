@@ -31,11 +31,12 @@
  *             Mhvsr_gpu.c and Mhvsr_env.c of hvsr_DRHO,
  *             github.com/aaronjgirard/hvsr_DRHO, with its README and
  *             the tool page beside it.
- * Attribution: the method is O'Connell, D. (2026), HVSR code for 2023
- *             Kilauea horizontal-component signal/noise assessment of a
- *             large three-component nodal array, Zenodo,
+ * Attribution: the method is O'Connell, D. R. H. (2026), HVSR code for
+ *             2023 Kilauea horizontal-component signal/noise assessment
+ *             of a large three-component nodal array, Zenodo,
  *             doi:10.5281/zenodo.19929263, CC-BY-4.0; not fetched: it
  *             reached this port through hvsr_DRHO.
+ * Modified:   stage 1 of the upstream, written anew in C and CUDA; STA/LTA rejection and a plain log-mean replace its CC-AR weighting (NOTICE).
  */
 #include <cuda_runtime.h>
 #include <cufft.h>

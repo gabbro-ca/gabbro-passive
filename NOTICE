@@ -1,5 +1,5 @@
 gabbro-passive
-Copyright 2026 The gabbro authors
+Copyright 2026 The gabbro authors (named in AUTHORS)
 
 Licensed under the Apache License, Version 2.0 (the "License"); you may
 not use this file except in compliance with the License. A copy of the
@@ -28,3 +28,17 @@ Third-party attributions:
     in place of the CC-AR weighting. No file of the upstream is
     carried; the attribution is also in every source header of
     tools/hvsr, and third_party/hvsr/MANIFEST.toml records it.
+
+  PocketFFT (the core's third_party/pocketfft/, compiled into the
+  binaries built here)
+    Copyright (C) 2010-2019 Max-Planck-Society
+    Author: Martin Reinecke
+    Licensed under the 3-clause BSD license; the full text, which
+    binary redistribution must reproduce, is the core's
+    third_party/pocketfft/LICENSE.md at the pin meta/CORE_PIN names.
+    Source: https://gitlab.mpcdf.mpg.de/mtr/pocketfft (branch master,
+    commit 81d171a, 2019-05-10), kept byte for byte in the core; the
+    vendoring record is the core's third_party/pocketfft/MANIFEST.toml.
+    No file of it is carried in this repository: the Makefile compiles
+    it from the core checkout (CLEANROOM.md sect. 3), so every binary
+    built here redistributes it and this notice names it.

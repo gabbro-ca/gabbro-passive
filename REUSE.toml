@@ -42,10 +42,12 @@ SPDX-FileCopyrightText = "2026 The gabbro authors"
 SPDX-License-Identifier = "CC-BY-4.0"
 
 ## project files with no room for a header: the legal notice, the
-## ignore list, the core pin, and the example flow's configurations.
+## authors, the ignore list, the core pin, and the example flow's
+## configurations.
 [[annotations]]
 path = [
     "NOTICE",
+    "AUTHORS",
     ".gitignore",
     "meta/CORE_PIN",
     "examples/wa_dnr/*.json",
