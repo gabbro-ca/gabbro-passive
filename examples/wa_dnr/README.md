@@ -1,6 +1,6 @@
 # The WA DNR chain as a flow
 
-Updated 2026-10-09 15:25 MDT
+Updated 2026-10-12 00:10 MDT
 
 The nine-component ambient-noise chain of the WA DNR Phase I
 deliverable (core `docs/design/wa-dnr-reproduction.md`), written as
@@ -71,7 +71,8 @@ scales across the node is the case for it, and the correlator's
 host side would be the first candidate once it is threaded.
 
 Conventions that differ from the deliverable, on purpose or by
-constraint, each a decision for the maintainer:
+constraint (the rulings behind each are in
+[`docs/design/wa-dnr-flow-decisions.md`](../../docs/design/wa-dnr-flow-decisions.md)):
 
 - the window selection is decided on Z and applied to N and E, so
   the three cubes stay congruent for the correlator;
@@ -88,14 +89,13 @@ constraint, each a decision for the maintainer:
   stops at the panels): `pickpanel` on the broadband ZZ panel,
   windowed to `pick.fmax`, for the reference curve, `pickdisp` on
   the ZZ block (`pick.dmin` in metres and `pick.tier` are the knobs
-  the real array needs, see two-station D7; `pick.repick` `y`
-  re-picks a pick that has left the reference's branch, which a
-  reference picked from these data allows, and `pick.minlam` 0.383
-  leaves a pair unpicked at a frequency where it is nearer than 0.383
-  of a wavelength, where tier 1 reads low; both are two-station D8,
-  ruled for this flow and not as the tool's defaults), `raytomo`
-  under an L-curve whose sweep `tomo.epsmin` to `tomo.epsmax` is set
-  for metre-scaled rays (tomography D7).
+  the real array needs; `pick.repick` `y` re-picks a pick that has
+  left the reference's branch, which a reference picked from these
+  data allows, and `pick.minlam` 0.383 leaves a pair unpicked at a
+  frequency where it is nearer than 0.383 of a wavelength, where
+  tier 1 reads low; both are set for this flow and are not the
+  tool's defaults), `raytomo` under an L-curve whose sweep
+  `tomo.epsmin` to `tomo.epsmax` is set for metre-scaled rays.
 
 The first real run (twelve stations, one day) and its comparison
 with the deliverable's gathers are recorded in the core's
@@ -186,9 +186,9 @@ picked pairs, which `raytomo` writes as zeros. The run's time does not
 follow the windows: `raytomo`, 30 inversions at each frequency with
 picks, takes most of it, and grows with the station pairs, as the rest
 of the run does (60 s of it at 10 stations, 13 s at 8). More windows
-do converge the stack: at 64 windows, the triage's size (the core's
-[critic-review-2026-09-26.md](https://github.com/gabbro-ca/gabbro/blob/main/docs/design/critic-review-2026-09-26.md)
-sect. 6), the map is 16% high at 2 Hz, and from 96 windows its median
+do converge the stack: at 64 windows, the size the first triage ran
+at (the decisions page says where), the map is 16% high at 2 Hz, and
+from 96 windows its median
 is within 5.3% of $c(f)$ at every frequency from 0.5 to 2 Hz. We use
 192 windows by 8 stations, the most windows we measured at no cost in
 time. With `tomo.neps` 15 and the synthetic made inside the flow,
@@ -248,8 +248,8 @@ all of which every claim held.
   wavelength, about 3.5 km, is longer than the 3 km box the stations
   lie in, and the median there was $+2.1\%$, $-3.1\%$ and $-4.1\%$.
   The band reaches 5 Hz since 2026-09-27, when the flow took
-  `pick.repick` and `pick.minlam` (two-station D8; rulings 33 and 34
-  of the core's triage). Before, the ridge's chain slipped a cycle
+  `pick.repick` and `pick.minlam` (the decisions page says which
+  rulings). Before, the ridge's chain slipped a cycle
   fast above 2 Hz, and the map there was $+12\%$, $+16\%$ and $+13\%$
   at 3, 4 and 5 Hz on seed 2026 and up to $+36\%$ on the other two;
   `check.py` claimed 0.5 to 2 Hz only. The re-pick takes it to
@@ -279,8 +279,8 @@ all of which every claim held.
   `pick.qmin` times the panel's maximum, 0.196, sits under the noise
   floor $1/\sqrt{23} = 0.209$, so it never ends the curve, the case
   `pickpanel`'s description warns of. The flow therefore windows the
-  panel to `pick.fmax` (5 Hz) before `pickpanel` (the core's
-  2026-09-26 review, ruling 37). The curve from 0.5 to 5 Hz is the
+  panel to `pick.fmax` (5 Hz) before `pickpanel` (a ruling of the
+  core's review; the decisions page). The curve from 0.5 to 5 Hz is the
   same to the bit. `pickdisp` had read the reference above 5 Hz in
   places, so 2 of the 28 pairs change: one gains 4 picks, the shared
   picks move by at most 0.5%, and the map's medians by at most 0.6
