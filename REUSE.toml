@@ -45,9 +45,10 @@ SPDX-License-Identifier = "Apache-2.0"
 
 ## the hvsr tool derives from O'Connell (2026) under CC-BY-4.0 (ADR
 ## 0017 in the core; third_party/hvsr/MANIFEST.toml), so it carries that
-## licence and holder beside ours.
+## licence beside ours. he is credited by attribution (NOTICE, the
+## manifest, each file's Attribution line), not named as a holder of
+## files he did not write (the maintainer's ruling of 2026-10-12, C24).
 [[annotations]]
 path = "tools/hvsr/**"
 precedence = "aggregate"
-SPDX-FileCopyrightText = "2026 Daniel R. H. O'Connell"
 SPDX-License-Identifier = "CC-BY-4.0"
