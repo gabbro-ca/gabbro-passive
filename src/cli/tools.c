@@ -2,21 +2,9 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, August 2026.
- * Updated September 2026.
+ * Updated October 2026.
  *
  * Copyright 2026 The gabbro authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
  *
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: 2026 The gabbro authors
@@ -30,19 +18,24 @@
 #include "tools.h"
 
 const gb_param gb_universal_params[] = {
-    { "input",    "string", NULL,    "read from this file instead of stdin" },
-    { "output",   "string", NULL,    "write to this file instead of stdout" },
-    { "out",      "string", NULL,    "same as output, in the older grammar" },
-    { "help",     "bool",   "false", "print usage and exit" },
-    { "version",  "bool",   "false", "print the tool version and exit" },
-    { "describe", "bool",   "false", "print this schema as json and exit" },
-    { "verbose",  "bool",   "false", "report more about what is happening" },
+    { "input",    "string", NULL,
+      "read from this file instead of stdin", NULL },
+    { "output",   "string", NULL,
+      "write to this file instead of stdout", NULL },
+    { "out",      "string", NULL,
+      "same as output, in the older grammar", NULL },
+    { "help",     "bool",   "false", "print usage and exit", NULL },
+    { "version",  "bool",   "false", "print the tool version and exit", NULL },
+    { "describe", "bool",   "false",
+      "print this schema as json and exit", NULL },
+    { "verbose",  "bool",   "false",
+      "report more about what is happening", NULL },
     { "pack",     "bool",   "false",
       "write the binary inline after the header, one self-contained "
-      "file; unset, a named output splits under GB_DATAPATH" },
+      "file; unset, a named output splits under GB_DATAPATH", NULL },
     { "binary",   "string", NULL,
       "beside: put the binary next to the header as <name>@ (rare; "
-      "packed is better when the two travel together)" },
+      "packed is better when the two travel together)", NULL },
 };
 const int gb_universal_count =
     (int)(sizeof gb_universal_params / sizeof gb_universal_params[0]);
@@ -50,16 +43,16 @@ const int gb_universal_count =
 static const gb_param params_ellipticity[] = {
     { "eps",  "float", "1e-4",
       "water level, dimensionless against the per-frequency mean "
-      "power of ZZ; above zero" },
+      "power of ZZ; above zero", NULL },
     { "side", "enum",  "both",
       "both, causal, or acausal: the lag side of ZR, RZ, and ZZ "
-      "kept before the ratio" },
+      "kept before the ratio", NULL },
     { "mem",  "float", "70 percent of the memory limit",
       "gigabytes of host memory the tool may hold. the ZR, RZ and "
       "ZZ blocks are held whole in double: the tool states the need "
       "and refuses when it exceeds mem=, rather than failing in "
       "malloc; the default is 70 percent of the tightest of the "
-      "cgroup, SLURM, and node limits" },
+      "cgroup, SLURM, and node limits", NULL },
 };
 static const char desc_ellipticity[] =
     "The input is what " GB_CLI_PREFIX "xcorr writes with rotate=y and norm=none, in\n"
@@ -120,49 +113,49 @@ static const char *const refs_ellipticity[] = {
 static const gb_param params_hvsr[] = {
     { "h1",       "string", NULL,
       "the first horizontal component, the vertical's shape; must "
-      "be given" },
+      "be given", NULL },
     { "h2",       "string", NULL,
       "the second horizontal component, the vertical's shape; must "
-      "be given" },
+      "be given", NULL },
     { "ntaper",   "int",    "5",
       "Slepian tapers per window, at most 2 nw - 1 (the ones that "
-      "concentrate in the band)" },
+      "concentrate in the band)", NULL },
     { "nw",       "int",    "3",
       "the tapers' time-bandwidth product; 2 nw must stay below the "
-      "samples per window" },
+      "samples per window", NULL },
     { "fmin",     "float",  "0.1",
-      "the lowest output frequency, Hz" },
+      "the lowest output frequency, Hz", NULL },
     { "fmax",     "float",  "45",
-      "the highest output frequency, Hz" },
+      "the highest output frequency, Hz", NULL },
     { "sta",      "float",  "1",
-      "the short-term average's length, s" },
+      "the short-term average's length, s", NULL },
     { "lta",      "float",  "10",
-      "the long-term average's length, s" },
+      "the long-term average's length, s", NULL },
     { "sthr",     "float",  "2.5",
       "a window whose sta/lta peaks above this on any component is "
-      "dropped" },
+      "dropped", NULL },
     { "nmin",     "int",    "5",
-      "a receiver with fewer kept windows is written as zeros" },
+      "a receiver with fewer kept windows is written as zeros", NULL },
     { "kob",      "float",  "40",
-      "Konno-Ohmachi bandwidth; 0 disables the smoothing" },
+      "Konno-Ohmachi bandwidth; 0 disables the smoothing", NULL },
     { "combine",  "enum",   "nakamura",
       "how the horizontals combine: nakamura (the vector sum), "
-      "geomean, rms, or max" },
+      "geomean, rms, or max", NULL },
     { "keptout",  "string", NULL,
       "where to write the kept-window count per receiver: int, n1 = "
-      "receivers" },
+      "receivers", NULL },
     { "taperout", "string", NULL,
-      "where to write the tapers: float, n1 = samples, n2 = ntaper" },
+      "where to write the tapers: float, n1 = samples, n2 = ntaper", NULL },
     { "mem",      "float",  "70 percent of the memory limit",
       "gigabytes of host memory the tool may hold. the three "
       "components are held whole: the tool states the need and "
       "refuses when it exceeds mem=, rather than failing in malloc; "
       "the default is 70 percent of the tightest of the cgroup, "
-      "SLURM, and node limits" },
+      "SLURM, and node limits", NULL },
     { "device",   "string", "auto",
       "backend: auto runs the gpu when one is usable, else the cpu "
       "with a stderr notice; cuda requires the gpu or refuses; cpu "
-      "forces the cpu path" },
+      "forces the cpu path", NULL },
 };
 static const char desc_hvsr[] =
     "The horizontal-to-vertical spectral ratio of O'Connell and Girard\n"
@@ -254,54 +247,54 @@ static const char *const refs_hvsr[] = {
 static const gb_param params_xcorr[] = {
     { "rotate",  "bool",   "false",
       "rotate horizontals to R, T with the per-pair azimuth (three "
-      "or four components; needs recs=)" },
+      "or four components; needs recs=)", NULL },
     { "dtheta",  "float",  "0",
-      "added to every pair azimuth, degrees" },
+      "added to every pair azimuth, degrees", NULL },
     { "decon",   "bool",   "false",
       "deconvolve by the master's power spectrum (virtual source); "
-      "the older spelling of norm=decon" },
+      "the older spelling of norm=decon", NULL },
     { "norm",    "enum",   "none",
       "per-window normalization: none, decon (the master's power), "
       "or whiten (both amplitude spectra, phase only); coherency, "
       "whiten's older name, is refused. decon and whiten take a "
       "reference pass over the input before the stack, so a pipe is "
-      "refused: name the inputs as files" },
+      "refused: name the inputs as files", NULL },
     { "eps",     "float",  "1e-4",
       "water level of norm=decon and norm=whiten, dimensionless "
-      "against the per-frequency mean master power" },
+      "against the per-frequency mean master power", NULL },
     { "sym",     "bool",   "true",
       "fill half the pairs by the station-swap conjugate rule where "
-      "exact; inactive under norm=decon or a masters= subset" },
+      "exact; inactive under norm=decon or a masters= subset", NULL },
     { "domain",  "string", "freq",
       "freq: the native complex spectra; time: inverse transform "
-      "each block to a lag axis" },
+      "each block to a lag axis", NULL },
     { "maxlag",  "float",  "the full lag range",
       "domain=time: keep lags within this many seconds of zero; "
       "past the lags the window holds it is capped, and stderr says "
-      "so with the value used" },
+      "so with the value used", NULL },
     { "rms",     "bool",   "false",
-      "also write the RMS convergence curve of the stack to rmsout=" },
+      "also write the RMS convergence curve of the stack to rmsout=", NULL },
     { "rmsout",  "string", NULL,
       "where rms=y writes the curve: float, one value per window "
-      "count" },
+      "count", NULL },
     { "recs",    "string", NULL,
       "station coordinates: float, n1=2 (x, y in meters), "
       "n2=receivers; required by rotate=y, which refuses two "
-      "receivers at one point" },
+      "receivers at one point", NULL },
     { "masters", "string", NULL,
       "int, 0-based receiver indices to use as masters; default "
-      "every receiver" },
+      "every receiver", NULL },
     { "mem",     "float",  "70 percent of the memory limit",
       "gigabytes the tool may hold at once, which sizes the master "
       "batches on the cpu and the product's home on both backends; "
       "the default is 70 percent of the tightest of the cgroup, "
-      "SLURM, and node limits" },
+      "SLURM, and node limits", NULL },
     { "ngpu",    "int",    "0",
-      "cuda backend: devices to use, 0 means all visible" },
+      "cuda backend: devices to use, 0 means all visible", NULL },
     { "device",  "string", "auto",
       "backend: auto runs the gpu when one is usable, else the cpu "
       "with a stderr notice; cuda requires the gpu or refuses; cpu "
-      "forces the cpu path" },
+      "forces the cpu path", NULL },
 };
 static const char desc_xcorr[] =
     "Inputs: windowed spectra as " GB_CLI_PREFIX "fft1 writes them, one complex cube\n"

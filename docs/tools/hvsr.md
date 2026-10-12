@@ -99,7 +99,7 @@ plain log-mean stand in its place (NOTICE).
 
 ## Examples
 
-Every example below runs in ci and prints what it says it prints (`scripts/test_examples.py`).
+Every example below runs in ci and prints what it says it prints (the core's `scripts/test_examples.py`, run from the core checkout at the pin).
 
 **Horizontals at twice and three times the vertical give H/V of 2 and 3, combined sqrt(13)**
 

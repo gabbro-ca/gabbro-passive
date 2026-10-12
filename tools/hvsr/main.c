@@ -6,18 +6,6 @@
  *
  * Copyright 2026 The gabbro authors
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- *
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: 2026 The gabbro authors
  * Provenance: derived from O'Connell (2026) through the maintainer's hvsr_DRHO, CC-BY-4.0, see third_party/hvsr/MANIFEST.toml
@@ -330,7 +318,7 @@ int gb_tool_hvsr(int argc, char **argv)
                     nbad == 1 ? "" : "s", nrec, nrec == 1 ? "" : "s");
     }
 
-    out = gb_open_write(gbcli_output(&a, 1), &e);
+    out = gbcli_open_output(&a, 1, &e);
     if (out == NULL) { rc = gbcli_fail("hvsr", &e); goto done; }
     if (gbcli_stamp(out, gb_tool_find("hvsr"), &a, 1, &e) != 0 ||
         gb_copy_meta(fz, out, &e) != 0) {

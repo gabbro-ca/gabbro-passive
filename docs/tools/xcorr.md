@@ -105,7 +105,7 @@ finished, which needs out= to be a file.
 
 ## Examples
 
-Every example below runs in ci and prints what it says it prints (`scripts/test_examples.py`).
+Every example below runs in ci and prints what it says it prints (the core's `scripts/test_examples.py`, run from the core checkout at the pin).
 
 **Delta windows autocorrelate to the zero lag, once per window**
 
