@@ -7,18 +7,6 @@
 #
 # Copyright 2026 The gabbro authors
 #
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-#
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 The gabbro authors
 # Provenance: original work.
@@ -52,7 +40,7 @@ author, its committer or a Co-Authored-By trailer, and never looks at
 the history before the event.
 
 P5, the pin a pip install takes: pyproject.toml's gabbro dependency
-names the tag meta/CORE_PIN names, so the package and the gates build
+names the commit meta/CORE_PIN names, so the package and the gates build
 against one core (the outside review of 2026-10-08 found it a pin
 behind).
 
@@ -157,13 +145,14 @@ def pin_format(root):
     return m.groups() if m else (None, None)
 
 
-def pin_in_pyproject(root, tag):
+def pin_in_pyproject(root, tag, sha):
     '''P5: the gabbro dependency in pyproject.toml is a git pin at the
-    tag meta/CORE_PIN names.'''
+    sha meta/CORE_PIN names beside its tag (the outside review of
+    2026-10-10, G16: a tag can move, a sha cannot).'''
     text = (root / 'pyproject.toml').read_text()
     pins = re.findall(r'"gabbro @ git\+\S+?\.git@([^"]+)"', text)
-    check('P5 pyproject.toml pins gabbro at the tag meta/CORE_PIN names',
-          tag is not None and pins == [tag], f'{pins} vs {tag}')
+    check('P5 pyproject.toml pins gabbro at the sha meta/CORE_PIN names',
+          sha is not None and pins == [sha], f'{pins} vs {sha} ({tag})')
 
 
 def pin_in_jobs(root):
@@ -420,7 +409,7 @@ def main():
     root = Path(args.root).resolve()
 
     tag, sha = pin_format(root)
-    pin_in_pyproject(root, tag)
+    pin_in_pyproject(root, tag, sha)
     pin_in_jobs(root)
     venv_per_job(root)
     one_licence_header(root)

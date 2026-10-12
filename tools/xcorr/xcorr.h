@@ -2,20 +2,9 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
+ * Updated October 2026.
  *
  * Copyright 2026 The gabbro authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
  *
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: 2026 The gabbro authors
@@ -94,6 +83,9 @@ typedef struct {
                                 * normalizations; NULL under none */
     int            ngpu;       /* cuda: devices to use, 0 = all visible */
     int64_t        budget;     /* host bytes the backend may hold */
+    int            wbatch;     /* cuda: the window batch its capacity
+                                * call sized, 0 before it; its run holds
+                                * to it and main.c records it */
     xcorr_reader   read;
     void          *ctx;
     xcorr_sink     emit;
@@ -137,7 +129,8 @@ int xcorr_cpu_run(const xcorr_plan *p, int m0, int nb,
                   char *msg, size_t msgn);
 
 #ifdef GB_WITH_CUDA
-int xcorr_cuda_capacity(const xcorr_plan *p, char *msg, size_t msgn);
+/* the cuda capacity also fills p->wbatch, the window batch it sized */
+int xcorr_cuda_capacity(xcorr_plan *p, char *msg, size_t msgn);
 int xcorr_cuda_run(const xcorr_plan *p, int m0, int nb,
                    char *msg, size_t msgn);
 #endif

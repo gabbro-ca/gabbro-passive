@@ -2,20 +2,9 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
+ * Updated October 2026.
  *
  * Copyright 2026 The gabbro authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
  *
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: 2026 The gabbro authors
@@ -24,7 +13,8 @@
  *             doi:10.26182/5d1ad35f77f01;
  *             Girard and Shragge (2020), Geophysical Prospecting
  *             68(1):293-312, doi:10.1111/1365-2478.12794;
- *             Girard (2020), Geophysical Prospecting 68,
+ *             Girard and Shragge (2020), Direct migration of ambient
+ *             seismic data, Geophysical Prospecting 68(1):270-292,
  *             doi:10.1111/1365-2478.12792;
  *             Girard, Shragge and Olofsson (2023), Geophysics
  *             88(1):B21-B32, doi:10.1190/geo2021-0732.1;
@@ -201,7 +191,7 @@ int gb_tool_ellipticity(int argc, char **argv)
     int             side, nfreq, nr, nm, nb, ntime = 0, rot, dec;
     int             at[NB_USED];
     int             b, u, f, rc = 0;
-    int64_t         npair, p;
+    int64_t         npair, p, budget, need;
     ssize_t         got;
     char            nbuf[GB_NUM_MAX];
     int             shp[4];
@@ -321,6 +311,21 @@ int gb_tool_ellipticity(int argc, char **argv)
         goto done;
     }
 
+    /* the three blocks are held whole in double: the need is stated
+     * against mem= before any allocation rather than failed in malloc
+     * (the review of 2026-10-10, G12) */
+    budget = gbcli_mem_budget(&a, "ellipticity");
+    if (budget < 0) { rc = 1; goto done; }
+    need = NB_USED * npair * nfreq * (int64_t)sizeof *blk;
+    if (need > budget) {
+        fprintf(stderr, "ellipticity: the ZR, RZ and ZZ blocks held in "
+                "double need %.1f GB of host memory, past the %.1f GB mem= "
+                "allows; correlate fewer masters= at once, or raise mem=\n",
+                (double)need / 1073741824.0, (double)budget / 1073741824.0);
+        rc = 1;
+        goto done;
+    }
+
     /* the three blocks, read once in file order; the others pass. */
     blk = malloc((size_t)(NB_USED * npair * nfreq) * sizeof *blk);
     buf = malloc((size_t)nfreq * sizeof *buf);
@@ -376,7 +381,7 @@ int gb_tool_ellipticity(int argc, char **argv)
     }
     for (f = 0; f < nfreq; f++) q[f] /= (double)npair;
 
-    out = gb_open_write(gbcli_output(&a, 1), &e);
+    out = gbcli_open_output(&a, 1, &e);
     if (out == NULL) { rc = gbcli_fail("ellipticity", &e); goto done; }
     if (gbcli_stamp(out, self, &a, 1, &e) != 0 ||
         copy_keys(in, out, &e) != 0 ||

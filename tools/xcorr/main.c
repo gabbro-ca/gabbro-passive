@@ -2,20 +2,9 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
+ * Updated October 2026.
  *
  * Copyright 2026 The gabbro authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
  *
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: 2026 The gabbro authors
@@ -24,7 +13,8 @@
  *             doi:10.26182/5d1ad35f77f01;
  *             Girard and Shragge (2020), Geophysical Prospecting
  *             68(1):293-312, doi:10.1111/1365-2478.12794;
- *             Girard (2020), Geophysical Prospecting 68,
+ *             Girard and Shragge (2020), Direct migration of ambient
+ *             seismic data, Geophysical Prospecting 68(1):270-292,
  *             doi:10.1111/1365-2478.12792;
  *             Girard, Shragge and Olofsson (2023), Geophysics
  *             88(1):B21-B32, doi:10.1190/geo2021-0732.1;
@@ -549,6 +539,16 @@ int gb_tool_xcorr(int argc, char **argv)
      * horizontals share the rotation-invariant half of the horizontal
      * power, (P_N + P_E) / 2. */
     if (norm != XCORR_NORM_NONE) {
+        /* the pass is a read of the input before the stack's own,
+         * which a pipe cannot give (the review of 2026-10-10, G21) */
+        for (c = 0; c < ncomp; c++) {
+            if (gb_binary_bytes(in[c]) < 0) {
+                rc = fail_msg("norm= takes a reference pass over the "
+                              "input before the stack, and a pipe cannot "
+                              "be read twice; name the inputs as files");
+                goto done;
+            }
+        }
         pref = calloc((size_t)ncomp * (size_t)nfreq, sizeof *pref);
         slab = malloc((size_t)(slabn * ncomp) * sizeof *slab);
         if (pref == NULL || slab == NULL) {
@@ -613,71 +613,9 @@ int gb_tool_xcorr(int argc, char **argv)
         goto done;
     }
 
-    /* the output. one file: frequency (or lag), receiver, master,
-     * block, with the block names and the window count recorded so
-     * the volume stays self-describing (the stack is a sum over
-     * xcorr_nwin windows). opened before the stack: the product may
-     * be placed in it row by row. */
-    out = gb_open_write(gbcli_output(&a, -1), &e);
-    if (out == NULL) { rc = gbcli_fail("xcorr", &e); goto done; }
-    if (gbcli_stamp(out, self, &a, ncomp, &e) != 0 ||
-        gb_copy_meta(in[0], out, &e) != 0) {
-        rc = gbcli_fail("xcorr", &e);
-        goto done;
-    }
-
-    axm.n = nm;   axm.d = 1.0; axm.o = 0.0;
-    axm.label = "Master";  axm.unit = NULL;
-    axb.n = nblocks; axb.d = 1.0; axb.o = 0.0;
-    axb.label = "Block";   axb.unit = NULL;
-    blocks[0] = '\0';
-    for (b = 0; b < nblocks; b++) {
-        if (b > 0) strcat(blocks, ",");
-        strcat(blocks, comp_name(b / ncomp, rotate, ncomp));
-        strcat(blocks, comp_name(b % ncomp, rotate, ncomp));
-        if (ncomp == 1) strcat(blocks, "self");
-    }
-    if (timedom) {
-        gb_axis axl = ax1;
-
-        axl.n = nlag; axl.d = gb_snap(dt); axl.o = gb_snap(-lmax * dt);
-        axl.label = "Lag";
-        axl.unit  = "s";
-        if (gb_format_set(out, GB_NATIVE_FLOAT, &e) != 0 ||
-            gb_axis_set(out, 1, axl, &e) != 0) {
-            rc = gbcli_fail("xcorr", &e);
-            goto done;
-        }
-    } else if (gb_axis_set(out, 1, ax1, &e) != 0) {
-        rc = gbcli_fail("xcorr", &e);
-        goto done;
-    }
-    if (gb_axis_set(out, 2, ax2, &e) != 0 ||
-        gb_axis_set(out, 3, axm, &e) != 0 ||
-        gb_axis_set(out, 4, axb, &e) != 0 ||
-        gb_put_string(out, "xcorr_blocks", blocks, &e) != 0 ||
-        gb_put_int(out, "xcorr_rotate", rotate, &e) != 0 ||
-        gb_put_float(out, "xcorr_dtheta", dth * 180.0 / PI, &e) != 0 ||
-        gb_put_int(out, "xcorr_decon", decon, &e) != 0 ||
-        gb_put_float(out, "xcorr_eps", eps, &e) != 0 ||
-        gb_put_int(out, "xcorr_sym", sym_on, &e) != 0 ||
-        gb_put_int(out, "xcorr_nwin", nwin, &e) != 0) {
-        rc = gbcli_fail("xcorr", &e);
-        goto done;
-    }
-    /* the whitened volume says so; the two older modes' headers
-     * are unchanged, xcorr_decon= alone telling them apart. */
-    if (norm == XCORR_NORM_WHITEN &&
-        gb_put_string(out, "xcorr_norm", "whiten", &e) != 0) {
-        rc = gbcli_fail("xcorr", &e);
-        goto done;
-    }
-
-    /* the product's home: memory when a quarter of the budget holds
-     * it, else its place in the output file, which must then be
-     * seekable (a pipe cannot take rows out of order). */
-    pr.out     = out;
-    pr.e       = &e;
+    /* the product's shape, and the host memory it leaves the backend:
+     * the product lives in memory when a quarter of the budget holds
+     * it, else at its place in the output file. */
     pr.timedom = timedom;
     pr.ncomp   = ncomp;
     pr.nm      = nm;
@@ -694,38 +632,14 @@ int gb_tool_xcorr(int argc, char **argv)
                                             : sizeof(gb_complex));
     prodn      = (int64_t)nblocks * nm * nr;
     prodb      = prodn * (int64_t)pr.tbytes;
-    pr.rowbuf  = malloc((size_t)nr * pr.tbytes);
-    pr.one     = malloc(pr.tbytes);
-    if (pr.rowbuf == NULL || pr.one == NULL) {
-        rc = fail_msg("out of memory");
-        goto done;
-    }
-    if (timedom) {
-        pr.hc   = malloc((size_t)ntime * sizeof *pr.hc);
-        pr.plan = make_rfft_plan((size_t)ntime);
-        if (pr.hc == NULL || pr.plan == NULL) {
-            rc = fail_msg("out of memory");
-            goto done;
-        }
-    }
-    left = budget - (int64_t)nr * (int64_t)pr.tbytes - (int64_t)ntime * 8;
-    if (prodb <= budget / 4) {
-        pr.mem = malloc((size_t)prodb);
-        if (pr.mem == NULL) { rc = fail_msg("out of memory"); goto done; }
-        left -= prodb;
-    } else {
-        if (gb_seek(out, 0, GB_SEEK_SET, &e) != 0) {
-            gb_error_clear(&e);
-            rc = fail_msg("the product is larger than a quarter of mem= "
-                          "and a pipe cannot take it out of order; name "
-                          "out= a file, or raise mem=");
-            goto done;
-        }
-    }
+    left       = budget - (int64_t)nr * (int64_t)pr.tbytes - (int64_t)ntime * 8;
+    if (prodb <= budget / 4) left -= prodb;
 
-    /* the stack, on the selected backend, in batches of masters
+    /* the stack's plan on the selected backend, in batches of masters
      * sized to its memory; a second batch is a second pass over the
-     * input, which a pipe cannot give. */
+     * input, which a pipe cannot give. sized before the output exists,
+     * so a refusal leaves nothing behind and the cuda backend's window
+     * batch can go into the header. */
     rctx.in         = in;
     rctx.ncomp      = ncomp;
     rctx.slabn      = slabn;
@@ -776,6 +690,108 @@ int gb_tool_xcorr(int argc, char **argv)
         fprintf(stderr, "xcorr: %d masters in %d batches of up to %d, "
                 "one pass over the input each\n", nm, nbatch, cap);
     }
+    /* the output. one file: frequency (or lag), receiver, master,
+     * block, with the block names and the window count recorded so
+     * the volume stays self-describing (the stack is a sum over
+     * xcorr_nwin windows). opened before the stack: the product may
+     * be placed in it row by row. */
+    out = gbcli_open_output(&a, -1, &e);
+    if (out == NULL) { rc = gbcli_fail("xcorr", &e); goto done; }
+    if (gbcli_stamp(out, self, &a, ncomp, &e) != 0 ||
+        gb_copy_meta(in[0], out, &e) != 0) {
+        rc = gbcli_fail("xcorr", &e);
+        goto done;
+    }
+
+    axm.n = nm;   axm.d = 1.0; axm.o = 0.0;
+    axm.label = "Master";  axm.unit = NULL;
+    axb.n = nblocks; axb.d = 1.0; axb.o = 0.0;
+    axb.label = "Block";   axb.unit = NULL;
+    blocks[0] = '\0';
+    for (b = 0; b < nblocks; b++) {
+        if (b > 0) strcat(blocks, ",");
+        strcat(blocks, comp_name(b / ncomp, rotate, ncomp));
+        strcat(blocks, comp_name(b % ncomp, rotate, ncomp));
+        if (ncomp == 1) strcat(blocks, "self");
+    }
+    if (timedom) {
+        gb_axis axl = ax1;
+
+        axl.n = nlag; axl.d = gb_snap(dt); axl.o = gb_snap(-lmax * dt);
+        axl.label = "Lag";
+        axl.unit  = "s";
+        if (gb_format_set(out, GB_NATIVE_FLOAT, &e) != 0 ||
+            gb_axis_set(out, 1, axl, &e) != 0) {
+            rc = gbcli_fail("xcorr", &e);
+            goto done;
+        }
+    } else if (gb_axis_set(out, 1, ax1, &e) != 0) {
+        rc = gbcli_fail("xcorr", &e);
+        goto done;
+    }
+    if (gb_axis_set(out, 2, ax2, &e) != 0 ||
+        gb_axis_set(out, 3, axm, &e) != 0 ||
+        gb_axis_set(out, 4, axb, &e) != 0 ||
+        gb_put_string(out, "xcorr_blocks", blocks, &e) != 0 ||
+        gb_put_int(out, "xcorr_rotate", rotate, &e) != 0 ||
+        gb_put_float(out, "xcorr_dtheta", dth * 180.0 / PI, &e) != 0 ||
+        gb_put_int(out, "xcorr_decon", decon, &e) != 0 ||
+        gb_put_float(out, "xcorr_eps", eps, &e) != 0 ||
+        gb_put_int(out, "xcorr_sym", sym_on, &e) != 0 ||
+        gb_put_int(out, "xcorr_nwin", nwin, &e) != 0) {
+        rc = gbcli_fail("xcorr", &e);
+        goto done;
+    }
+#ifdef GB_WITH_CUDA
+    /* the device's window batch, the one rounding the parameters do
+     * not name (the review of 2026-10-10, G9); gb repro compares it */
+    if (dev == GB_DEVICE_CUDA &&
+        gb_put_int(out, "xcorr_cuda_wbatch", xp.wbatch, &e) != 0) {
+        rc = gbcli_fail("xcorr", &e);
+        goto done;
+    }
+#endif
+    /* the whitened volume says so; the two older modes' headers
+     * are unchanged, xcorr_decon= alone telling them apart. */
+    if (norm == XCORR_NORM_WHITEN &&
+        gb_put_string(out, "xcorr_norm", "whiten", &e) != 0) {
+        rc = gbcli_fail("xcorr", &e);
+        goto done;
+    }
+
+    /* the product's home: memory when a quarter of the budget holds
+     * it, else its place in the output file, which must then be
+     * seekable (a pipe cannot take rows out of order). */
+    pr.out     = out;
+    pr.e       = &e;
+    pr.rowbuf  = malloc((size_t)nr * pr.tbytes);
+    pr.one     = malloc(pr.tbytes);
+    if (pr.rowbuf == NULL || pr.one == NULL) {
+        rc = fail_msg("out of memory");
+        goto done;
+    }
+    if (timedom) {
+        pr.hc   = malloc((size_t)ntime * sizeof *pr.hc);
+        pr.plan = make_rfft_plan((size_t)ntime);
+        if (pr.hc == NULL || pr.plan == NULL) {
+            rc = fail_msg("out of memory");
+            goto done;
+        }
+    }
+    if (prodb <= budget / 4) {
+        pr.mem = malloc((size_t)prodb);
+        if (pr.mem == NULL) { rc = fail_msg("out of memory"); goto done; }
+    } else {
+        if (gb_seek(out, 0, GB_SEEK_SET, &e) != 0) {
+            gb_error_clear(&e);
+            rc = fail_msg("the product is larger than a quarter of mem= "
+                          "and a pipe cannot take it out of order; name "
+                          "out= a file, or raise mem=");
+            goto done;
+        }
+    }
+
+    /* the stack, one batch of masters at a time. */
     for (m0 = 0; m0 < nm; m0 += cap) {
         const int nb = nm - m0 < cap ? nm - m0 : cap;
 

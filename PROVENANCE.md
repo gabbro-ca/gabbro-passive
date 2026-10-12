@@ -1,6 +1,6 @@
 # Provenance log, gabbro-passive
 
-Updated 2026-09-26 15:36 MDT
+Updated 2026-10-10 16:05 MDT
 
 Running record of every external source consulted, per module, for
 this repository. Updated in the same PR as the code that consulted
@@ -34,11 +34,13 @@ confirms them or adds what the record does not show.
              of the spec's sect. 10 Algorithm lines: Girard (2019),
              UWA PhD thesis, doi:10.26182/5d1ad35f77f01; Girard and
              Shragge (2020), Geophysical Prospecting 68(1):293-312,
-             doi:10.1111/1365-2478.12794; Girard (2020), Geophysical
-             Prospecting 68, doi:10.1111/1365-2478.12792; Girard,
-             Shragge and Olofsson (2023), Geophysics 88(1):B21-B32,
-             doi:10.1190/geo2021-0732.1; after Issa, Lumley and
-             Pevzner (2017), GJI 209:1622.
+             doi:10.1111/1365-2478.12794; Girard and Shragge (2020),
+             Direct migration of ambient seismic data, Geophysical
+             Prospecting 68(1):270-292, doi:10.1111/1365-2478.12792;
+             Girard, Shragge and Olofsson (2023), Geophysics
+             88(1):B21-B32, doi:10.1190/geo2021-0732.1; after Issa,
+             Lumley and Pevzner (2017), GJI 209(3):1622-1628,
+             doi:10.1093/gji/ggx109.
 - consulted: 2026-09-14 (spec, cpu backend); 2026-09-15 (cuda
              backend, A7)
 - by:        aaronjgirard
@@ -283,3 +285,24 @@ confirms them or adds what the record does not show.
              is the session's own computation on the flow's outputs.
 - copied?:   no; no Madagascar source, selfdoc, wiki or binary was
              consulted, and no file under ~/CWP_CTEAM was opened.
+
+## The outside review of 2026-10-10
+
+### tools/*/tool.toml (references), PROVENANCE.md, docs/specs/xcorr-v1.md sect. 10 (the citations, C2, C13, C14)
+- source:    the Crossref records of doi:10.1111/1365-2478.12792,
+             10.1111/1365-2478.12794, 10.1190/geo2021-0732.1,
+             10.1093/gji/ggx109, 10.1029/2004GL019491,
+             10.1029/2008JB006067, 10.1111/j.1365-246X.2007.03374.x,
+             10.1111/j.1365-246X.2012.05597.x and 10.1093/gji/ggu160,
+             and the DataCite record of doi:10.26182/5d1ad35f77f01,
+             read through their public APIs; the review's finding C2
+             (the "Girard (2020)" entry is Girard and Shragge (2020),
+             Direct migration of ambient seismic data, 68(1):270-292).
+- consulted: 2026-10-10, 16:00 MDT
+- by:        aaronjgirard, through an agentic session
+- what:      bibliographic data only: authors, year, title, journal,
+             volume, pages and DOI of every entry the three tools
+             cite, and of Shapiro and Campillo (2004), added to xcorr
+             as the field's primary for the correlation of ambient
+             noise. no paper's text was read.
+- copied?:   no.

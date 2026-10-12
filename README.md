@@ -1,29 +1,71 @@
 # gabbro-passive
 
-Updated 2026-09-26 10:51 MDT
+Updated 2026-10-12 00:10 MDT
 
-GPU kernels for the passive-seismic suite: the sibling package that
-holds what needs a card. The CPU passive programs (the QC chain,
-cross-correlation, dispersion, HVSR, beam steering, tomography) are
-core registry tools in [gabbro](https://github.com/gabbro-ca/gabbro);
-this repository holds their CUDA backends and the kernels with no
-cpu-sized shape, starting with the multi-gpu ambient-noise
-correlator.
+The device-capable tools of gabbro's passive-seismic suite: the
+sibling package that holds what needs a card, with a cpu backend as
+each card's reference. The CPU passive programs of the chain (the
+QC chain, dispersion, picking, beam steering, tomography) are core
+registry tools in [gabbro](https://github.com/gabbro-ca/gabbro);
+this repository holds three tools, each with a generated manual
+under [`docs/tools/`](docs/tools/index.md) and a spec under
+`docs/specs/`:
 
-Scaffolded 2026-09-14 at the opening of phase 7, per ADR 0014 (the
+- `xcorr`, the ambient-noise correlator, stacked over windows, with
+  rotation, per-window normalization and a lag axis (cpu and
+  multi-gpu cuda backends; `docs/specs/xcorr-v1.md`);
+- `hvsr`, the multitaper H/V spectral ratio per receiver (cpu and
+  cuda; `docs/specs/hvsr-v1.md`);
+- `ellipticity`, Rayleigh-wave H/V from the correlator's rotated
+  blocks (cpu; `docs/specs/xcorr-v1.md` sect. 8).
+
+Three reproducible flows under [`examples/`](examples/README.md)
+run them end to end on synthetic data of known answer, the WA DNR
+nine-component chain among them. The layout is ADR 0014 (the
 three-sibling layout), ADR 0015 (the passive-first phase split), and
 ADR 0016 (the package family), all in the core repository's
 `docs/adr/`.
 
+## Building
+
+The build needs a C compiler, make, git, python 3 (the registry
+check and the tests; numpy for the tests' references), and a
+checkout of the core at the pin `meta/CORE_PIN` names. The pin file
+is one line, the tag and the full sha it resolves to, so read both:
+
+```sh
+read -r tag sha < meta/CORE_PIN                 # the pin's tag and its sha
+git clone https://github.com/gabbro-ca/gabbro.git ../gabbro
+git -C ../gabbro checkout "$tag"                # the core at the pin
+make core-pin CORE=../gabbro                    # the checkout is at the pin's sha
+make CORE=../gabbro WERROR=1                    # gbxcorr, gbhvsr, gbellipticity in build/
+make test CORE=../gabbro                        # the anchors and the ci contract
+```
+
+`make` with no `CORE=`, or one that is not a core checkout, stops
+with "set CORE=<core checkout>". `make examples CORE=...` runs
+every manual's examples (building the core's own tools first),
+`make exampleflows CORE=...` the flows under `examples/`, and
+`make agreement CORE=...` the cuda build and the cpu/gpu agreement
+gate. The cuda build (`make GB_WITH_CUDA=1 CORE=...`, into
+`build-cuda/`) needs g++ (or another C++ compiler) beside nvcc,
+for nvcc's host side. The Makefile's header lists every target.
+
+The python package (`pip install -e .`, python 3.11 or newer) is a
+stub: it carries the version and nothing else, and its binaries
+come from `make`. Its one dependency is the core at the pinned sha,
+over git, until the core publishes a wheel.
+
 ## How this repo relates to the core
 
 - **The core is pinned**, at the tag named in `meta/CORE_PIN`, both
-  as the python dependency in `pyproject.toml` and as the checkout
-  this repo's ci runs gates from. The file is one line, the tag and
-  the full sha it resolves to (`pin-YYYY-MM-DD <sha>`): ci checks out
-  the sha, every job that does prints it, and `make core-pin` fails
-  the job, naming both shas, when the tag resolves elsewhere. The pin
-  is bumped deliberately, never floated. It becomes a released-wheel
+  as the python dependency in `pyproject.toml` (at the pinned sha)
+  and as the checkout this repo's ci runs gates from. The file is
+  one line, the tag and the full sha it resolves to
+  (`pin-YYYY-MM-DD <sha>`): ci checks out the sha, every job that
+  does prints it, and `make core-pin` fails the job, naming both
+  shas, when the tag resolves elsewhere. The pin is bumped
+  deliberately, never floated. It becomes a released-wheel
   dependency the day the core first publishes.
 - **The core is the tooling's single home.** No script in this tree
   is a copy of a core script; ci checks out the core at the pin into
@@ -48,4 +90,5 @@ there are used verbatim.
 ## License
 
 Apache-2.0 for code (`LICENSE`), CC-BY-4.0 for documentation
-(`LICENSE-docs`), the same split as the core.
+(`LICENSE-docs`), the same split as the core. The copyright holders
+are named in `AUTHORS`.

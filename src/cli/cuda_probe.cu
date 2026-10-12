@@ -5,18 +5,6 @@
  *
  * Copyright 2026 The gabbro authors
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- *
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: 2026 The gabbro authors
  * Provenance: original work.
@@ -32,11 +20,20 @@
 
 extern "C" int gb_cuda_probe(const char **reason)
 {
-    int n = 0;
+    int         n   = 0;
+    cudaError_t err = cudaGetDeviceCount(&n);
 
-    if (cudaGetDeviceCount(&n) != cudaSuccess || n < 1) {
+    if (err == cudaErrorNoDevice || (err == cudaSuccess && n < 1)) {
         (void)cudaGetLastError();
         *reason = "no cuda device found";
+        return 0;
+    }
+    if (err != cudaSuccess) {
+        /* the runtime's own words: a driver too old for this runtime,
+         * or an insufficient one, is not "no device" (the review of
+         * 2026-10-10, G15) */
+        (void)cudaGetLastError();
+        *reason = cudaGetErrorString(err);
         return 0;
     }
     return n;

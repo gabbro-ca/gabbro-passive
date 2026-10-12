@@ -2,20 +2,9 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
+ * Updated October 2026.
  *
  * Copyright 2026 The gabbro authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
  *
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: 2026 The gabbro authors
@@ -31,11 +20,12 @@
  *             Mhvsr_gpu.c and Mhvsr_env.c of hvsr_DRHO,
  *             github.com/aaronjgirard/hvsr_DRHO, with its README and
  *             the tool page beside it.
- * Attribution: the method is O'Connell, D. (2026), HVSR code for 2023
- *             Kilauea horizontal-component signal/noise assessment of a
- *             large three-component nodal array, Zenodo,
+ * Attribution: the method is O'Connell, D. R. H. (2026), HVSR code for
+ *             2023 Kilauea horizontal-component signal/noise assessment
+ *             of a large three-component nodal array, Zenodo,
  *             doi:10.5281/zenodo.19929263, CC-BY-4.0; not fetched: it
  *             reached this port through hvsr_DRHO.
+ * Modified:   stage 1 of the upstream, written anew in C and CUDA; STA/LTA rejection and a plain log-mean replace its CC-AR weighting (NOTICE).
  */
 #include <math.h>
 #include <stdio.h>
@@ -342,12 +332,19 @@ done:
     return rc;
 }
 
-void hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
-                 int32_t *kept)
+int hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
+                int32_t *kept)
 {
     const int n1 = p->n1, n2 = p->n2, n3 = p->n3, nfreq = p->nfreq, ilo = p->ilo;
     const int nout = p->nout, off = p->olo - p->ilo;
+#ifdef GB_HVSR_FAULT_FINISH
+    /* a build with this flag fails the finish's first allocation, to
+     * prove the failure reaches main and is never a kept of zero (the
+     * review of 2026-10-10, G6); never set in a build that is used */
+    double *csum = NULL;
+#else
     double *csum = malloc(((size_t)n1 + 1) * sizeof *csum);
+#endif
     double *h1v  = calloc((size_t)nfreq, sizeof *h1v);
     double *h2v  = calloc((size_t)nfreq, sizeof *h2v);
     double *work = malloc((size_t)3 * (size_t)nfreq * sizeof *work);
@@ -357,14 +354,15 @@ void hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
     double *lsd  = calloc((size_t)nout, sizeof *lsd);
     int    *valid = malloc((size_t)n3 * sizeof *valid);
     const float *src[3];
-    int     iw, ic, comp, nvalid = 0;
+    int     iw, ic, comp, nvalid = 0, rc = 0;
 
     src[0] = p->z; src[1] = p->h1; src[2] = p->h2;
+    /* no scratch is an error, never a receiver with no kept windows */
     if (csum == NULL || h1v == NULL || h2v == NULL || work == NULL ||
         s1v == NULL || s2v == NULL || cmb == NULL || lsd == NULL ||
         valid == NULL) {
-        kept[ir] = 0;
-        goto write;                                /* zeros, said by kept */
+        rc = -1;
+        goto done;
     }
     /* sta/lta rejection on every component; a window holding a NaN
      * or an Inf is rejected and counted apart */
@@ -430,15 +428,15 @@ void hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
             }
         }
     }
-write:
     for (ic = 0; ic < nout; ic++) {
         size_t o = (size_t)ir * (size_t)nout + (size_t)ic, plane = (size_t)n2 * (size_t)nout;
 
-        out[0 * plane + o] = (float)(cmb ? cmb[ic] : 0.0);
-        out[1 * plane + o] = (float)(s1v ? s1v[ic] : 0.0);
-        out[2 * plane + o] = (float)(s2v ? s2v[ic] : 0.0);
-        out[3 * plane + o] = (float)(lsd ? lsd[ic] : 0.0);
+        out[0 * plane + o] = (float)cmb[ic];
+        out[1 * plane + o] = (float)s1v[ic];
+        out[2 * plane + o] = (float)s2v[ic];
+        out[3 * plane + o] = (float)lsd[ic];
     }
+done:
     free(csum);
     free(h1v);
     free(h2v);
@@ -448,6 +446,7 @@ write:
     free(cmb);
     free(lsd);
     free(valid);
+    return rc;
 }
 
 int hvsr_cpu_run(const hvsr_plan *p, const double *tapers, float *out,
@@ -462,7 +461,10 @@ int hvsr_cpu_run(const hvsr_plan *p, const double *tapers, float *out,
     }
     for (ir = 0; ir < p->n2; ir++) {
         if ((rc = hvsr_ratios_cpu(p, tapers, ir, hov, msg, msgn)) != 0) break;
-        hvsr_finish(p, hov, ir, out, kept);
+        if ((rc = hvsr_finish(p, hov, ir, out, kept)) != 0) {
+            snprintf(msg, msgn, "out of memory, finishing receiver %d", ir);
+            break;
+        }
     }
     free(hov);
     return rc;

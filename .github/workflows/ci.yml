@@ -5,18 +5,6 @@
 #
 # Copyright 2026 The gabbro authors
 #
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-#
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 The gabbro authors
 # Provenance: original work.
@@ -36,10 +24,26 @@
 ## works only if the core repo is made readable to this repo's
 ## actions.
 ##
-## every job names ubuntu24, agirard-gpu's label. on the unpinned
-## [self-hosted, Linux] pool a job could land on wendian, a cluster
-## login node, which ran the core's policy gates in 392 s against 21 s
-## on agirard-gpu (2026-10-09). the agreement job needs its card too.
+## where the jobs run (the 2026-10-10 review, G4; the same rule the
+## core adopts): a pull request runs on github's ubuntu-latest once
+## the repository is public, so a stranger's fork never runs its code
+## on the project's own machines; while the repository is private,
+## and on every push, the jobs run self-hosted. the expression on
+## each runs-on is
+##   github.event_name == 'pull_request' && !github.event.repository.private
+## picking 'ubuntu-latest', else the self-hosted labels. a job that
+## needs the core clones it at the pin with actions/checkout, which
+## works on either runner; a fork's pull request has no secrets, so
+## the fallback below from CORE_READ_TOKEN to github.token reads the
+## core only once the core is public too. ubuntu-latest carries cc,
+## make, git and python3, all the jobs here assume of a runner. the
+## agreement job needs the card and stays self-hosted on every event.
+##
+## the self-hosted jobs name ubuntu24, agirard-gpu's label. on the
+## unpinned [self-hosted, Linux] pool a job could land on wendian, a
+## cluster login node, which ran the core's policy gates in 392 s
+## against 21 s on agirard-gpu (2026-10-09). the agreement job needs
+## its card too.
 
 name: ci
 
@@ -52,7 +56,7 @@ on:
 jobs:
   policy-gates:
     name: policy gates at the core pin
-    runs-on: [self-hosted, Linux, ubuntu24]
+    runs-on: ${{ github.event_name == 'pull_request' && !github.event.repository.private && 'ubuntu-latest' || fromJSON('["self-hosted","Linux","ubuntu24"]') }}
     steps:
       ## full history: the header gate dates each file from this
       ## tree's git log, and a shallow checkout would shift every
@@ -92,11 +96,13 @@ jobs:
       - name: a fresh venv for this job, with reuse
         run: |
           python3 -m venv --clear build-venv
-          build-venv/bin/python -m pip install --quiet --disable-pip-version-check 'reuse==6.2.0'
+          build-venv/bin/python -m pip install --quiet --disable-pip-version-check 'reuse[charset-normalizer]==6.2.0'
           echo "$PWD/build-venv/bin" >> "$GITHUB_PATH"
 
-      ## all eight of the core's gates (ADR 0014: a sibling cannot run
-      ## stale gates), each through the core script's --root (c03).
+      ## seven of the core's gates (ADR 0014: a sibling cannot run
+      ## stale gates): six through the core script's --root (c03), and
+      ## the licence gate on this tree's pyproject.toml; then reuse
+      ## lint, the eighth gate.
       - name: SPDX and provenance headers, the core's gate
         run: python3 build-core/scripts/check_provenance.py --root .
 
@@ -115,6 +121,16 @@ jobs:
       - name: vendored code matches its manifests, the core's gate
         run: python3 build-core/scripts/check_third_party.py --root .
 
+      ## the core's gate 3 (the 2026-10-10 review, G19): no GPL-family
+      ## package in the dependency tree pyproject.toml declares. the
+      ## one dependency is the core, installed into the venv from the
+      ## checkout at the pin so the gate reads its tree, not skips it.
+      - name: no GPL-family package in the dependency tree, the core's gate
+        run: |
+          build-venv/bin/python -m pip install --quiet --disable-pip-version-check -c build-core/meta/ci-constraints.txt ./build-core
+          python3 build-core/scripts/check_licenses.py --self-test
+          python3 build-core/scripts/check_licenses.py --pyproject pyproject.toml
+
       ## every file's licence and holder, by its own header or by
       ## REUSE.toml, with the texts in LICENSES/: the core's gate 1,
       ## which fails on any finding (the outside review of 2026-10-08).
@@ -123,7 +139,7 @@ jobs:
 
   build-and-anchors:
     name: build at the core pin, run the anchors
-    runs-on: [self-hosted, Linux, ubuntu24]
+    runs-on: ${{ github.event_name == 'pull_request' && !github.event.repository.private && 'ubuntu-latest' || fromJSON('["self-hosted","Linux","ubuntu24"]') }}
     steps:
       - uses: actions/checkout@v5
 
@@ -155,11 +171,13 @@ jobs:
       ## every later step, so make, the core's scripts and gb run its
       ## python and nothing is installed into the runner's. numpy for
       ## the anchors' references, and numpy and matplotlib for the
-      ## example flows, which the gate skips out loud without.
+      ## example flows, which the gate skips out loud without. their
+      ## versions are pinned by the core's meta/ci-constraints.txt at
+      ## the pin (the 2026-10-10 review, T16).
       - name: a fresh venv with numpy and matplotlib
         run: |
           python3 -m venv --clear build-venv
-          build-venv/bin/python -m pip install --quiet numpy matplotlib
+          build-venv/bin/python -m pip install --quiet -c build-core/meta/ci-constraints.txt numpy matplotlib
           echo "$PWD/build-venv/bin" >> "$GITHUB_PATH"
 
       ## the registry must match the tool.toml files, the same gate
@@ -249,7 +267,7 @@ jobs:
   ## theirs (ADR 0014).
   dco:
     name: DCO sign-off, and no AI assistant credited
-    runs-on: [self-hosted, Linux, ubuntu24]
+    runs-on: ${{ github.event_name == 'pull_request' && !github.event.repository.private && 'ubuntu-latest' || fromJSON('["self-hosted","Linux","ubuntu24"]') }}
     steps:
       - uses: actions/checkout@v5
         with:

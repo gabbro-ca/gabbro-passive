@@ -1,6 +1,6 @@
 # Contributing to gabbro-passive
 
-Updated 2026-09-26 11:21 MDT
+Updated 2026-10-10 16:30 MDT
 
 Everything in the core's `CONTRIBUTING.md` and `CLEANROOM.md`
 applies here unchanged; this file only states what is specific to
@@ -12,6 +12,18 @@ the sibling.
   author, committer, or co-author (no `Co-Authored-By` trailer names
   one), and ci refuses a commit that does (the maintainer's rulings
   of 2026-09-26 10:53 MDT; the core's `CONTRIBUTING.md` sect. 1a).
+
+  *The record before the ruling (written 2026-10-12 00:10 MDT).* Of
+  the 118 commits on `main` as of 2026-10-10, 7 carry no
+  `Signed-off-by` line and 5 carry an AI co-author trailer, all
+  dated between 2026-09-15 and 2026-09-26, all the maintainer's own,
+  and all before the ruling of 2026-09-26 10:52 MDT that set the
+  policy above; ci has checked every commit a push or a pull request
+  adds since. History is not rewritten: those commits stand as they
+  are, and this paragraph is the record that the policy and the
+  history disagree there and why (the outside review of 2026-10-10,
+  G5 and C6). Every one of them is the copyright holder's own work,
+  so the DCO carries no third-party risk there.
 - **The clean room**: `CLEANROOM.md` here binds the core's policy
   at the pin and adds the sibling's own rules (the CWP_CTEAM audit
   as the provenance record, flagged files unread). Every external
@@ -24,7 +36,9 @@ the sibling.
   is one line, the tag and the full sha it resolves to; a bump
   writes both, the sha from `git rev-parse <tag>^{commit}` in the
   core, and `make core-pin CORE=<the core at that sha>` passes
-  before the commit, as it must in every ci job.
+  before the commit, as it must in every ci job. `pyproject.toml`'s
+  `gabbro` dependency takes the same sha (a tag can move, a sha
+  cannot), and `tests/test_ci.py` holds the two files to each other.
 - **Spec before code.** A kernel lands after its spec: the analytic
   or reference case, the tolerance, and the cpu/gpu agreement gate,
   written first. A tool without an executable example does not

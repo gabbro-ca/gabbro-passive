@@ -2,20 +2,9 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
+ * Updated October 2026.
  *
  * Copyright 2026 The gabbro authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
  *
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: 2026 The gabbro authors
@@ -31,11 +20,12 @@
  *             Mhvsr_gpu.c and Mhvsr_env.c of hvsr_DRHO,
  *             github.com/aaronjgirard/hvsr_DRHO, with its README and
  *             the tool page beside it.
- * Attribution: the method is O'Connell, D. (2026), HVSR code for 2023
- *             Kilauea horizontal-component signal/noise assessment of a
- *             large three-component nodal array, Zenodo,
+ * Attribution: the method is O'Connell, D. R. H. (2026), HVSR code for
+ *             2023 Kilauea horizontal-component signal/noise assessment
+ *             of a large three-component nodal array, Zenodo,
  *             doi:10.5281/zenodo.19929263, CC-BY-4.0; not fetched: it
  *             reached this port through hvsr_DRHO.
+ * Modified:   stage 1 of the upstream, written anew in C and CUDA; STA/LTA rejection and a plain log-mean replace its CC-AR weighting (NOTICE).
  */
 #ifndef GB_HVSR_H
 #define GB_HVSR_H
@@ -95,9 +85,10 @@ int hvsr_ratios_cpu(const hvsr_plan *p, const double *tapers, int ir,
  * sta/lta rejection, the log-mean over kept windows, konno-ohmachi
  * over the ratios' bins cut to the output's, the combine, the log
  * std; writes the receiver's four rows of out ([4][n2][nout]),
- * kept[ir], and p->nonfin[ir] when it is set */
-void hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
-                 int32_t *kept);
+ * kept[ir], and p->nonfin[ir] when it is set. 0 on success, -1 when
+ * its scratch cannot be allocated, with nothing written */
+int hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
+                int32_t *kept);
 
 /* the whole chain on the cpu: out is [4][n2][nout] (combined, h1/v,
  * h2/v, log std), kept is [n2]; 0 on success, else msg says why */

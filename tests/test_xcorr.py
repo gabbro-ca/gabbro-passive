@@ -3,20 +3,9 @@
 #
 # Written by Aaron Girard, Center for Wave Phenomena,
 # Colorado School of Mines, September 2026.
+# Updated October 2026.
 #
 # Copyright 2026 The gabbro authors
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
 #
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 The gabbro authors
@@ -698,6 +687,16 @@ def body(h):
                        env=h.env, cwd=h.work)
     check('A9 a pipe cannot feed two batches',
           r.returncode != 0 and b'read twice' in r.stderr, r.stderr.decode())
+    ## norm= takes a reference pass before the stack, a second read a
+    ## pipe cannot give (the review of 2026-10-10, G21): refused in the
+    ## tool's own words, not a seek error
+    for norm in ('decon', 'whiten'):
+        r = subprocess.run([h.bin, '-', f'out={h.out()}', f'norm={norm}',
+                            'device=cpu'], input=pk, capture_output=True,
+                           env=h.env, cwd=h.work)
+        check(f'A9 a pipe cannot feed the reference pass of norm={norm}',
+              r.returncode != 0 and b'read twice' in r.stderr and
+              b'name the inputs as files' in r.stderr, r.stderr.decode())
     r = subprocess.run([h.bin, str(h.work / 'b1.rsf'), 'mem=1e-7',
                         'device=cpu'], capture_output=True, env=h.env,
                        cwd=h.work)
@@ -1094,6 +1093,51 @@ def agreement(h, rng, ntime, df, rpath):
            'device=cuda'])
     agree('A7 rms curve', h.read('a7rms_gpu.rsf'), h.read('a7rms_cpu.rsf'))
     agree('A7 rms stack', h.read('a7r_gpu.rsf'), h.read('a7r_cpu.rsf'))
+
+    ## the curve's reduction runs in a fixed order (the review of
+    ## 2026-10-10, G8): two runs on one card give the same bytes.
+    h.run([p, 'out=a7r_gpu2.rsf', 'rms=y', 'rmsout=a7rms_gpu2.rsf',
+           'device=cuda', 'ngpu=1'])
+    h.run([p, 'out=a7r_gpu3.rsf', 'rms=y', 'rmsout=a7rms_gpu3.rsf',
+           'device=cuda', 'ngpu=1'])
+    check('A7 rms curve is bit for bit across two runs on one card',
+          np.array_equal(h.read('a7rms_gpu2.rsf'), h.read('a7rms_gpu3.rsf')))
+    check('A7 rms stack is bit for bit across two runs on one card',
+          np.array_equal(h.read('a7r_gpu2.rsf'), h.read('a7r_gpu3.rsf')))
+
+    ## the master batches on the card (the review of 2026-10-10, G3):
+    ## GB_XCORR_CUDA_CAP=2 caps what a device holds, so nr=5 masters
+    ## run as three batches (2, 2, 1) on one card and as two batches
+    ## (4, 1) on two, the tail batch with fewer masters than cards and
+    ## so one card idle. the per-element arithmetic is the same on
+    ## every path, so the capped card equals the uncapped card bit for
+    ## bit; the rms partials sum in another order, so the curve is
+    ## held to the suite's rtol.
+    capenv = dict(h.env, GB_XCORR_CUDA_CAP='2')
+    X5     = fixture(rng, 1, nwin=20, nr=5, ntime=ntime)
+    p5     = h.write('a7cap.rsf', X5[0], d1=df, keys={'fft1_n': ntime})
+    for n in range(1, min(h.ncard, 2) + 1):
+        for i, g in enumerate(([], ['decon=y', 'eps=1e-3'], ['sym=n'],
+                               ['rms=y'])):
+            name = f'A7 cap=2 ngpu={n} {" ".join(g) or "plain"}'
+            outs = {t: h.out(tag=f'a7cap{n}{i}{t}') for t in ('cpu', 'gpu', 'unc')}
+            rmso = lambda t: [f'rmsout=a7caprms_{t}.rsf'] if 'rms=y' in g else []
+            h.run([p5, f'out={outs["cpu"]}', 'device=cpu'] + g + rmso('cpu'))
+            r = h.run([p5, f'out={outs["gpu"]}', 'device=cuda', f'ngpu={n}']
+                      + g + rmso('gpu'), env=capenv)
+            h.run([p5, f'out={outs["unc"]}', 'device=cuda', f'ngpu={n}']
+                  + g + rmso('unc'))
+            want = f'5 masters in {3 if n == 1 else 2} batches'.encode()
+            check(name + ': the cap made the batches', want in r.stderr,
+                  r.stderr.decode())
+            agree(name, h.read(outs['gpu']), h.read(outs['cpu']))
+            check(name + ' equals the uncapped card bit for bit',
+                  np.array_equal(h.read(outs['gpu']), h.read(outs['unc'])))
+            if 'rms=y' in g:
+                agree(name + ' rms curve', h.read('a7caprms_gpu.rsf'),
+                      h.read('a7caprms_cpu.rsf'))
+                close(name + ' rms curve equals the uncapped card',
+                      h.read('a7caprms_gpu.rsf'), h.read('a7caprms_unc.rsf'))
 
     ## ngpu=1 against ngpu=2: the same arithmetic, another partition.
     if h.ncard < 2:

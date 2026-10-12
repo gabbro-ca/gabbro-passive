@@ -5,18 +5,6 @@
  *
  * Copyright 2026 The gabbro authors
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- *
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: 2026 The gabbro authors
  * Provenance: original work.
@@ -24,7 +12,8 @@
  *             doi:10.26182/5d1ad35f77f01;
  *             Girard and Shragge (2020), Geophysical Prospecting
  *             68(1):293-312, doi:10.1111/1365-2478.12794;
- *             Girard (2020), Geophysical Prospecting 68,
+ *             Girard and Shragge (2020), Direct migration of ambient
+ *             seismic data, Geophysical Prospecting 68(1):270-292,
  *             doi:10.1111/1365-2478.12792;
  *             Girard, Shragge and Olofsson (2023), Geophysics
  *             88(1):B21-B32, doi:10.1190/geo2021-0732.1;
@@ -52,10 +41,25 @@
  * windows travel in batches: a thread owns one (pair, frequency),
  * sums the batch in registers, and touches its accumulators once per
  * batch rather than once per window. the batch length depends on the
- * shape and the host budget alone, never on the device count, so
- * ngpu=1 and ngpu=2 run identical arithmetic per element (the spec's
- * rtol 1e-6 between them). the RMS curve needs the running norm after
- * every window, so rms=y sets the batch to one window.
+ * shape alone (and on rms=y, which needs the running norm after every
+ * window and so sets it to one), never on the device count or the
+ * host budget, so ngpu=1 and ngpu=2 run identical arithmetic per
+ * element (the spec's rtol 1e-6 between them), and so do two
+ * machines; pinned buffers the budget cannot hold are a refusal, not
+ * a shorter batch. the one device-dependent case, a card too small
+ * for one master beside the batch, drops it to one window, and the
+ * batch is recorded in the header (xcorr_cuda_wbatch) so gb repro
+ * can tell the two apart.
+ *
+ * the RMS curve is reduced in a fixed order: per launch every block
+ * leaves its partial in its own slot, and one block sums the slots
+ * in sequence, so two runs on one card give the same bytes.
+ *
+ * GB_XCORR_CUDA_CAP=<n> in the environment caps the masters a device
+ * holds at n: a debugging hook, so the agreement test can drive the
+ * multi-batch, multi-card path on small data (the review of
+ * 2026-10-10, G3). a device whose share of a batch is empty, the tail
+ * batch of fewer masters than cards, gets no memory and no launch.
  *
  * deferred, per the handover: the pread plus POSIX_FADV_DONTNEED
  * streaming read (the reader is main.c's, over the core's file
@@ -63,6 +67,7 @@
  * transform runs per row in main.c, shared with the cpu path). */
 
 #include <cuda_runtime.h>
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -76,6 +81,14 @@
 #define MAX_GRID_Y     65535
 #define MAX_DEV        64
 #define HEADROOM       0.8                   /* of a device's free    */
+#define CAP_ENV        "GB_XCORR_CUDA_CAP"   /* debug cap, see above  */
+
+/* the reader fills gb_complex and the device reads float2 from the
+ * same bytes (the cast in run) */
+static_assert(sizeof(gb_complex) == sizeof(float2),
+              "gb_complex and float2 must be one size");
+static_assert(alignof(gb_complex) <= alignof(float2),
+              "float2 must be at least as aligned as gb_complex");
 
 /* one device's share of the batch and its memory. */
 struct dev_state {
@@ -89,7 +102,8 @@ struct dev_state {
     float2       *rot;               /* [npair] (cos, sin) per pair   */
     float        *pref;              /* [ncomp * nfreq]               */
     double       *ss;                /* [nwin] rms partials           */
-    int           nm_dev, npair;
+    double       *red;               /* [nred] rms slots, one a block */
+    int           nm_dev, npair, nred;
 };
 
 struct run_state {
@@ -232,11 +246,12 @@ __global__ void stack_kernel(const float2 *__restrict__ win, int nb,
 /* the RMS partial after window w: the squared norm of the ZZ (or
  * single) block over this device's pairs, off-diagonal pairs twice
  * under the shortcut (they mirror the missing half in magnitude),
- * reduced in double into ss[w]. */
+ * reduced in double; every block leaves its partial in its own slot
+ * of red, and rms_reduce_kernel sums the slots in a fixed order. */
 __global__ void rms_kernel(const float2 *__restrict__ acc, int zb,
                            int nfreq, int nr, const int2 *__restrict__ pairs,
                            int npair, const int *__restrict__ mrecv,
-                           int sym_on, int nm_dev, double *ss)
+                           int sym_on, int nm_dev, double *__restrict__ red)
 {
     __shared__ double part[THREADS];
     const int f = (int)(blockIdx.x * blockDim.x + threadIdx.x);
@@ -261,7 +276,28 @@ __global__ void rms_kernel(const float2 *__restrict__ acc, int zb,
             part[threadIdx.x] += part[threadIdx.x + stride];
         __syncthreads();
     }
-    if (threadIdx.x == 0) atomicAdd(ss, part[0]);
+    if (threadIdx.x == 0) red[blockIdx.y * gridDim.x + blockIdx.x] = part[0];
+}
+
+/* the n slots of one launch into ss[w]: one block, every thread over
+ * a fixed stride, then the tree, so the order never changes between
+ * runs (the review of 2026-10-10, G8). */
+__global__ void rms_reduce_kernel(const double *__restrict__ red, int n,
+                                  double *ss)
+{
+    __shared__ double part[THREADS];
+    double    s = 0.0;
+    int       i, stride;
+
+    for (i = (int)threadIdx.x; i < n; i += THREADS) s += red[i];
+    part[threadIdx.x] = s;
+    __syncthreads();
+    for (stride = THREADS / 2; stride > 0; stride /= 2) {
+        if ((int)threadIdx.x < stride)
+            part[threadIdx.x] += part[threadIdx.x + stride];
+        __syncthreads();
+    }
+    if (threadIdx.x == 0) *ss = part[0];
 }
 
 /* ---- host code: sizing ---------------------------------------- */
@@ -289,9 +325,8 @@ static int device_count(const xcorr_plan *p, int *ndev,
     return 0;
 }
 
-/* the window batch: shape-dependent (see the file comment), one
- * window under rms=y, and never more pinned host memory than half
- * the budget. */
+/* the window batch: the shape alone (see the file comment), one
+ * window under rms=y. */
 static int window_batch(const xcorr_plan *p)
 {
     const size_t wsize = (size_t)p->nr * p->nfreq * (size_t)p->ncomp;
@@ -300,11 +335,28 @@ static int window_batch(const xcorr_plan *p)
     nbatch = p->nwin < BATCH_WINDOWS ? p->nwin : BATCH_WINDOWS;
     while (nbatch > 1 && (size_t)nbatch * wsize * sizeof(float2) > BATCH_BYTES)
         nbatch--;
-    while (nbatch > 1 &&
-           (int64_t)(2 * (size_t)nbatch * wsize * sizeof(float2)) > p->budget / 2)
-        nbatch--;
     if (p->rms) nbatch = 1;
     return nbatch;
+}
+
+/* the two pinned host buffers of a batch, the backend's one host
+ * cost that scales with the shape. */
+static int64_t pinned_bytes(const xcorr_plan *p, int nbatch)
+{
+    const int64_t wsize = (int64_t)p->nr * p->nfreq * p->ncomp;
+
+    return 2 * (int64_t)nbatch * wsize * (int64_t)sizeof(float2);
+}
+
+/* the debug cap on a device's masters, CAP_ENV, or 0 for none. */
+static int debug_cap(void)
+{
+    const char *s = getenv(CAP_ENV);
+    long        v;
+
+    if (s == NULL || *s == '\0') return 0;
+    v = strtol(s, NULL, 10);
+    return v > 0 && v <= INT_MAX ? (int)v : 0;
 }
 
 /* a device's bytes: per master the accumulator rows, the pair list,
@@ -341,6 +393,7 @@ static int device_cap(const xcorr_plan *p, int d, int nbatch, int *cap,
     usable = (int64_t)((double)freeb * HEADROOM) - fixed_bytes(p, nbatch);
     *cap   = usable > 0 ? (int)(usable / master_bytes(p)) : 0;
     if (*cap > p->nm) *cap = p->nm;
+    if (debug_cap() > 0 && *cap > debug_cap()) *cap = debug_cap();
     return 0;
 }
 
@@ -356,6 +409,12 @@ static int size_up(const xcorr_plan *p, int *ndev, int *nbatch, int *cap,
 
     if (device_count(p, ndev, msg, msgn) != 0) return -1;
     *nbatch = window_batch(p);
+    if (pinned_bytes(p, *nbatch) > p->budget / 2) {
+        snprintf(msg, msgn, "the cuda backend's pinned window buffers "
+                 "(%.1f GB) need more than half of what mem= leaves; "
+                 "raise mem=", (double)pinned_bytes(p, *nbatch) / 1073741824.0);
+        return -1;
+    }
     for (tries = 0; tries < 2; tries++) {
         int short_dev = -1;
 
@@ -375,14 +434,14 @@ static int size_up(const xcorr_plan *p, int *ndev, int *nbatch, int *cap,
     return 0;
 }
 
-extern "C" int xcorr_cuda_capacity(const xcorr_plan *p, char *msg,
-                                   size_t msgn)
+extern "C" int xcorr_cuda_capacity(xcorr_plan *p, char *msg, size_t msgn)
 {
     int     cap[MAX_DEV];
     int     ndev, nbatch, d;
     int64_t total = 0;
 
     if (size_up(p, &ndev, &nbatch, cap, msg, msgn) != 0) return -1;
+    p->wbatch = nbatch;
     for (d = 0; d < ndev; d++) total += cap[d];
     if (total > p->nm) total = p->nm;
     return (int)total;
@@ -465,6 +524,7 @@ static void teardown(run_state *rs)
         if (ds->rot)   cudaFree(ds->rot);
         if (ds->pref)  cudaFree(ds->pref);
         if (ds->ss)    cudaFree(ds->ss);
+        if (ds->red)   cudaFree(ds->red);
         if (ds->stream) cudaStreamDestroy(ds->stream);
     }
     for (k = 0; k < 2; k++) if (rs->host[k]) cudaFreeHost(rs->host[k]);
@@ -505,9 +565,16 @@ static int run(const xcorr_plan *p, run_state *rs, int m0, int nbm,
     dim3          grid;
 
     if (size_up(p, &ndev, &nbatch, cap, msg, msgn) != 0) return -1;
+    if (p->wbatch > 0 && nbatch != p->wbatch) {
+        snprintf(msg, msgn, "the window batch is %d now and was %d when the "
+                 "header recorded it; a device's free memory shrank since",
+                 nbatch, p->wbatch);
+        return -1;
+    }
 
-    rs->ndev   = ndev;
+    /* teardown walks ndev devices, so the count follows the array */
     rs->dev    = (dev_state *)calloc((size_t)ndev, sizeof *rs->dev);
+    rs->ndev   = rs->dev != NULL ? ndev : 0;
     rs->owner  = (int *)malloc((size_t)nbm * sizeof *rs->owner);
     rs->local  = (int *)malloc((size_t)nbm * sizeof *rs->local);
     rs->pairs  = (int2 *)malloc((size_t)nbm * nr * sizeof *rs->pairs);
@@ -536,21 +603,19 @@ static int run(const xcorr_plan *p, run_state *rs, int m0, int nbm,
                          (size_t)nbatch * wsize * sizeof(float2),
                          cudaHostAllocDefault));
 
+    grid.x = (unsigned)((nfreq + THREADS - 1) / THREADS);
+    grid.z = 1;
+
     /* per device: its masters, its pair list, its rotation table,
-     * its accumulator, its window buffers. */
+     * its accumulator, its window buffers. a device with no master in
+     * this batch (the tail batch, fewer masters than cards) gets no
+     * memory and no launch. */
     for (d = 0; d < ndev; d++) {
         dev_state *ds = &rs->dev[d];
         size_t     acc_n;
+        unsigned   gy;
 
-        ds->id = d;
-        CK(cudaSetDevice(d));
-        CK(cudaStreamCreate(&ds->stream));
-        for (k = 0; k < 2; k++) {
-            CK(cudaEventCreateWithFlags(&ds->copied[k],
-                                        cudaEventDisableTiming));
-            CK(cudaMalloc((void **)&ds->win[k],
-                          (size_t)nbatch * wsize * sizeof(float2)));
-        }
+        ds->id     = d;
         ds->nm_dev = 0;
         ds->npair  = 0;
         for (k = 0; k < nbm; k++) {
@@ -569,6 +634,15 @@ static int run(const xcorr_plan *p, run_state *rs, int m0, int nbm,
                 }
                 ds->npair++;
             }
+        }
+        if (ds->nm_dev == 0) continue;
+        CK(cudaSetDevice(d));
+        CK(cudaStreamCreate(&ds->stream));
+        for (k = 0; k < 2; k++) {
+            CK(cudaEventCreateWithFlags(&ds->copied[k],
+                                        cudaEventDisableTiming));
+            CK(cudaMalloc((void **)&ds->win[k],
+                          (size_t)nbatch * wsize * sizeof(float2)));
         }
         acc_n = (size_t)nblocks * ds->nm_dev * slab;
         CK(cudaMalloc((void **)&ds->acc, acc_n * sizeof(float2)));
@@ -591,13 +665,13 @@ static int run(const xcorr_plan *p, run_state *rs, int m0, int nbm,
                           cudaMemcpyHostToDevice));
         }
         if (p->rms) {
+            gy       = (unsigned)(ds->npair < MAX_GRID_Y ? ds->npair : MAX_GRID_Y);
+            ds->nred = (int)(grid.x * gy);
             CK(cudaMalloc((void **)&ds->ss, (size_t)p->nwin * sizeof(double)));
             CK(cudaMemset(ds->ss, 0, (size_t)p->nwin * sizeof(double)));
+            CK(cudaMalloc((void **)&ds->red, (size_t)ds->nred * sizeof(double)));
         }
     }
-
-    grid.x = (unsigned)((nfreq + THREADS - 1) / THREADS);
-    grid.z = 1;
 
     /* the stream of batches: read once into the free host buffer,
      * broadcast to every device, launch; the event on each device
@@ -609,6 +683,7 @@ static int run(const xcorr_plan *p, run_state *rs, int m0, int nbm,
 
         nb = p->nwin - w < nbatch ? p->nwin - w : nbatch;
         for (d = 0; d < ndev; d++) {
+            if (rs->dev[d].npair == 0) continue;
             CK(cudaSetDevice(rs->dev[d].id));
             CK(cudaEventSynchronize(rs->dev[d].copied[k & 1]));
         }
@@ -622,6 +697,7 @@ static int run(const xcorr_plan *p, run_state *rs, int m0, int nbm,
             dev_state *ds = &rs->dev[d];
             dev_state  view;
 
+            if (ds->npair == 0) continue;
             CK(cudaSetDevice(ds->id));
             CK(cudaMemcpyAsync(ds->win[k & 1], hb,
                                (size_t)nb * wsize * sizeof(float2),
@@ -639,12 +715,16 @@ static int run(const xcorr_plan *p, run_state *rs, int m0, int nbm,
 
                 rms_kernel<<<grid, THREADS, 0, ds->stream>>>(
                     ds->acc, zc * ncomp + zc, nfreq, nr, ds->pairs, ds->npair,
-                    ds->mrecv, p->sym_on, ds->nm_dev, ds->ss + w);
+                    ds->mrecv, p->sym_on, ds->nm_dev, ds->red);
+                CK(cudaGetLastError());
+                rms_reduce_kernel<<<1, THREADS, 0, ds->stream>>>(
+                    ds->red, ds->nred, ds->ss + w);
                 CK(cudaGetLastError());
             }
         }
     }
     for (d = 0; d < ndev; d++) {
+        if (rs->dev[d].npair == 0) continue;
         CK(cudaSetDevice(rs->dev[d].id));
         CK(cudaStreamSynchronize(rs->dev[d].stream));
     }
@@ -678,6 +758,7 @@ static int run(const xcorr_plan *p, run_state *rs, int m0, int nbm,
     }
     if (p->rms) {
         for (d = 0; d < ndev; d++) {
+            if (rs->dev[d].npair == 0) continue;
             CK(cudaSetDevice(rs->dev[d].id));
             CK(cudaMemcpy(rs->part, rs->dev[d].ss,
                           (size_t)p->nwin * sizeof(double),
