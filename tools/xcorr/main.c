@@ -2,6 +2,7 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
+ * Updated October 2026.
  *
  * Copyright 2026 The gabbro authors
  *
@@ -24,7 +25,8 @@
  *             doi:10.26182/5d1ad35f77f01;
  *             Girard and Shragge (2020), Geophysical Prospecting
  *             68(1):293-312, doi:10.1111/1365-2478.12794;
- *             Girard (2020), Geophysical Prospecting 68,
+ *             Girard and Shragge (2020), Direct migration of ambient
+ *             seismic data, Geophysical Prospecting 68(1):270-292,
  *             doi:10.1111/1365-2478.12792;
  *             Girard, Shragge and Olofsson (2023), Geophysics
  *             88(1):B21-B32, doi:10.1190/geo2021-0732.1;
@@ -549,6 +551,16 @@ int gb_tool_xcorr(int argc, char **argv)
      * horizontals share the rotation-invariant half of the horizontal
      * power, (P_N + P_E) / 2. */
     if (norm != XCORR_NORM_NONE) {
+        /* the pass is a read of the input before the stack's own,
+         * which a pipe cannot give (the review of 2026-10-10, G21) */
+        for (c = 0; c < ncomp; c++) {
+            if (gb_binary_bytes(in[c]) < 0) {
+                rc = fail_msg("norm= takes a reference pass over the "
+                              "input before the stack, and a pipe cannot "
+                              "be read twice; name the inputs as files");
+                goto done;
+            }
+        }
         pref = calloc((size_t)ncomp * (size_t)nfreq, sizeof *pref);
         slab = malloc((size_t)(slabn * ncomp) * sizeof *slab);
         if (pref == NULL || slab == NULL) {
@@ -613,6 +625,83 @@ int gb_tool_xcorr(int argc, char **argv)
         goto done;
     }
 
+    /* the product's shape, and the host memory it leaves the backend:
+     * the product lives in memory when a quarter of the budget holds
+     * it, else at its place in the output file. */
+    pr.timedom = timedom;
+    pr.ncomp   = ncomp;
+    pr.nm      = nm;
+    pr.nr      = nr;
+    pr.nfreq   = nfreq;
+    pr.ntime   = ntime;
+    pr.nlag    = nlag;
+    pr.lmax    = lmax;
+    pr.sym_on  = sym_on;
+    pr.rotate  = rotate;
+    pr.masters = masters;
+    pr.tlen    = timedom ? nlag : nfreq;
+    pr.tbytes  = (size_t)pr.tlen * (timedom ? sizeof(float)
+                                            : sizeof(gb_complex));
+    prodn      = (int64_t)nblocks * nm * nr;
+    prodb      = prodn * (int64_t)pr.tbytes;
+    left       = budget - (int64_t)nr * (int64_t)pr.tbytes - (int64_t)ntime * 8;
+    if (prodb <= budget / 4) left -= prodb;
+
+    /* the stack's plan on the selected backend, in batches of masters
+     * sized to its memory; a second batch is a second pass over the
+     * input, which a pipe cannot give. sized before the output exists,
+     * so a refusal leaves nothing behind and the cuda backend's window
+     * batch can go into the header. */
+    rctx.in         = in;
+    rctx.ncomp      = ncomp;
+    rctx.slabn      = slabn;
+    rctx.e          = &e;
+    rctx.short_read = 0;
+    rctx.passes     = 0;
+    memset(&xp, 0, sizeof xp);
+    xp.ncomp   = ncomp;
+    xp.nfreq   = nfreq;
+    xp.nr      = nr;
+    xp.nwin    = nwin;
+    xp.nm      = nm;
+    xp.masters = masters;
+    xp.rotate  = rotate;
+    xp.norm    = norm;
+    xp.sym_on  = sym_on;
+    xp.rms     = rms;
+    xp.eps     = eps;
+    xp.dth     = dth;
+    xp.coords  = coords;
+    xp.pref    = pref;
+    xp.ngpu    = gbcli_int(&a, "ngpu", 0);
+    xp.budget  = left;
+    xp.read    = read_window;
+    xp.ctx     = &rctx;
+    xp.emit    = row_sink;
+    xp.ectx    = &pr;
+    xp.ss      = ss;
+    msg[0] = '\0';
+#ifdef GB_WITH_CUDA
+    if (dev == GB_DEVICE_CUDA)
+        cap = xcorr_cuda_capacity(&xp, msg, sizeof msg);
+    else
+#endif
+        cap = xcorr_cpu_capacity(&xp, msg, sizeof msg);
+    if (cap < 1) { rc = fail_msg(msg); goto done; }
+    nbatch = (nm + cap - 1) / cap;
+    if (nbatch > 1) {
+        for (c = 0; c < ncomp; c++) {
+            if (gb_binary_bytes(in[c]) < 0) {
+                rc = fail_msg("the masters do not fit one batch of the "
+                              "backend's memory and a pipe cannot be read "
+                              "twice; name the inputs as files, or raise "
+                              "mem=");
+                goto done;
+            }
+        }
+        fprintf(stderr, "xcorr: %d masters in %d batches of up to %d, "
+                "one pass over the input each\n", nm, nbatch, cap);
+    }
     /* the output. one file: frequency (or lag), receiver, master,
      * block, with the block names and the window count recorded so
      * the volume stays self-describing (the stack is a sum over
@@ -665,6 +754,15 @@ int gb_tool_xcorr(int argc, char **argv)
         rc = gbcli_fail("xcorr", &e);
         goto done;
     }
+#ifdef GB_WITH_CUDA
+    /* the device's window batch, the one rounding the parameters do
+     * not name (the review of 2026-10-10, G9); gb repro compares it */
+    if (dev == GB_DEVICE_CUDA &&
+        gb_put_int(out, "xcorr_cuda_wbatch", xp.wbatch, &e) != 0) {
+        rc = gbcli_fail("xcorr", &e);
+        goto done;
+    }
+#endif
     /* the whitened volume says so; the two older modes' headers
      * are unchanged, xcorr_decon= alone telling them apart. */
     if (norm == XCORR_NORM_WHITEN &&
@@ -678,22 +776,6 @@ int gb_tool_xcorr(int argc, char **argv)
      * seekable (a pipe cannot take rows out of order). */
     pr.out     = out;
     pr.e       = &e;
-    pr.timedom = timedom;
-    pr.ncomp   = ncomp;
-    pr.nm      = nm;
-    pr.nr      = nr;
-    pr.nfreq   = nfreq;
-    pr.ntime   = ntime;
-    pr.nlag    = nlag;
-    pr.lmax    = lmax;
-    pr.sym_on  = sym_on;
-    pr.rotate  = rotate;
-    pr.masters = masters;
-    pr.tlen    = timedom ? nlag : nfreq;
-    pr.tbytes  = (size_t)pr.tlen * (timedom ? sizeof(float)
-                                            : sizeof(gb_complex));
-    prodn      = (int64_t)nblocks * nm * nr;
-    prodb      = prodn * (int64_t)pr.tbytes;
     pr.rowbuf  = malloc((size_t)nr * pr.tbytes);
     pr.one     = malloc(pr.tbytes);
     if (pr.rowbuf == NULL || pr.one == NULL) {
@@ -708,11 +790,9 @@ int gb_tool_xcorr(int argc, char **argv)
             goto done;
         }
     }
-    left = budget - (int64_t)nr * (int64_t)pr.tbytes - (int64_t)ntime * 8;
     if (prodb <= budget / 4) {
         pr.mem = malloc((size_t)prodb);
         if (pr.mem == NULL) { rc = fail_msg("out of memory"); goto done; }
-        left -= prodb;
     } else {
         if (gb_seek(out, 0, GB_SEEK_SET, &e) != 0) {
             gb_error_clear(&e);
@@ -723,59 +803,7 @@ int gb_tool_xcorr(int argc, char **argv)
         }
     }
 
-    /* the stack, on the selected backend, in batches of masters
-     * sized to its memory; a second batch is a second pass over the
-     * input, which a pipe cannot give. */
-    rctx.in         = in;
-    rctx.ncomp      = ncomp;
-    rctx.slabn      = slabn;
-    rctx.e          = &e;
-    rctx.short_read = 0;
-    rctx.passes     = 0;
-    memset(&xp, 0, sizeof xp);
-    xp.ncomp   = ncomp;
-    xp.nfreq   = nfreq;
-    xp.nr      = nr;
-    xp.nwin    = nwin;
-    xp.nm      = nm;
-    xp.masters = masters;
-    xp.rotate  = rotate;
-    xp.norm    = norm;
-    xp.sym_on  = sym_on;
-    xp.rms     = rms;
-    xp.eps     = eps;
-    xp.dth     = dth;
-    xp.coords  = coords;
-    xp.pref    = pref;
-    xp.ngpu    = gbcli_int(&a, "ngpu", 0);
-    xp.budget  = left;
-    xp.read    = read_window;
-    xp.ctx     = &rctx;
-    xp.emit    = row_sink;
-    xp.ectx    = &pr;
-    xp.ss      = ss;
-    msg[0] = '\0';
-#ifdef GB_WITH_CUDA
-    if (dev == GB_DEVICE_CUDA)
-        cap = xcorr_cuda_capacity(&xp, msg, sizeof msg);
-    else
-#endif
-        cap = xcorr_cpu_capacity(&xp, msg, sizeof msg);
-    if (cap < 1) { rc = fail_msg(msg); goto done; }
-    nbatch = (nm + cap - 1) / cap;
-    if (nbatch > 1) {
-        for (c = 0; c < ncomp; c++) {
-            if (gb_binary_bytes(in[c]) < 0) {
-                rc = fail_msg("the masters do not fit one batch of the "
-                              "backend's memory and a pipe cannot be read "
-                              "twice; name the inputs as files, or raise "
-                              "mem=");
-                goto done;
-            }
-        }
-        fprintf(stderr, "xcorr: %d masters in %d batches of up to %d, "
-                "one pass over the input each\n", nm, nbatch, cap);
-    }
+    /* the stack, one batch of masters at a time. */
     for (m0 = 0; m0 < nm; m0 += cap) {
         const int nb = nm - m0 < cap ? nm - m0 : cap;
 

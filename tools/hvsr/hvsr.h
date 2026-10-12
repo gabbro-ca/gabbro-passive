@@ -2,6 +2,7 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
+ * Updated October 2026.
  *
  * Copyright 2026 The gabbro authors
  *
@@ -95,9 +96,10 @@ int hvsr_ratios_cpu(const hvsr_plan *p, const double *tapers, int ir,
  * sta/lta rejection, the log-mean over kept windows, konno-ohmachi
  * over the ratios' bins cut to the output's, the combine, the log
  * std; writes the receiver's four rows of out ([4][n2][nout]),
- * kept[ir], and p->nonfin[ir] when it is set */
-void hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
-                 int32_t *kept);
+ * kept[ir], and p->nonfin[ir] when it is set. 0 on success, -1 when
+ * its scratch cannot be allocated, with nothing written */
+int hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
+                int32_t *kept);
 
 /* the whole chain on the cpu: out is [4][n2][nout] (combined, h1/v,
  * h2/v, log std), kept is [n2]; 0 on success, else msg says why */

@@ -2,6 +2,7 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
+ * Updated October 2026.
  *
  * Copyright 2026 The gabbro authors
  *
@@ -24,7 +25,8 @@
  *             doi:10.26182/5d1ad35f77f01;
  *             Girard and Shragge (2020), Geophysical Prospecting
  *             68(1):293-312, doi:10.1111/1365-2478.12794;
- *             Girard (2020), Geophysical Prospecting 68,
+ *             Girard and Shragge (2020), Direct migration of ambient
+ *             seismic data, Geophysical Prospecting 68(1):270-292,
  *             doi:10.1111/1365-2478.12792;
  *             Girard, Shragge and Olofsson (2023), Geophysics
  *             88(1):B21-B32, doi:10.1190/geo2021-0732.1;
@@ -201,7 +203,7 @@ int gb_tool_ellipticity(int argc, char **argv)
     int             side, nfreq, nr, nm, nb, ntime = 0, rot, dec;
     int             at[NB_USED];
     int             b, u, f, rc = 0;
-    int64_t         npair, p;
+    int64_t         npair, p, budget, need;
     ssize_t         got;
     char            nbuf[GB_NUM_MAX];
     int             shp[4];
@@ -317,6 +319,21 @@ int gb_tool_ellipticity(int argc, char **argv)
                 "frequency, but o1=%s; the lag transform would take "
                 "these bins as the wrong frequencies\n",
                 num(nbuf, gb_axis_get(in, 1).o));
+        rc = 1;
+        goto done;
+    }
+
+    /* the three blocks are held whole in double: the need is stated
+     * against mem= before any allocation rather than failed in malloc
+     * (the review of 2026-10-10, G12) */
+    budget = gbcli_mem_budget(&a, "ellipticity");
+    if (budget < 0) { rc = 1; goto done; }
+    need = NB_USED * npair * nfreq * (int64_t)sizeof *blk;
+    if (need > budget) {
+        fprintf(stderr, "ellipticity: the ZR, RZ and ZZ blocks held in "
+                "double need %.1f GB of host memory, past the %.1f GB mem= "
+                "allows; correlate fewer masters= at once, or raise mem=\n",
+                (double)need / 1073741824.0, (double)budget / 1073741824.0);
         rc = 1;
         goto done;
     }

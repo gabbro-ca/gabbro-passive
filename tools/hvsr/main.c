@@ -2,6 +2,7 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
+ * Updated October 2026.
  *
  * Copyright 2026 The gabbro authors
  *
@@ -99,7 +100,7 @@ int gb_tool_hvsr(int argc, char **argv)
     const char *p1, *p2, *comb, *kpath, *tpath;
     double      fmin, fmax, sta, lta, df, blo, bhi;
     int         nf, ihi, k, rc = 0;
-    int64_t     total;
+    int64_t     total, budget, need;
     int         shp[3];
     char        msg[256];
 
@@ -262,6 +263,24 @@ int gb_tool_hvsr(int argc, char **argv)
      * backends compute the ratios on every bin */
     p.ilo   = p.kob > 0.0 ? 0  : p.olo;
     p.nfreq = p.kob > 0.0 ? nf : p.nout;
+
+    /* the three components are held whole in host memory (the window
+     * axis is outermost, so a receiver batch would be a strided read
+     * no pipe can give); the need is stated against mem= before any
+     * allocation rather than failed in malloc (the review of
+     * 2026-10-10, G11) */
+    budget = gbcli_mem_budget(&a, "hvsr");
+    if (budget < 0) { rc = 1; goto done; }
+    need = 3 * total * (int64_t)sizeof(float) +
+           4 * (int64_t)p.n2 * p.nout * (int64_t)sizeof(float);
+    if (need > budget) {
+        fprintf(stderr, "hvsr: the three components held whole need %.1f GB "
+                "of host memory, past the %.1f GB mem= allows; window fewer "
+                "receivers or windows at once, or raise mem=\n",
+                (double)need / 1073741824.0, (double)budget / 1073741824.0);
+        rc = 1;
+        goto done;
+    }
 
     z      = malloc((size_t)total * sizeof *z);
     h1     = malloc((size_t)total * sizeof *h1);

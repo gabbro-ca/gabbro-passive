@@ -32,11 +32,20 @@
 
 extern "C" int gb_cuda_probe(const char **reason)
 {
-    int n = 0;
+    int         n   = 0;
+    cudaError_t err = cudaGetDeviceCount(&n);
 
-    if (cudaGetDeviceCount(&n) != cudaSuccess || n < 1) {
+    if (err == cudaErrorNoDevice || (err == cudaSuccess && n < 1)) {
         (void)cudaGetLastError();
         *reason = "no cuda device found";
+        return 0;
+    }
+    if (err != cudaSuccess) {
+        /* the runtime's own words: a driver too old for this runtime,
+         * or an insufficient one, is not "no device" (the review of
+         * 2026-10-10, G15) */
+        (void)cudaGetLastError();
+        *reason = cudaGetErrorString(err);
         return 0;
     }
     return n;

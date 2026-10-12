@@ -65,7 +65,8 @@
     } while (0)
 
 /* prod[((comp * nt + it) * nw + w) * n1 + i] = x[comp][w][i] * tap[it][i]
- * for the nb receivers of the batch, receiver-major in front */
+ * for the nb receivers of the batch, receiver-major in front; x is
+ * [w][comp][b][i], the order the host copies land in */
 __global__ void taper_kernel(const float *__restrict__ x, const double *__restrict__ tap,
                              double *__restrict__ prod, int nb, int nw, int n1, int nt)
 {
@@ -83,8 +84,7 @@ __global__ void taper_kernel(const float *__restrict__ x, const double *__restri
     int       w    = (int)(rem / n1);
     int       i    = (int)(rem % n1);
 
-    /* x is [b][comp][w][i] */
-    double v = (double)x[(((long long)b * 3 + comp) * nw + w) * n1 + i];
+    double v = (double)x[(((long long)w * 3 + comp) * nb + b) * n1 + i];
     prod[idx] = v * tap[(long long)it * n1 + i];
 }
 
@@ -132,7 +132,7 @@ extern "C" int hvsr_cuda_run(const hvsr_plan *p, const double *tapers, float *ou
     cufftDoubleComplex *dspec = NULL;
     double             *hhov = NULL, *hov = NULL;
     cufftHandle   plan = 0;
-    int           have_plan = 0, nb, nbatch, ir, b, comp, it, i, rc = 0;
+    int           have_plan = 0, nb, nbatch, ir, b, w, comp, it, i, rc = 0;
     size_t        per_in, per_prod, per_spec, per_hov, per_bytes;
 
     /* receivers per batch: the input, the taper products, the spectra,
@@ -172,12 +172,19 @@ extern "C" int hvsr_cuda_run(const hvsr_plan *p, const double *tapers, float *ou
     for (ir = 0; ir < n2; ir += nb) {
         int cur = (ir + nb <= n2) ? nb : n2 - ir;
 
-        /* gather the batch's windows: host [w][ir][i] to device [b][comp][w][i] */
-        for (b = 0; b < cur; b++) {
+        /* gather the batch's windows: the host is [w][ir][i], so the
+         * batch's receivers of one window are one run of cur * n1
+         * samples, copied per window per component into device
+         * [w][comp][b][i]; one copy per window rather than a pitched
+         * copy over the receiver axis, whose pitch n2 * n1 floats would
+         * pass the device's limit past about 2 GB (the review of
+         * 2026-10-10, G13) */
+        for (w = 0; w < n3; w++) {
             for (comp = 0; comp < 3; comp++) {
-                CK(cudaMemcpy2D(dx + (((size_t)b * 3 + comp) * n3) * n1, (size_t)n1 * sizeof(float),
-                                src[comp] + (size_t)(ir + b) * n1, (size_t)n2 * n1 * sizeof(float),
-                                (size_t)n1 * sizeof(float), (size_t)n3, cudaMemcpyHostToDevice));
+                CK(cudaMemcpy(dx + (((size_t)w * 3 + comp) * cur) * n1,
+                              src[comp] + ((size_t)w * n2 + ir) * n1,
+                              (size_t)cur * n1 * sizeof(float),
+                              cudaMemcpyHostToDevice));
             }
         }
         {
@@ -217,7 +224,12 @@ extern "C" int hvsr_cuda_run(const hvsr_plan *p, const double *tapers, float *ou
             const double *hb = hhov + (size_t)b * per_hov;
 
             for (i = 0; (size_t)i < per_hov; i++) hov[i] = hb[i];
-            hvsr_finish(p, hov, ir + b, out, kept);
+            if (hvsr_finish(p, hov, ir + b, out, kept) != 0) {
+                snprintf(msg, msgn, "out of memory, finishing receiver %d",
+                         ir + b);
+                rc = -1;
+                goto done;
+            }
         }
     }
 
