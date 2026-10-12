@@ -31,6 +31,7 @@ field one-way for pairs whose arrivals sit clear of zero lag.
 side=both, the default, is the plain frequency-domain ratio. A
 one-sided run needs the whole half spectrum of fft1_n from zero
 frequency, o1=0; a volume windowed in frequency is refused there.
+The spec is docs/specs/xcorr-v1.md sect. 8.
 
 A deconvolved volume is refused: decon=y divides the master-side
 RZ block by the master's horizontal power, which turns that half of
@@ -79,5 +80,15 @@ refuses with:
 ```
 ellipticity: the volume was not correlated with rotate=y; unrotated N and E blocks have no radial
 ```
+
+## References
+
+- Girard, A. J., 2019, Automated processing and direct migration of ambient seismic data: PhD thesis, The University of Western Australia, doi:10.26182/5d1ad35f77f01.
+- Girard, A. J., and Shragge, J., 2020, Automated processing strategies for ambient seismic data: Geophysical Prospecting, 68, 293-312, doi:10.1111/1365-2478.12794.
+- Girard, A. J., and Shragge, J., 2020, Direct migration of ambient seismic data: Geophysical Prospecting, 68, 270-292, doi:10.1111/1365-2478.12792.
+- Girard, A. J., Shragge, J., and Olofsson, B., 2023, Low-frequency ambient ocean-bottom node surface-wave seismology: A Gulf of Mexico case history: Geophysics, 88, B21-B32, doi:10.1190/geo2021-0732.1.
+- Issa, N. A., Lumley, D., and Pevzner, R., 2017, Passive seismic imaging at reservoir depths using ambient seismic noise recorded at the Otway CO2 geological storage research facility: Geophysical Journal International, 209, 1622-1628, doi:10.1093/gji/ggx109.
+- Haney, M. M., Mikesell, T. D., van Wijk, K., and Nakahara, H., 2012, Extension of the spatial autocorrelation (SPAC) method to mixed-component correlations of surface waves: Geophysical Journal International, 191, 189-206, doi:10.1111/j.1365-246X.2012.05597.x.
+- Lin, F.-C., Tsai, V. C., and Schmandt, B., 2014, 3-D crustal structure of the western United States: application of Rayleigh-wave ellipticity extracted from noise cross-correlations: Geophysical Journal International, 198, 656-670, doi:10.1093/gji/ggu160.
 
 Every tool also takes the universal options (`gbellipticity --help` lists them); `gbellipticity --describe` emits this whole reference as json, `gb doc ellipticity` prints it.

@@ -11,44 +11,64 @@ gbhvsr h1=n.rsf h2=e.rsf combine=geomean < z.rsf > hv.rsf
 ```
 
 The horizontal-to-vertical spectral ratio of O'Connell and Girard
-(2026) as the maintainer's hvsr_DRHO port carries it
-(docs/specs/hvsr-v1.md): the vertical component is the input and
-h1= and h2= the horizontals, all windowed volumes of the same
-shape, time on axis 1, receivers on axis 2, windows on axis 3.
-Per window and receiver every component is multiplied by each of
-ntaper= Slepian tapers at time-bandwidth nw= (Thomson 1982),
-transformed, and its magnitude kept; the window's H/V for each
-horizontal is the geometric mean over tapers of the per-taper
-ratios. A window whose short-term over long-term average of |x|
-(sta= and lta= in seconds) peaks above sthr= on any component is
-dropped, and a receiver with fewer than nmin= kept windows is
-written as zeros. The ratio is taken at every sample where the STA
-fits, from the window's start: the LTA is the lta= seconds before
-it, or the window's first lta= seconds while fewer precede it. A
-window holding a NaN or an Inf sample is rejected too, and stderr
-says how many were. The receiver's two ratios are the log-mean over
+(2026), stage 1 of the workflow O'Connell (2026) published under
+CC-BY-4.0 (docs/specs/hvsr-v1.md): the vertical component is the
+input and h1= and h2= the horizontals, all windowed volumes of the
+same shape, time on axis 1, receivers on axis 2, windows on axis 3.
+Float data only; run dd first for anything else.
+
+The spectra (ntaper=, nw=): per window and receiver every component
+is multiplied by each of ntaper= Slepian tapers at time-bandwidth
+nw= (Thomson 1982), transformed, and its magnitude kept. A Slepian
+taper is a window of the sample length whose spectrum holds the
+most energy it can inside the band nw= resolution widths
+(nw=/(n1 d1) Hz) either side of zero frequency; the tapers are
+mutually orthogonal, the first 2 nw - 1 of them keep nearly all
+their energy in that band, and averaging the spectra seen through
+them lowers the variance a single taper's estimate carries. The
+window's H/V for each horizontal is the geometric mean over tapers
+of the per-taper ratios.
+
+Window rejection (sta=, lta=, sthr=, nmin=): a window whose
+short-term over long-term average of |x| (sta= and lta= in seconds)
+peaks above sthr= on any component is dropped, and a receiver with
+fewer than nmin= kept windows is written as zeros. The ratio is
+taken at every sample where the STA fits, from the window's start:
+the LTA is the lta= seconds before it, or the window's first lta=
+seconds while fewer precede it. A window holding a NaN or an Inf
+sample is rejected too, and stderr says how many were.
+
+Smoothing (kob=): the receiver's two ratios are the log-mean over
 kept windows, Konno-Ohmachi smoothed in log frequency with
 bandwidth kob= (0 leaves them alone) over every bin of the
 spectrum, the band cut after, so its edges are smoothed as its
-interior is; and combined by combine=:
-nakamura sqrt(H1^2 + H2^2)/V, the vector sum of the two ratios and
-sqrt(2) times rms; geomean sqrt(H1 H2)/V; rms sqrt((H1^2 + H2^2)/2)/V;
-or max. The modes weigh the horizontals differently, so where the
-two peak at different frequencies the combined peak can move with
-combine= (nakamura, rms and max follow the larger, geomean the
-product). The uncertainty is the standard deviation over kept
-windows of the log of the per-window combined ratio about its own
-mean, bin by bin and unsmoothed: a spread of windows. Output:
-frequency on axis 1, the bins from fmin= to
-fmax=, receivers on axis 2, and four components on axis 3:
-combined, H1/V, H2/V, log standard deviation. keptout= writes the
-kept-window count per receiver (int); taperout= writes the tapers
-(n1 = samples, n2 = ntaper) for inspection. The cuda backend does
-the taper products and the transforms on the card with cuFFT,
-receivers in batches that fit it, and finishes as the cpu does; the
-agreement gate holds the two to 1e-4. CC-AR weighting is not here;
-the port replaced it. Float data only; run dd first for
-anything else.
+interior is. Konno-Ohmachi smoothing averages each bin's
+neighbours under a window of fixed width in log frequency,
+(sin(b log10(f/fc)) / (b log10(f/fc)))^4 with b = kob=, so the
+window widens in Hz with frequency and treats every octave alike
+(Konno and Ohmachi 1998).
+
+Combining the horizontals (combine=): nakamura sqrt(H1^2 + H2^2)/V,
+the vector sum of the two ratios and sqrt(2) times rms; geomean
+sqrt(H1 H2)/V; rms sqrt((H1^2 + H2^2)/2)/V; or max. The modes weigh
+the horizontals differently, so where the two peak at different
+frequencies the combined peak can move with combine= (nakamura, rms
+and max follow the larger, geomean the product). The uncertainty is
+the standard deviation over kept windows of the log of the
+per-window combined ratio about its own mean, bin by bin and
+unsmoothed: a spread of windows.
+
+Output: frequency on axis 1, the bins from fmin= to fmax=,
+receivers on axis 2, and four components on axis 3: combined, H1/V,
+H2/V, log standard deviation. keptout= writes the kept-window count
+per receiver (int); taperout= writes the tapers (n1 = samples,
+n2 = ntaper) for inspection.
+
+Backends (device=): the cuda backend does the taper products and
+the transforms on the card with cuFFT, receivers in batches that
+fit it, and finishes as the cpu does; the agreement gate holds the
+two to 1e-4. CC-AR weighting is not here; STA/LTA rejection and the
+plain log-mean stand in its place (NOTICE).
 
 ## Inputs
 
@@ -103,5 +123,16 @@ refuses with:
 ```
 hvsr: h1= and h2= must be given, the horizontal components
 ```
+
+## References
+
+- Thomson, D. J., 1982, Spectrum estimation and harmonic analysis: Proceedings of the IEEE, 70, 1055-1096.
+- Nakamura, Y., 1989, A method for dynamic characteristics estimation of subsurface using microtremor on the ground surface: Quarterly Report of RTRI, 30, 25-33.
+- Allen, R. V., 1978, Automatic earthquake recognition and timing from single traces: Bulletin of the Seismological Society of America, 68, 1521-1532.
+- Withers, M., Aster, R., Young, C., Beiriger, J., Harris, M., Moore, S., and Trujillo, J., 1998, A comparison of select trigger algorithms for automated global seismic phase and event detection: Bulletin of the Seismological Society of America, 88, 95-106.
+- Percival, D. B., and Walden, A. T., 1993, Spectral Analysis for Physical Applications: Multitaper and Conventional Univariate Techniques: Cambridge University Press (sect. 7.1).
+- Konno, K., and Ohmachi, T., 1998, Ground-motion characteristics estimated from spectral ratio between horizontal and vertical components of microtremor: Bulletin of the Seismological Society of America, 88, 228-241.
+- O'Connell, D. R. H., 2026, HVSR code for 2023 Kilauea horizontal-component signal/noise assessment of a large three-component nodal array: Zenodo, doi:10.5281/zenodo.19929263 (CC-BY-4.0).
+- O'Connell, D. R. H., and Girard, A. J., 2026, 2023 Kilauea horizontal-component signal/noise assessment of a large three-component nodal array: Seismica, 5(2), doi:10.26443/seismica.v5i2.3013.
 
 Every tool also takes the universal options (`gbhvsr --help` lists them); `gbhvsr --describe` emits this whole reference as json, `gb doc hvsr` prints it.

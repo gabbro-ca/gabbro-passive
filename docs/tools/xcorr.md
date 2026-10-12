@@ -12,56 +12,63 @@ gbxcorr N.rsf E.rsf Z.rsf P.rsf decon=y eps=1e-4 > c.rsf
 gbxcorr Z.rsf norm=whiten out=c.rsf
 ```
 
-Inputs are windowed spectra as gbfft1 writes them, one complex
-cube per component (frequency, receiver, window), congruent in
-shape and axes; one cube is single-component, three are N, E, Z,
-four add P, and the component count is inferred from how many
-inputs are named. For master m, receiver r, master component i,
-receiver component j, the stack over windows of
-X_i,m,w conj(X_j,r,w) lands on one output: frequency (or lag),
-receiver, master, block, the blocks row-major over (master
-component, receiver component) and named in xcorr_blocks=.
+Inputs: windowed spectra as gbfft1 writes them, one complex cube
+per component (frequency, receiver, window), congruent in shape and
+axes; one cube is single-component, three are N, E, Z, four add P,
+and the component count is inferred from how many inputs are named.
+The spec is docs/specs/xcorr-v1.md.
 
-rotate=y turns horizontals to radial and transverse with the pair
-azimuth (radial points master to receiver, transverse 90 degrees
-counterclockwise from above, T = Z cross R with Z up, so R, T, Z is
-right-handed like E, N, Z; both stations with the same angle),
-and needs recs=, in which no two receivers may share a coordinate
-(a pair at one point has no azimuth). norm= picks the per-window
-normalization:
-norm=decon (decon=y is its older spelling) divides by the master's
-power spectrum plus eps times the per-frequency mean master power,
-the master as a virtual source; norm=whiten divides by both
-amplitude spectra plus eps times the root of the two mean master
-powers' product, so every window contributes unit-magnitude phase
-and the stack carries no amplitude (the spectral whitening of Bensen
-and others, 2007, per pair and window). norm=coherency, its name
-until 2026-09-26, is refused: it is not the ensemble coherency of
-Prieto, Lawrence and Beroza (2009), for which norm=prieto is
-reserved and not built. Where a window's denominator is zero at
-a bin (no power there in the window and none in the reference) the
-window adds nothing to that bin. sym=y computes half the pairs and
-fills the rest by the station-swap conjugate rule wherever that is
-exact (full master set and not norm=decon) and silently does nothing
-otherwise; RT against TR at one pair is signal and is never
-symmetrized.
-The header records the window count as xcorr_nwin=: under
-norm=none and norm=whiten the stack is a sum over that many
-windows, so its amplitude reads against it.
-domain=time inverse-transforms each block to lags: positive lag is
-energy arriving at the master later. The correlation is circular:
-a window's spectrum is that of its own fft1_n samples, so lag l
-holds the sum over t of x_m((t + l) mod n) x_r(t), and energy
-beyond half the window wraps onto the other side. To keep maxlag=
-of lags unwrapped, pad the windows before the transform:
-gbfft1 n1= at least the window length plus maxlag= in samples,
-twice the window for every lag. The lags written are -L..L of
-dt = 1/(fft1_n d1), L = (fft1_n - 1)/2 rounded down, or maxlag= in
-samples when that is fewer; for an even fft1_n the lag fft1_n/2,
-which is +n/2 and -n/2 at once on the circle, is not written.
-rms=y also writes the
-convergence curve of the stack to rmsout=. The tool never windows,
-tapers, or whitens a trace; that is the QC chain upstream.
+The product: for master m, receiver r, master component i, receiver
+component j, the stack over windows of X_i,m,w conj(X_j,r,w) lands
+on one output: frequency (or lag), receiver, master, block, the
+blocks row-major over (master component, receiver component) and
+named in xcorr_blocks=. The header records the window count as
+xcorr_nwin=: under norm=none and norm=whiten the stack is a sum
+over that many windows, so its amplitude reads against it. The tool
+never windows, tapers, or whitens a trace; that is the QC chain
+upstream.
+
+Rotation (rotate=): rotate=y turns horizontals to radial and
+transverse with the pair azimuth (radial points master to receiver,
+transverse 90 degrees counterclockwise from above, T = Z cross R
+with Z up, so R, T, Z is right-handed like E, N, Z; both stations
+with the same angle), and needs recs=, in which no two receivers
+may share a coordinate (a pair at one point has no azimuth).
+
+Normalization (norm=): the per-window normalization. norm=decon
+(decon=y is its older spelling) divides by the master's power
+spectrum plus eps times the per-frequency mean master power, the
+master as a virtual source; norm=whiten divides by both amplitude
+spectra plus eps times the root of the two mean master powers'
+product, so every window contributes unit-magnitude phase and the
+stack carries no amplitude (the spectral whitening of Bensen and
+others, 2007, per pair and window). norm=coherency, its name until
+2026-09-26, is refused: it is not the ensemble coherency of Prieto,
+Lawrence and Beroza (2009), for which norm=prieto is reserved and
+not built. Where a window's denominator is zero at a bin (no power
+there in the window and none in the reference) the window adds
+nothing to that bin.
+
+Symmetry (sym=): sym=y computes half the pairs and fills the rest
+by the station-swap conjugate rule wherever that is exact (full
+master set and not norm=decon) and silently does nothing otherwise;
+RT against TR at one pair is signal and is never symmetrized.
+
+Lags (domain=, maxlag=): domain=time inverse-transforms each block
+to lags: positive lag is energy arriving at the master later. The
+correlation is circular: a window's spectrum is that of its own
+fft1_n samples, so lag l holds the sum over t of
+x_m((t + l) mod n) x_r(t), and energy beyond half the window wraps
+onto the other side. To keep maxlag= of lags unwrapped, pad the
+windows before the transform: gbfft1 n1= at least the window
+length plus maxlag= in samples, twice the window for every lag. The
+lags written are -L..L of dt = 1/(fft1_n d1), L = (fft1_n - 1)/2
+rounded down, or maxlag= in samples when that is fewer; for an even
+fft1_n the lag fft1_n/2, which is +n/2 and -n/2 at once on the
+circle, is not written.
+
+Convergence (rms=): rms=y also writes the convergence curve of the
+stack to rmsout=.
 
 Memory: the masters run in batches sized to what the backend holds
 (mem= on the cpu, the cards' free memory on cuda), one pass over
@@ -135,5 +142,16 @@ refuses with:
 ```
 xcorr: the inputs are not complex windowed spectra; run fft1 over the windows first
 ```
+
+## References
+
+- Shapiro, N. M., and Campillo, M., 2004, Emergence of broadband Rayleigh waves from correlations of the ambient seismic noise: Geophysical Research Letters, 31, L07614, doi:10.1029/2004GL019491.
+- Girard, A. J., 2019, Automated processing and direct migration of ambient seismic data: PhD thesis, The University of Western Australia, doi:10.26182/5d1ad35f77f01.
+- Girard, A. J., and Shragge, J., 2020, Automated processing strategies for ambient seismic data: Geophysical Prospecting, 68, 293-312, doi:10.1111/1365-2478.12794.
+- Girard, A. J., and Shragge, J., 2020, Direct migration of ambient seismic data: Geophysical Prospecting, 68, 270-292, doi:10.1111/1365-2478.12792.
+- Girard, A. J., Shragge, J., and Olofsson, B., 2023, Low-frequency ambient ocean-bottom node surface-wave seismology: A Gulf of Mexico case history: Geophysics, 88, B21-B32, doi:10.1190/geo2021-0732.1.
+- Issa, N. A., Lumley, D., and Pevzner, R., 2017, Passive seismic imaging at reservoir depths using ambient seismic noise recorded at the Otway CO2 geological storage research facility: Geophysical Journal International, 209, 1622-1628, doi:10.1093/gji/ggx109.
+- Prieto, G. A., Lawrence, J. F., and Beroza, G. C., 2009, Anelastic Earth structure from the coherency of the ambient seismic field: Journal of Geophysical Research, 114, B07303, doi:10.1029/2008JB006067 (the ensemble coherency, which norm=whiten is not; norm=prieto is reserved for it).
+- Bensen, G. D., Ritzwoller, M. H., Barmin, M. P., Levshin, A. L., Lin, F., Moschetti, M. P., Shapiro, N. M., and Yang, Y., 2007, Processing seismic ambient noise data to obtain reliable broad-band surface wave dispersion measurements: Geophysical Journal International, 169, 1239-1260, doi:10.1111/j.1365-246X.2007.03374.x (the spectral whitening of norm=whiten).
 
 Every tool also takes the universal options (`gbxcorr --help` lists them); `gbxcorr --describe` emits this whole reference as json, `gb doc xcorr` prints it.
