@@ -80,11 +80,12 @@ jobs:
       ## python and nothing is installed into the runner's. the examples
       ## read their outputs with numpy and draw with matplotlib; without
       ## either the gate skips out loud and passes, so both are here and
-      ## it never skips.
+      ## it never skips. their versions are pinned by the core's
+      ## meta/ci-constraints.txt at the pin (the 2026-10-10 review, T16).
       - name: a fresh venv with numpy and matplotlib
         run: |
           python3 -m venv --clear build-venv
-          build-venv/bin/python -m pip install --quiet numpy matplotlib
+          build-venv/bin/python -m pip install --quiet -c build-core/meta/ci-constraints.txt numpy matplotlib
           echo "$PWD/build-venv/bin" >> "$GITHUB_PATH"
 
       - name: build the core's tools

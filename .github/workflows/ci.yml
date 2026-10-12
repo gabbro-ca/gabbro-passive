@@ -127,7 +127,7 @@ jobs:
       ## checkout at the pin so the gate reads its tree, not skips it.
       - name: no GPL-family package in the dependency tree, the core's gate
         run: |
-          build-venv/bin/python -m pip install --quiet --disable-pip-version-check ./build-core
+          build-venv/bin/python -m pip install --quiet --disable-pip-version-check -c build-core/meta/ci-constraints.txt ./build-core
           python3 build-core/scripts/check_licenses.py --self-test
           python3 build-core/scripts/check_licenses.py --pyproject pyproject.toml
 
@@ -171,11 +171,13 @@ jobs:
       ## every later step, so make, the core's scripts and gb run its
       ## python and nothing is installed into the runner's. numpy for
       ## the anchors' references, and numpy and matplotlib for the
-      ## example flows, which the gate skips out loud without.
+      ## example flows, which the gate skips out loud without. their
+      ## versions are pinned by the core's meta/ci-constraints.txt at
+      ## the pin (the 2026-10-10 review, T16).
       - name: a fresh venv with numpy and matplotlib
         run: |
           python3 -m venv --clear build-venv
-          build-venv/bin/python -m pip install --quiet numpy matplotlib
+          build-venv/bin/python -m pip install --quiet -c build-core/meta/ci-constraints.txt numpy matplotlib
           echo "$PWD/build-venv/bin" >> "$GITHUB_PATH"
 
       ## the registry must match the tool.toml files, the same gate
