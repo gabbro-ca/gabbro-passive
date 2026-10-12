@@ -157,13 +157,14 @@ def pin_format(root):
     return m.groups() if m else (None, None)
 
 
-def pin_in_pyproject(root, tag):
+def pin_in_pyproject(root, tag, sha):
     '''P5: the gabbro dependency in pyproject.toml is a git pin at the
-    tag meta/CORE_PIN names.'''
+    sha meta/CORE_PIN names beside its tag (the outside review of
+    2026-10-10, G16: a tag can move, a sha cannot).'''
     text = (root / 'pyproject.toml').read_text()
     pins = re.findall(r'"gabbro @ git\+\S+?\.git@([^"]+)"', text)
-    check('P5 pyproject.toml pins gabbro at the tag meta/CORE_PIN names',
-          tag is not None and pins == [tag], f'{pins} vs {tag}')
+    check('P5 pyproject.toml pins gabbro at the sha meta/CORE_PIN names',
+          sha is not None and pins == [sha], f'{pins} vs {sha} ({tag})')
 
 
 def pin_in_jobs(root):
@@ -420,7 +421,7 @@ def main():
     root = Path(args.root).resolve()
 
     tag, sha = pin_format(root)
-    pin_in_pyproject(root, tag)
+    pin_in_pyproject(root, tag, sha)
     pin_in_jobs(root)
     venv_per_job(root)
     one_licence_header(root)

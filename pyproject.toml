@@ -22,10 +22,16 @@
 # SPDX-FileCopyrightText: 2026 The gabbro authors
 # Provenance: original work.
 
-## the core dependency is a git pin at the tag meta/CORE_PIN names
-## (ADR 0014); it becomes a released wheel the day the core first
-## publishes. the cuda build machinery (scikit-build-core, nvcc under
-## GB_WITH_CUDA) arrives with the first kernel, not before.
+## the core dependency is a git pin at the sha meta/CORE_PIN names
+## beside its tag (ADR 0014; the sha, since a tag can move and a sha
+## cannot, and tests/test_ci.py holds the two files to each other); it
+## becomes a released wheel the day the core first publishes.
+## hatchling refuses a direct-url dependency unless told to allow it,
+## which [tool.hatch.metadata] does. the package is a stub, the
+## version and nothing else: the tools are C and CUDA programs that
+## make builds against the core checkout (README.md, Building), the
+## cuda build under GB_WITH_CUDA=1 with nvcc, and no python build
+## machinery is involved.
 
 [build-system]
 requires      = ["hatchling"]
@@ -34,16 +40,19 @@ build-backend = "hatchling.build"
 [project]
 name            = "gabbro-passive"
 version         = "0.0.1.dev0"
-description     = "GPU kernels for gabbro's passive-seismic suite"
+description     = "The device-capable tools of gabbro's passive-seismic suite (xcorr, hvsr, ellipticity): a stub python package whose binaries come from make against a gabbro core checkout"
 readme          = "README.md"
 license         = "Apache-2.0"
 requires-python = ">=3.11"
 dependencies    = [
-    "gabbro @ git+https://github.com/gabbro-ca/gabbro.git@pin-2026-10-09",
+    "gabbro @ git+https://github.com/gabbro-ca/gabbro.git@8284341ff0b37cef1a735549b9e5001aff4f0764",
 ]
 
 [project.urls]
 Homepage = "https://github.com/gabbro-ca/gabbro-passive"
+
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["python/gabbro_passive"]
