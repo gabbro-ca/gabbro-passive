@@ -2,6 +2,7 @@
 ##
 ## Written by Aaron Girard, Center for Wave Phenomena,
 ## Colorado School of Mines, September 2026.
+## Updated October 2026.
 ##
 ## Copyright 2026 The gabbro authors
 ##
@@ -39,7 +40,8 @@
 ##     make check                      registry current, per the core gate
 ##     make core-pin                   CORE is at the pin's sha, and the
 ##                                     pin's tag resolves to it there
-##     make test                       build, then run the anchors
+##     make test                       build, then run the anchors (a
+##                                     CORE off the pin is warned about)
 ##     make core-tools                 build the core's own tools too,
 ##                                     linked into $(BUILD) for examples
 ##     make examples                   run every tool.toml example
@@ -56,12 +58,24 @@ PYTHON ?= python3
 CORE   ?= build-core
 WERROR ?=
 
+## a CORE that is not a core checkout fails here by name (the
+## 2026-10-10 review, G7), before the sed below would print its own
+## errors; make clean needs no core.
+ifeq (,$(filter clean,$(MAKECMDGOALS)))
+ifeq (,$(wildcard $(CORE)/meta/project.toml))
+$(error set CORE=<core checkout>: '$(CORE)' holds no meta/project.toml; check out the core at the pin meta/CORE_PIN names (README.md, Building))
+endif
+endif
+
 ## the device story: GB_WITH_CUDA=1 compiles every tool's .cu with
 ## nvcc, links the cuda runtime, and defines GB_WITH_CUDA for the C
 ## (which turns --describe's cuda_built true and installs the probe).
 ## without it the build is exactly the cpu build. the toolchain is the
 ## 12.x line (core docs/design/cuda-toolchain-pin.md): sm_70 for the
-## V100s, sm_75 for the development card, sm_80 for the A100s.
+## V100s, sm_75 for the development card, sm_80 for the A100s. nvcc's
+## host side is c++, so the cuda build needs g++ (or another c++
+## compiler) beside nvcc; without one gcc fails with "cannot execute
+## 'cc1plus'" (the 2026-10-10 review, U3).
 GB_WITH_CUDA ?=
 NVCC         ?= nvcc
 CUDA_ARCH    ?= 70 75 80
@@ -105,8 +119,10 @@ comma = ,
 ## the project name and cli prefix are the core's, read from its one
 ## file that states them, exactly as the core build reads them.
 META        = $(CORE)/meta/project.toml
+ifneq (,$(wildcard $(META)))
 PROJ_NAME  := $(shell sed -n 's/^name[ 	]*=[ 	]*"\([^"]*\)".*/\1/p'       $(META))
 CLI_PREFIX := $(shell sed -n 's/^cli_prefix[ 	]*=[ 	]*"\([^"]*\)".*/\1/p' $(META))
+endif
 NAME_DEFS   = -DGB_NAME='"$(PROJ_NAME)"' -DGB_CLI_PREFIX='"$(CLI_PREFIX)"'
 
 CORE_SRC = $(CORE)/src/libgb/dict.c  \
@@ -187,6 +203,10 @@ core-pin:
 	    echo "core-pin: $(PIN_FILE) is one line, the tag and its" \
 	         "40-hex sha; it holds: $$*" >&2; exit 1; fi; \
 	tag=$$1; sha=$$2; \
+	git -C $(CORE) rev-parse --git-dir >/dev/null 2>&1 || \
+	    { echo "core-pin: $(CORE) is not a git checkout; check out the" \
+	           "core at $$tag ($$sha) and pass CORE=<that checkout>" >&2; \
+	      exit 1; }; \
 	got=$$(git -C $(CORE) rev-parse -q --verify "refs/tags/$$tag^{commit}") || \
 	    { echo "core-pin: $(CORE) has no tag $$tag;" \
 	           "$(PIN_FILE) pins it at $$sha" >&2; exit 1; }; \
@@ -203,8 +223,13 @@ core-pin:
 ## the correlator's A1 to A7, then the ellipticity consumer's E1, E2,
 ## then the hvsr port's H1 to H4 (docs/specs/hvsr-v1.md); then the ci
 ## contract (tests/test_ci.py): the core pin, the venv per job, and the
-## sign-off check.
+## sign-off check. a CORE off the pin is warned about first, not
+## refused (the 2026-10-10 review, G10): the anchors are allowed to
+## run against an integration checkout, but never silently.
 test: all
+	@$(MAKE) -s core-pin CORE=$(CORE) PIN_FILE=$(PIN_FILE) >/dev/null 2>&1 || \
+	    echo "test: warning: $(CORE) is not at the pin $(PIN_FILE) names;" \
+	         "the anchors run against it anyway (make core-pin says why)" >&2
 	@$(PYTHON) -B tests/test_xcorr.py --build $(BUILD) --core $(CORE)
 	@$(PYTHON) -B tests/test_ellipticity.py --build $(BUILD) --core $(CORE)
 	@$(PYTHON) -B tests/test_hvsr.py --build $(BUILD) --core $(CORE)

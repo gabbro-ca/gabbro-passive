@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-09-26 11:03 MDT
+Updated 2026-10-10 16:08 MDT
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -881,18 +881,23 @@ takes the cpu path only until profiling says otherwise, so its
 
 ## 10. Provenance
 
-The `Algorithm:` lines are the audit's, verbatim:
+The `Algorithm:` lines are the audit's, with two entries corrected
+on 2026-10-10 (the outside review's C2 and C14: the audit's
+"Girard (2020)" is Girard and Shragge (2020), Direct migration of
+ambient seismic data, and Issa and others (2017) takes its issue,
+pages and DOI):
 
     Provenance: original work.
     Algorithm:  Girard (2019), UWA PhD thesis,
                 doi:10.26182/5d1ad35f77f01;
                 Girard and Shragge (2020), Geophysical Prospecting
                 68(1):293-312, doi:10.1111/1365-2478.12794;
-                Girard (2020), Geophysical Prospecting 68,
-                doi:10.1111/1365-2478.12792;
+                Girard and Shragge (2020), Geophysical Prospecting
+                68(1):270-292, doi:10.1111/1365-2478.12792;
                 Girard, Shragge and Olofsson (2023), Geophysics
                 88(1):B21-B32, doi:10.1190/geo2021-0732.1;
-                after Issa, Lumley and Pevzner (2017), GJI 209:1622.
+                after Issa, Lumley and Pevzner (2017), GJI
+                209(3):1622-1628, doi:10.1093/gji/ggx109.
 
 The ellipticity tool carries the same thesis-and-papers set; if
 its published anchor turns out to be a different paper of the

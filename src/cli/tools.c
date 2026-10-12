@@ -77,6 +77,7 @@ static const char desc_ellipticity[] =
     "side=both, the default, is the plain frequency-domain ratio. A\n"
     "one-sided run needs the whole half spectrum of fft1_n from zero\n"
     "frequency, o1=0; a volume windowed in frequency is refused there.\n"
+    "The spec is docs/specs/xcorr-v1.md sect. 8.\n"
     "\n"
     "A deconvolved volume is refused: decon=y divides the master-side\n"
     "RZ block by the master's horizontal power, which turns that half of\n"
@@ -99,6 +100,15 @@ static const gb_example examples_ellipticity[] = {
     { "An unrotated volume is refused; it has no radial",
       "" GB_CLI_PREFIX "spike n1=4 n2=2 n3=1 | " GB_CLI_PREFIX "fft1 > w.rsf; " GB_CLI_PREFIX "xcorr w.rsf w.rsf w.rsf out=c.rsf; " GB_CLI_PREFIX "ellipticity c.rsf out=a.rsf",
       "ellipticity: the volume was not correlated with rotate=y; unrotated N and E blocks have no radial", 1 },
+};
+static const char *const refs_ellipticity[] = {
+    "Girard, A. J., 2019, Automated processing and direct migration of ambient seismic data: PhD thesis, The University of Western Australia, doi:10.26182/5d1ad35f77f01.",
+    "Girard, A. J., and Shragge, J., 2020, Automated processing strategies for ambient seismic data: Geophysical Prospecting, 68, 293-312, doi:10.1111/1365-2478.12794.",
+    "Girard, A. J., and Shragge, J., 2020, Direct migration of ambient seismic data: Geophysical Prospecting, 68, 270-292, doi:10.1111/1365-2478.12792.",
+    "Girard, A. J., Shragge, J., and Olofsson, B., 2023, Low-frequency ambient ocean-bottom node surface-wave seismology: A Gulf of Mexico case history: Geophysics, 88, B21-B32, doi:10.1190/geo2021-0732.1.",
+    "Issa, N. A., Lumley, D., and Pevzner, R., 2017, Passive seismic imaging at reservoir depths using ambient seismic noise recorded at the Otway CO2 geological storage research facility: Geophysical Journal International, 209, 1622-1628, doi:10.1093/gji/ggx109.",
+    "Haney, M. M., Mikesell, T. D., van Wijk, K., and Nakahara, H., 2012, Extension of the spatial autocorrelation (SPAC) method to mixed-component correlations of surface waves: Geophysical Journal International, 191, 189-206, doi:10.1111/j.1365-246X.2012.05597.x.",
+    "Lin, F.-C., Tsai, V. C., and Schmandt, B., 2014, 3-D crustal structure of the western United States: application of Rayleigh-wave ellipticity extracted from noise cross-correlations: Geophysical Journal International, 198, 656-670, doi:10.1093/gji/ggu160.",
 };
 
 static const gb_param params_hvsr[] = {
@@ -140,44 +150,64 @@ static const gb_param params_hvsr[] = {
 };
 static const char desc_hvsr[] =
     "The horizontal-to-vertical spectral ratio of O'Connell and Girard\n"
-    "(2026) as the maintainer's hvsr_DRHO port carries it\n"
-    "(docs/specs/hvsr-v1.md): the vertical component is the input and\n"
-    "h1= and h2= the horizontals, all windowed volumes of the same\n"
-    "shape, time on axis 1, receivers on axis 2, windows on axis 3.\n"
-    "Per window and receiver every component is multiplied by each of\n"
-    "ntaper= Slepian tapers at time-bandwidth nw= (Thomson 1982),\n"
-    "transformed, and its magnitude kept; the window's H/V for each\n"
-    "horizontal is the geometric mean over tapers of the per-taper\n"
-    "ratios. A window whose short-term over long-term average of |x|\n"
-    "(sta= and lta= in seconds) peaks above sthr= on any component is\n"
-    "dropped, and a receiver with fewer than nmin= kept windows is\n"
-    "written as zeros. The ratio is taken at every sample where the STA\n"
-    "fits, from the window's start: the LTA is the lta= seconds before\n"
-    "it, or the window's first lta= seconds while fewer precede it. A\n"
-    "window holding a NaN or an Inf sample is rejected too, and stderr\n"
-    "says how many were. The receiver's two ratios are the log-mean over\n"
+    "(2026), stage 1 of the workflow O'Connell (2026) published under\n"
+    "CC-BY-4.0 (docs/specs/hvsr-v1.md): the vertical component is the\n"
+    "input and h1= and h2= the horizontals, all windowed volumes of the\n"
+    "same shape, time on axis 1, receivers on axis 2, windows on axis 3.\n"
+    "Float data only; run dd first for anything else.\n"
+    "\n"
+    "The spectra (ntaper=, nw=): per window and receiver every component\n"
+    "is multiplied by each of ntaper= Slepian tapers at time-bandwidth\n"
+    "nw= (Thomson 1982), transformed, and its magnitude kept. A Slepian\n"
+    "taper is a window of the sample length whose spectrum holds the\n"
+    "most energy it can inside the band nw= resolution widths\n"
+    "(nw=/(n1 d1) Hz) either side of zero frequency; the tapers are\n"
+    "mutually orthogonal, the first 2 nw - 1 of them keep nearly all\n"
+    "their energy in that band, and averaging the spectra seen through\n"
+    "them lowers the variance a single taper's estimate carries. The\n"
+    "window's H/V for each horizontal is the geometric mean over tapers\n"
+    "of the per-taper ratios.\n"
+    "\n"
+    "Window rejection (sta=, lta=, sthr=, nmin=): a window whose\n"
+    "short-term over long-term average of |x| (sta= and lta= in seconds)\n"
+    "peaks above sthr= on any component is dropped, and a receiver with\n"
+    "fewer than nmin= kept windows is written as zeros. The ratio is\n"
+    "taken at every sample where the STA fits, from the window's start:\n"
+    "the LTA is the lta= seconds before it, or the window's first lta=\n"
+    "seconds while fewer precede it. A window holding a NaN or an Inf\n"
+    "sample is rejected too, and stderr says how many were.\n"
+    "\n"
+    "Smoothing (kob=): the receiver's two ratios are the log-mean over\n"
     "kept windows, Konno-Ohmachi smoothed in log frequency with\n"
     "bandwidth kob= (0 leaves them alone) over every bin of the\n"
     "spectrum, the band cut after, so its edges are smoothed as its\n"
-    "interior is; and combined by combine=:\n"
-    "nakamura sqrt(H1^2 + H2^2)/V, the vector sum of the two ratios and\n"
-    "sqrt(2) times rms; geomean sqrt(H1 H2)/V; rms sqrt((H1^2 + H2^2)/2)/V;\n"
-    "or max. The modes weigh the horizontals differently, so where the\n"
-    "two peak at different frequencies the combined peak can move with\n"
-    "combine= (nakamura, rms and max follow the larger, geomean the\n"
-    "product). The uncertainty is the standard deviation over kept\n"
-    "windows of the log of the per-window combined ratio about its own\n"
-    "mean, bin by bin and unsmoothed: a spread of windows. Output:\n"
-    "frequency on axis 1, the bins from fmin= to\n"
-    "fmax=, receivers on axis 2, and four components on axis 3:\n"
-    "combined, H1/V, H2/V, log standard deviation. keptout= writes the\n"
-    "kept-window count per receiver (int); taperout= writes the tapers\n"
-    "(n1 = samples, n2 = ntaper) for inspection. The cuda backend does\n"
-    "the taper products and the transforms on the card with cuFFT,\n"
-    "receivers in batches that fit it, and finishes as the cpu does; the\n"
-    "agreement gate holds the two to 1e-4. CC-AR weighting is not here;\n"
-    "the port replaced it. Float data only; run dd first for\n"
-    "anything else.\n";
+    "interior is. Konno-Ohmachi smoothing averages each bin's\n"
+    "neighbours under a window of fixed width in log frequency,\n"
+    "(sin(b log10(f/fc)) / (b log10(f/fc)))^4 with b = kob=, so the\n"
+    "window widens in Hz with frequency and treats every octave alike\n"
+    "(Konno and Ohmachi 1998).\n"
+    "\n"
+    "Combining the horizontals (combine=): nakamura sqrt(H1^2 + H2^2)/V,\n"
+    "the vector sum of the two ratios and sqrt(2) times rms; geomean\n"
+    "sqrt(H1 H2)/V; rms sqrt((H1^2 + H2^2)/2)/V; or max. The modes weigh\n"
+    "the horizontals differently, so where the two peak at different\n"
+    "frequencies the combined peak can move with combine= (nakamura, rms\n"
+    "and max follow the larger, geomean the product). The uncertainty is\n"
+    "the standard deviation over kept windows of the log of the\n"
+    "per-window combined ratio about its own mean, bin by bin and\n"
+    "unsmoothed: a spread of windows.\n"
+    "\n"
+    "Output: frequency on axis 1, the bins from fmin= to fmax=,\n"
+    "receivers on axis 2, and four components on axis 3: combined, H1/V,\n"
+    "H2/V, log standard deviation. keptout= writes the kept-window count\n"
+    "per receiver (int); taperout= writes the tapers (n1 = samples,\n"
+    "n2 = ntaper) for inspection.\n"
+    "\n"
+    "Backends (device=): the cuda backend does the taper products and\n"
+    "the transforms on the card with cuFFT, receivers in batches that\n"
+    "fit it, and finishes as the cpu does; the agreement gate holds the\n"
+    "two to 1e-4. CC-AR weighting is not here; STA/LTA rejection and the\n"
+    "plain log-mean stand in its place (NOTICE).\n";
 static const char *const usage_hvsr[] = {
     "" GB_CLI_PREFIX "hvsr h1=n.rsf h2=e.rsf [device=auto] [ntaper=5] [nw=3] [fmin=0.1] [fmax=45] [sta=1] [lta=10] [sthr=2.5] [nmin=5] [kob=40] [combine=nakamura] [keptout=kept.rsf] [taperout=tapers.rsf] z.rsf out.rsf",
     "" GB_CLI_PREFIX "hvsr h1=n.rsf h2=e.rsf combine=geomean < z.rsf > hv.rsf",
@@ -193,6 +223,16 @@ static const gb_example examples_hvsr[] = {
     { "The horizontals must be named",
       "" GB_CLI_PREFIX "spike n1=64 n2=1 n3=8 d1=0.01 | " GB_CLI_PREFIX "hvsr",
       "hvsr: h1= and h2= must be given, the horizontal components", 1 },
+};
+static const char *const refs_hvsr[] = {
+    "Thomson, D. J., 1982, Spectrum estimation and harmonic analysis: Proceedings of the IEEE, 70, 1055-1096.",
+    "Nakamura, Y., 1989, A method for dynamic characteristics estimation of subsurface using microtremor on the ground surface: Quarterly Report of RTRI, 30, 25-33.",
+    "Allen, R. V., 1978, Automatic earthquake recognition and timing from single traces: Bulletin of the Seismological Society of America, 68, 1521-1532.",
+    "Withers, M., Aster, R., Young, C., Beiriger, J., Harris, M., Moore, S., and Trujillo, J., 1998, A comparison of select trigger algorithms for automated global seismic phase and event detection: Bulletin of the Seismological Society of America, 88, 95-106.",
+    "Percival, D. B., and Walden, A. T., 1993, Spectral Analysis for Physical Applications: Multitaper and Conventional Univariate Techniques: Cambridge University Press (sect. 7.1).",
+    "Konno, K., and Ohmachi, T., 1998, Ground-motion characteristics estimated from spectral ratio between horizontal and vertical components of microtremor: Bulletin of the Seismological Society of America, 88, 228-241.",
+    "O'Connell, D. R. H., 2026, HVSR code for 2023 Kilauea horizontal-component signal/noise assessment of a large three-component nodal array: Zenodo, doi:10.5281/zenodo.19929263 (CC-BY-4.0).",
+    "O'Connell, D. R. H., and Girard, A. J., 2026, 2023 Kilauea horizontal-component signal/noise assessment of a large three-component nodal array: Seismica, 5(2), doi:10.26443/seismica.v5i2.3013.",
 };
 
 static const gb_param params_xcorr[] = {
@@ -246,56 +286,63 @@ static const gb_param params_xcorr[] = {
       "forces the cpu path" },
 };
 static const char desc_xcorr[] =
-    "Inputs are windowed spectra as " GB_CLI_PREFIX "fft1 writes them, one complex\n"
-    "cube per component (frequency, receiver, window), congruent in\n"
-    "shape and axes; one cube is single-component, three are N, E, Z,\n"
-    "four add P, and the component count is inferred from how many\n"
-    "inputs are named. For master m, receiver r, master component i,\n"
-    "receiver component j, the stack over windows of\n"
-    "X_i,m,w conj(X_j,r,w) lands on one output: frequency (or lag),\n"
-    "receiver, master, block, the blocks row-major over (master\n"
-    "component, receiver component) and named in xcorr_blocks=.\n"
+    "Inputs: windowed spectra as " GB_CLI_PREFIX "fft1 writes them, one complex cube\n"
+    "per component (frequency, receiver, window), congruent in shape and\n"
+    "axes; one cube is single-component, three are N, E, Z, four add P,\n"
+    "and the component count is inferred from how many inputs are named.\n"
+    "The spec is docs/specs/xcorr-v1.md.\n"
     "\n"
-    "rotate=y turns horizontals to radial and transverse with the pair\n"
-    "azimuth (radial points master to receiver, transverse 90 degrees\n"
-    "counterclockwise from above, T = Z cross R with Z up, so R, T, Z is\n"
-    "right-handed like E, N, Z; both stations with the same angle),\n"
-    "and needs recs=, in which no two receivers may share a coordinate\n"
-    "(a pair at one point has no azimuth). norm= picks the per-window\n"
-    "normalization:\n"
-    "norm=decon (decon=y is its older spelling) divides by the master's\n"
-    "power spectrum plus eps times the per-frequency mean master power,\n"
-    "the master as a virtual source; norm=whiten divides by both\n"
-    "amplitude spectra plus eps times the root of the two mean master\n"
-    "powers' product, so every window contributes unit-magnitude phase\n"
-    "and the stack carries no amplitude (the spectral whitening of Bensen\n"
-    "and others, 2007, per pair and window). norm=coherency, its name\n"
-    "until 2026-09-26, is refused: it is not the ensemble coherency of\n"
-    "Prieto, Lawrence and Beroza (2009), for which norm=prieto is\n"
-    "reserved and not built. Where a window's denominator is zero at\n"
-    "a bin (no power there in the window and none in the reference) the\n"
-    "window adds nothing to that bin. sym=y computes half the pairs and\n"
-    "fills the rest by the station-swap conjugate rule wherever that is\n"
-    "exact (full master set and not norm=decon) and silently does nothing\n"
-    "otherwise; RT against TR at one pair is signal and is never\n"
-    "symmetrized.\n"
-    "The header records the window count as xcorr_nwin=: under\n"
-    "norm=none and norm=whiten the stack is a sum over that many\n"
-    "windows, so its amplitude reads against it.\n"
-    "domain=time inverse-transforms each block to lags: positive lag is\n"
-    "energy arriving at the master later. The correlation is circular:\n"
-    "a window's spectrum is that of its own fft1_n samples, so lag l\n"
-    "holds the sum over t of x_m((t + l) mod n) x_r(t), and energy\n"
-    "beyond half the window wraps onto the other side. To keep maxlag=\n"
-    "of lags unwrapped, pad the windows before the transform:\n"
-    "" GB_CLI_PREFIX "fft1 n1= at least the window length plus maxlag= in samples,\n"
-    "twice the window for every lag. The lags written are -L..L of\n"
-    "dt = 1/(fft1_n d1), L = (fft1_n - 1)/2 rounded down, or maxlag= in\n"
-    "samples when that is fewer; for an even fft1_n the lag fft1_n/2,\n"
-    "which is +n/2 and -n/2 at once on the circle, is not written.\n"
-    "rms=y also writes the\n"
-    "convergence curve of the stack to rmsout=. The tool never windows,\n"
-    "tapers, or whitens a trace; that is the QC chain upstream.\n"
+    "The product: for master m, receiver r, master component i, receiver\n"
+    "component j, the stack over windows of X_i,m,w conj(X_j,r,w) lands\n"
+    "on one output: frequency (or lag), receiver, master, block, the\n"
+    "blocks row-major over (master component, receiver component) and\n"
+    "named in xcorr_blocks=. The header records the window count as\n"
+    "xcorr_nwin=: under norm=none and norm=whiten the stack is a sum\n"
+    "over that many windows, so its amplitude reads against it. The tool\n"
+    "never windows, tapers, or whitens a trace; that is the QC chain\n"
+    "upstream.\n"
+    "\n"
+    "Rotation (rotate=): rotate=y turns horizontals to radial and\n"
+    "transverse with the pair azimuth (radial points master to receiver,\n"
+    "transverse 90 degrees counterclockwise from above, T = Z cross R\n"
+    "with Z up, so R, T, Z is right-handed like E, N, Z; both stations\n"
+    "with the same angle), and needs recs=, in which no two receivers\n"
+    "may share a coordinate (a pair at one point has no azimuth).\n"
+    "\n"
+    "Normalization (norm=): the per-window normalization. norm=decon\n"
+    "(decon=y is its older spelling) divides by the master's power\n"
+    "spectrum plus eps times the per-frequency mean master power, the\n"
+    "master as a virtual source; norm=whiten divides by both amplitude\n"
+    "spectra plus eps times the root of the two mean master powers'\n"
+    "product, so every window contributes unit-magnitude phase and the\n"
+    "stack carries no amplitude (the spectral whitening of Bensen and\n"
+    "others, 2007, per pair and window). norm=coherency, its name until\n"
+    "2026-09-26, is refused: it is not the ensemble coherency of Prieto,\n"
+    "Lawrence and Beroza (2009), for which norm=prieto is reserved and\n"
+    "not built. Where a window's denominator is zero at a bin (no power\n"
+    "there in the window and none in the reference) the window adds\n"
+    "nothing to that bin.\n"
+    "\n"
+    "Symmetry (sym=): sym=y computes half the pairs and fills the rest\n"
+    "by the station-swap conjugate rule wherever that is exact (full\n"
+    "master set and not norm=decon) and silently does nothing otherwise;\n"
+    "RT against TR at one pair is signal and is never symmetrized.\n"
+    "\n"
+    "Lags (domain=, maxlag=): domain=time inverse-transforms each block\n"
+    "to lags: positive lag is energy arriving at the master later. The\n"
+    "correlation is circular: a window's spectrum is that of its own\n"
+    "fft1_n samples, so lag l holds the sum over t of\n"
+    "x_m((t + l) mod n) x_r(t), and energy beyond half the window wraps\n"
+    "onto the other side. To keep maxlag= of lags unwrapped, pad the\n"
+    "windows before the transform: " GB_CLI_PREFIX "fft1 n1= at least the window\n"
+    "length plus maxlag= in samples, twice the window for every lag. The\n"
+    "lags written are -L..L of dt = 1/(fft1_n d1), L = (fft1_n - 1)/2\n"
+    "rounded down, or maxlag= in samples when that is fewer; for an even\n"
+    "fft1_n the lag fft1_n/2, which is +n/2 and -n/2 at once on the\n"
+    "circle, is not written.\n"
+    "\n"
+    "Convergence (rms=): rms=y also writes the convergence curve of the\n"
+    "stack to rmsout=.\n"
     "\n"
     "Memory: the masters run in batches sized to what the backend holds\n"
     "(mem= on the cpu, the cards' free memory on cuda), one pass over\n"
@@ -324,6 +371,16 @@ static const gb_example examples_xcorr[] = {
       "" GB_CLI_PREFIX "spike n1=8 n2=2 n3=2 | " GB_CLI_PREFIX "xcorr - out=c.rsf",
       "xcorr: the inputs are not complex windowed spectra; run fft1 over the windows first", 1 },
 };
+static const char *const refs_xcorr[] = {
+    "Shapiro, N. M., and Campillo, M., 2004, Emergence of broadband Rayleigh waves from correlations of the ambient seismic noise: Geophysical Research Letters, 31, L07614, doi:10.1029/2004GL019491.",
+    "Girard, A. J., 2019, Automated processing and direct migration of ambient seismic data: PhD thesis, The University of Western Australia, doi:10.26182/5d1ad35f77f01.",
+    "Girard, A. J., and Shragge, J., 2020, Automated processing strategies for ambient seismic data: Geophysical Prospecting, 68, 293-312, doi:10.1111/1365-2478.12794.",
+    "Girard, A. J., and Shragge, J., 2020, Direct migration of ambient seismic data: Geophysical Prospecting, 68, 270-292, doi:10.1111/1365-2478.12792.",
+    "Girard, A. J., Shragge, J., and Olofsson, B., 2023, Low-frequency ambient ocean-bottom node surface-wave seismology: A Gulf of Mexico case history: Geophysics, 88, B21-B32, doi:10.1190/geo2021-0732.1.",
+    "Issa, N. A., Lumley, D., and Pevzner, R., 2017, Passive seismic imaging at reservoir depths using ambient seismic noise recorded at the Otway CO2 geological storage research facility: Geophysical Journal International, 209, 1622-1628, doi:10.1093/gji/ggx109.",
+    "Prieto, G. A., Lawrence, J. F., and Beroza, G. C., 2009, Anelastic Earth structure from the coherency of the ambient seismic field: Journal of Geophysical Research, 114, B07303, doi:10.1029/2008JB006067 (the ensemble coherency, which norm=whiten is not; norm=prieto is reserved for it).",
+    "Bensen, G. D., Ritzwoller, M. H., Barmin, M. P., Levshin, A. L., Lin, F., Moschetti, M. P., Shapiro, N. M., and Yang, Y., 2007, Processing seismic ambient noise data to obtain reliable broad-band surface wave dispersion measurements: Geophysical Journal International, 169, 1239-1260, doi:10.1111/j.1365-246X.2007.03374.x (the spectral whitening of norm=whiten).",
+};
 
 #define NP(a) (int)(sizeof (a) / sizeof (a)[0])
 
@@ -333,19 +390,19 @@ const gb_tool gb_tools[] = {
       params_ellipticity, NP(params_ellipticity),
       inputs_ellipticity, NP(inputs_ellipticity),
       examples_ellipticity, NP(examples_ellipticity),
-      NULL, 0, 0, gb_tool_ellipticity, NULL },
+      refs_ellipticity, NP(refs_ellipticity), 0, gb_tool_ellipticity, NULL },
     { "hvsr",       "Multitaper H/V spectral ratio per receiver from three windowed components.",
       desc_hvsr, usage_hvsr, NP(usage_hvsr),
       params_hvsr, NP(params_hvsr),
       inputs_hvsr, NP(inputs_hvsr),
       examples_hvsr, NP(examples_hvsr),
-      NULL, 0, 0, gb_tool_hvsr, "cpu,cuda" },
+      refs_hvsr, NP(refs_hvsr), 0, gb_tool_hvsr, "cpu,cuda" },
     { "xcorr",      "Cross-correlate ambient windows between stations, stacked.",
       desc_xcorr, usage_xcorr, NP(usage_xcorr),
       params_xcorr, NP(params_xcorr),
       inputs_xcorr, NP(inputs_xcorr),
       examples_xcorr, NP(examples_xcorr),
-      NULL, 0, 0, gb_tool_xcorr, "cpu,cuda" },
+      refs_xcorr, NP(refs_xcorr), 0, gb_tool_xcorr, "cpu,cuda" },
 };
 
 const int gb_tool_count = (int)(sizeof gb_tools / sizeof gb_tools[0]);
