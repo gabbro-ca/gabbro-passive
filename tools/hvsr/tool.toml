@@ -219,3 +219,9 @@ doc  = "where to write the kept-window count per receiver: int, n1 = receivers"
 name = "taperout"
 type = "string"
 doc  = "where to write the tapers: float, n1 = samples, n2 = ntaper"
+
+[[param]]
+name    = "mem"
+type    = "float"
+default = "70 percent of the memory limit"
+doc     = "gigabytes of host memory the tool may hold. the three components are held whole: the tool states the need and refuses when it exceeds mem=, rather than failing in malloc; the default is 70 percent of the tightest of the cgroup, SLURM, and node limits"

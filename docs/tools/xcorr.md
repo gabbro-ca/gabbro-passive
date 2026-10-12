@@ -90,7 +90,7 @@ finished, which needs out= to be a file.
 | `rotate=` | bool | false | rotate horizontals to R, T with the per-pair azimuth (three or four components; needs recs=) |
 | `dtheta=` | float | 0 | added to every pair azimuth, degrees |
 | `decon=` | bool | false | deconvolve by the master's power spectrum (virtual source); the older spelling of norm=decon |
-| `norm=` | enum | none | per-window normalization: none, decon (the master's power), or whiten (both amplitude spectra, phase only); coherency, whiten's older name, is refused |
+| `norm=` | enum | none | per-window normalization: none, decon (the master's power), or whiten (both amplitude spectra, phase only); coherency, whiten's older name, is refused. decon and whiten take a reference pass over the input before the stack, so a pipe is refused: name the inputs as files |
 | `eps=` | float | 1e-4 | water level of norm=decon and norm=whiten, dimensionless against the per-frequency mean master power |
 | `sym=` | bool | true | fill half the pairs by the station-swap conjugate rule where exact; inactive under norm=decon or a masters= subset |
 | `domain=` | string | freq | freq: the native complex spectra; time: inverse transform each block to a lag axis |

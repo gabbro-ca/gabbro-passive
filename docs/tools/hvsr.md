@@ -94,6 +94,7 @@ plain log-mean stand in its place (NOTICE).
 | `combine=` | enum | nakamura | how the horizontals combine: nakamura (the vector sum), geomean, rms, or max |
 | `keptout=` | string | `-` | where to write the kept-window count per receiver: int, n1 = receivers |
 | `taperout=` | string | `-` | where to write the tapers: float, n1 = samples, n2 = ntaper |
+| `mem=` | float | 70 percent of the memory limit | gigabytes of host memory the tool may hold. the three components are held whole: the tool states the need and refuses when it exceeds mem=, rather than failing in malloc; the default is 70 percent of the tightest of the cgroup, SLURM, and node limits |
 | `device=` | string | auto | backend: auto runs the gpu when one is usable, else the cpu with a stderr notice; cuda requires the gpu or refuses; cpu forces the cpu path |
 
 ## Examples

@@ -138,7 +138,7 @@ doc     = "deconvolve by the master's power spectrum (virtual source); the older
 name    = "norm"
 type    = "enum"
 default = "none"
-doc     = "per-window normalization: none, decon (the master's power), or whiten (both amplitude spectra, phase only); coherency, whiten's older name, is refused"
+doc     = "per-window normalization: none, decon (the master's power), or whiten (both amplitude spectra, phase only); coherency, whiten's older name, is refused. decon and whiten take a reference pass over the input before the stack, so a pipe is refused: name the inputs as files"
 
 [[param]]
 name    = "eps"

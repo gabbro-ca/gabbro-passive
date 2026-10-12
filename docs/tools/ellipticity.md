@@ -52,6 +52,7 @@ blocks carry phase alone and the ratio would read one.
 |---|---|---|---|
 | `eps=` | float | 1e-4 | water level, dimensionless against the per-frequency mean power of ZZ; above zero |
 | `side=` | enum | both | both, causal, or acausal: the lag side of ZR, RZ, and ZZ kept before the ratio |
+| `mem=` | float | 70 percent of the memory limit | gigabytes of host memory the tool may hold. the ZR, RZ and ZZ blocks are held whole in double: the tool states the need and refuses when it exceeds mem=, rather than failing in malloc; the default is 70 percent of the tightest of the cgroup, SLURM, and node limits |
 
 ## Examples
 

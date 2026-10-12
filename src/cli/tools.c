@@ -54,6 +54,12 @@ static const gb_param params_ellipticity[] = {
     { "side", "enum",  "both",
       "both, causal, or acausal: the lag side of ZR, RZ, and ZZ "
       "kept before the ratio" },
+    { "mem",  "float", "70 percent of the memory limit",
+      "gigabytes of host memory the tool may hold. the ZR, RZ and "
+      "ZZ blocks are held whole in double: the tool states the need "
+      "and refuses when it exceeds mem=, rather than failing in "
+      "malloc; the default is 70 percent of the tightest of the "
+      "cgroup, SLURM, and node limits" },
 };
 static const char desc_ellipticity[] =
     "The input is what " GB_CLI_PREFIX "xcorr writes with rotate=y and norm=none, in\n"
@@ -124,10 +130,14 @@ static const gb_param params_hvsr[] = {
     { "nw",       "int",    "3",
       "the tapers' time-bandwidth product; 2 nw must stay below the "
       "samples per window" },
-    { "fmin",     "float",  "0.1",      "the lowest output frequency, Hz" },
-    { "fmax",     "float",  "45",       "the highest output frequency, Hz" },
-    { "sta",      "float",  "1",        "the short-term average's length, s" },
-    { "lta",      "float",  "10",       "the long-term average's length, s" },
+    { "fmin",     "float",  "0.1",
+      "the lowest output frequency, Hz" },
+    { "fmax",     "float",  "45",
+      "the highest output frequency, Hz" },
+    { "sta",      "float",  "1",
+      "the short-term average's length, s" },
+    { "lta",      "float",  "10",
+      "the long-term average's length, s" },
     { "sthr",     "float",  "2.5",
       "a window whose sta/lta peaks above this on any component is "
       "dropped" },
@@ -143,6 +153,12 @@ static const gb_param params_hvsr[] = {
       "receivers" },
     { "taperout", "string", NULL,
       "where to write the tapers: float, n1 = samples, n2 = ntaper" },
+    { "mem",      "float",  "70 percent of the memory limit",
+      "gigabytes of host memory the tool may hold. the three "
+      "components are held whole: the tool states the need and "
+      "refuses when it exceeds mem=, rather than failing in malloc; "
+      "the default is 70 percent of the tightest of the cgroup, "
+      "SLURM, and node limits" },
     { "device",   "string", "auto",
       "backend: auto runs the gpu when one is usable, else the cpu "
       "with a stderr notice; cuda requires the gpu or refuses; cpu "
@@ -247,7 +263,9 @@ static const gb_param params_xcorr[] = {
     { "norm",    "enum",   "none",
       "per-window normalization: none, decon (the master's power), "
       "or whiten (both amplitude spectra, phase only); coherency, "
-      "whiten's older name, is refused" },
+      "whiten's older name, is refused. decon and whiten take a "
+      "reference pass over the input before the stack, so a pipe is "
+      "refused: name the inputs as files" },
     { "eps",     "float",  "1e-4",
       "water level of norm=decon and norm=whiten, dimensionless "
       "against the per-frequency mean master power" },

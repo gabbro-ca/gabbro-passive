@@ -52,7 +52,7 @@ author, its committer or a Co-Authored-By trailer, and never looks at
 the history before the event.
 
 P5, the pin a pip install takes: pyproject.toml's gabbro dependency
-names the tag meta/CORE_PIN names, so the package and the gates build
+names the commit meta/CORE_PIN names, so the package and the gates build
 against one core (the outside review of 2026-10-08 found it a pin
 behind).
 
