@@ -33,7 +33,7 @@ readme          = "README.md"
 license         = "Apache-2.0"
 requires-python = ">=3.11"
 dependencies    = [
-    "gabbro @ git+https://github.com/gabbro-ca/gabbro.git@8284341ff0b37cef1a735549b9e5001aff4f0764",
+    "gabbro @ git+https://github.com/gabbro-ca/gabbro.git@816e0ca696cdffa6d677da35b7dc9e874f713b9c",
 ]
 
 [project.urls]
