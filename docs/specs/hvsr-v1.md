@@ -1,6 +1,6 @@
 # Multitaper H/V spectral ratio: spec, v1
 
-Updated 2026-10-13 08:22 MDT
+Updated 2026-10-13 08:41 MDT
 
 **Status: spec, written 2026-09-16, before any code here**, per the
 spec-before-code rule, with real data holding the veto. Sources:
@@ -64,7 +64,7 @@ does it:
 3. **The per-window ratio**: the geometric mean of the per-taper
    ratios,
 
-   $$\frac{H}{V}(f) = \exp\!\Big(\frac{1}{K}\sum_{k=1}^{K} \ln\frac{|H_k(f)|}{|V_k(f)|}\Big),$$
+   $$\frac{H}{V}(f) = \exp\negthinspace\Big(\frac{1}{K}\sum_{k=1}^{K} \ln\frac{|H_k(f)|}{|V_k(f)|}\Big),$$
 
    one for each horizontal, with $|V_k|$ floored at $10^{-30}$.
 4. **STA/LTA window rejection**: per window and component, the
@@ -104,7 +104,7 @@ does it:
    over all of them, and the band is cut afterwards (Konno and
    Ohmachi 1998 apply the window over the full spectrum):
 
-   $$\tilde y(f_c) = \frac{\sum_{f_j > 0} W(f_j, f_c)\, y(f_j)} {\sum_{f_j > 0} W(f_j, f_c)}, \qquad f_c \in [\,\texttt{fmin}, \texttt{fmax}\,].$$
+   $$\tilde y(f_c) = \frac{\sum_{f_j > 0} W(f_j, f_c)\thinspace y(f_j)} {\sum_{f_j > 0} W(f_j, f_c)}, \qquad f_c \in [\thinspace\texttt{fmin}, \texttt{fmax}\thinspace].$$
 
    Summed over the band alone, a bin near `fmin=` or `fmax=` was
    smoothed with a one-sided window (0.33 and 2.34 percent at the

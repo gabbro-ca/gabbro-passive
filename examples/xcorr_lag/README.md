@@ -1,6 +1,6 @@
 # The sign of the lag between two stations
 
-Updated 2026-10-13 08:22 MDT
+Updated 2026-10-13 08:41 MDT
 
 We record one noise field at two stations, the second half a second
 after the first, correlate the two with `xcorr`, and read where the
@@ -92,7 +92,7 @@ ok   windows stacked: xcorr_nwin=16, want 16
   delay in samples, are zeros) and $n$ of noise, and the two share
   those $n - k$ samples of field at the delay, so
 
-  $$\rho = \frac{n - k}{\sqrt{n (1 + \sigma^2)\,\big((n - k) + n \sigma^2\big)}} = 0.4815$$
+  $$\rho = \frac{n - k}{\sqrt{n (1 + \sigma^2)\thinspace\big((n - k) + n \sigma^2\big)}} = 0.4815$$
 
   for $n = 1024$, $k = 50$, $\sigma^2 = 1$. The claim is within 0.03:
   over the seven seed sets we ran, the measured coefficient was 0.4797
