@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-10-10 16:08 MDT
+Updated 2026-10-13 08:22 MDT
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -182,8 +182,10 @@ rotation, and the naming carries no component letter.
 **Correlation.** For master $m$, receiver $r$, master component
 $i$, receiver component $j$, window $w$, spectra $X$:
 
-$$C_{ij}(m, r;\ \omega) \;=\; \sum_{w} X_{i,m,w}(\omega)\,
-\overline{X_{j,r,w}(\omega)}$$
+$$
+C_{ij}(m, r;\ \omega) \;=\; \sum_{w} X_{i,m,w}(\omega)\,
+\overline{X_{j,r,w}(\omega)}
+$$
 
 The first index is always the master's component, the second the
 receiver's. The stack over windows is inside the tool; there is
@@ -194,7 +196,7 @@ produces: forward transform with the negative exponent,
 $X[f] = \sum_t x[t]\, e^{-2\pi i f t/n}$, numpy's convention.
 `domain=time` applies the matching inverse transform per block.
 With that convention, if the master's record is the receiver's
-delayed by $\Delta$ ($x_m(t) = x_r(t-\Delta)$), the correlation
+delayed by $\Delta$ (${x_m(t) = x_r(t-\Delta)}$), the correlation
 peaks at lag $\tau = +\Delta$: **positive lag is energy arriving
 at the master later**. Anchor A2 (sect. 6) holds the
 implementation to this sentence, so the convention can never
@@ -206,8 +208,10 @@ spectrum is the transform of its window's own $n$ = `fft1_n`
 samples, so under `norm=none` the lag-domain stack is the circular
 correlation
 
-$$c_{ij}(m, r;\ l) \;=\; \sum_{w} \sum_{t=0}^{n-1}
-x_{i,m,w}\big((t + l) \bmod n\big)\, x_{j,r,w}(t),$$
+$$
+c_{ij}(m, r;\ l) \;=\; \sum_{w} \sum_{t=0}^{n-1}
+x_{i,m,w}\big((t + l) \bmod n\big)\, x_{j,r,w}(t),
+$$
 
 and energy at a lag beyond $n/2$ in magnitude wraps onto the other
 side. The remedy is upstream and costs nothing here: `fft1 n1=`
@@ -226,14 +230,15 @@ axis as built. Anchor A2 holds the axis and its values to the
 direct circular correlation at even and odd $n$.
 
 **Rotation.** The pair azimuth is
-$\theta(m, r) = \operatorname{atan2}(y_r - y_m,\ x_r - x_m)
-+ d\theta$, measured counterclockwise from east. Radial points
+$\theta(m, r) = \operatorname{atan2}(y_r - y_m,\ x_r - x_m) + d\theta$, measured counterclockwise from east. Radial points
 from master to receiver; transverse is radial rotated $90°$
 counterclockwise seen from above, so (R, T, Z-up) is
 right-handed:
 
-$$R = E\cos\theta + N\sin\theta, \qquad
-  T = -E\sin\theta + N\cos\theta$$
+$$
+R = E\cos\theta + N\sin\theta, \qquad
+T = -E\sin\theta + N\cos\theta
+$$
 
 **Both stations rotate with the same pair azimuth**, which is
 what the ellipticity consumer requires and what makes the
@@ -244,8 +249,10 @@ $P$ are unchanged.
 **The handedness, pinned** (added 2026-09-26, 08:07 MDT; the 2026-09-25
 external review, 3.12). With $\hat Z$ up,
 
-$$\hat T \;=\; \hat Z \times \hat R, \qquad
-\hat R \times \hat T \;=\; \hat Z,$$
+$$
+\hat T \;=\; \hat Z \times \hat R, \qquad
+\hat R \times \hat T \;=\; \hat Z,
+$$
 
 which is the transverse of the two equations above. The reason:
 (E, N, Z-up) is right-handed, and with $\hat T = \hat Z \times \hat R$
@@ -272,13 +279,15 @@ the self-pair rule (radial east turned by `dtheta`, sect. 8).
 
 **Deconvolution.** `decon=y` makes the master a virtual source:
 
-$$C^{dec}_{ij}(m, r;\ \omega) \;=\; \sum_{w}
+$$
+C^{dec}_{ij}(m, r;\ \omega) \;=\; \sum_{w}
 \frac{X_{i,m,w}(\omega)\, \overline{X_{j,r,w}(\omega)}}
-     {\;|X_{i,m,w}(\omega)|^2 \;+\; \varepsilon\,
-      P_i(\omega)\;}$$
+{\;|X_{i,m,w}(\omega)|^2 \;+\; \varepsilon\,
+P_i(\omega)\;}
+$$
 
 with the water-level reference
-$P_i(\omega) = \operatorname{mean}_{m,w} |X_{i,m,w}(\omega)|^2$,
+$P_i(\omega) = \operatorname{mean}\nolimits_{m,w} |X_{i,m,w}(\omega)|^2$,
 the per-frequency mean master power, so `eps=` is dimensionless
 and independent of the input's amplitude normalization. The
 denominator depends on which station plays the master, which is
@@ -291,11 +300,13 @@ amplitude spectra: the spectral whitening of Bensen and others
 (2007) applied per pair and window, inside the stack, rather than
 per trace upstream:
 
-$$C^{wh}_{ij}(m, r;\ \omega) \;=\; \sum_{w}
+$$
+C^{wh}_{ij}(m, r;\ \omega) \;=\; \sum_{w}
 \frac{X_{i,m,w}(\omega)\, \overline{X_{j,r,w}(\omega)}}
-     {\;|X_{i,m,w}(\omega)|\,|X_{j,r,w}(\omega)| \;+\; \varepsilon\,
-      A_{ij}(\omega)\;}, \qquad
-A_{ij}(\omega) \;=\; \sqrt{P_i(\omega)\, P_j(\omega)}$$
+{\;|X_{i,m,w}(\omega)|\,|X_{j,r,w}(\omega)| \;+\; \varepsilon\,
+A_{ij}(\omega)\;}, \qquad
+A_{ij}(\omega) \;=\; \sqrt{P_i(\omega)\, P_j(\omega)}
+$$
 
 with $P_i(\omega)$ the per-frequency mean master power of the
 deconvolution paragraph (the horizontals sharing $(P_N + P_E)/2$
@@ -353,8 +364,10 @@ $X_{i,m,w}\overline{X_{j,r,w}}$ is zero with it. Such a window adds
 nothing to the stack at that bin, which is the rule `ellipticity`
 applies where its own denominator vanishes (sect. 8, $\alpha = 0$):
 
-$$C^{dec}_{ij}, \; C^{wh}_{ij} \;=\; \sum_{w:\ D_w(\omega) > 0}
-\frac{X_{i,m,w}(\omega)\, \overline{X_{j,r,w}(\omega)}}{D_w(\omega)}$$
+$$
+C^{dec}_{ij}, \; C^{wh}_{ij} \;=\; \sum_{w:\ D_w(\omega) > 0}
+\frac{X_{i,m,w}(\omega)\, \overline{X_{j,r,w}(\omega)}}{D_w(\omega)}
+$$
 
 with $D_w$ the mode's denominator. A master set dead in every window,
 a band the input never filled, and the empty DC and Nyquist bins of
@@ -370,8 +383,10 @@ the implementation contract.
 
 The raw correlation obeys the involution
 
-$$C_{ij}(A, B) \;=\; (-1)^{h}\ \overline{C_{ji}(B, A)}, \qquad
-h = \#\{\text{horizontal components in } (i, j)\}$$
+$$
+C_{ij}(A, B) \;=\; (-1)^{h}\ \overline{C_{ji}(B, A)}, \qquad
+h = \#\{\text{horizontal components in } (i, j)\}
+$$
 
 where the $(-1)^h$ factor appears only under `rotate=y` (the
 station swap turns the pair azimuth by $180°$), **and only across
@@ -418,9 +433,11 @@ as A4 does under the raw stack.
 stacked correlation as a function of how many windows entered
 the stack:
 
-$$C(N_W) \;=\; \frac{1}{N_W}\ \sqrt{\ \sum_{m,r,\omega}
+$$
+C(N_W) \;=\; \frac{1}{N_W}\ \sqrt{\ \sum_{m,r,\omega}
 \Big|\ \sum_{w \le N_W} X_{m,w}(\omega)\,
-\overline{X_{r,w}(\omega)}\ \Big|^2\ }$$
+\overline{X_{r,w}(\omega)}\ \Big|^2\ }
+$$
 
 evaluated on the single-component (or ZZ) correlation,
 uncorrelated noise decaying as $1/\sqrt{N_W}$ and coherent
@@ -704,13 +721,15 @@ lines; it is a consumer, not a correlator variant). **Sharpened
 2026-09-15, before its code** (corrections 5 to 8 above, and the
 one-side ruling of sect. 11, item 4):
 
-$$\alpha(\omega; m, r) \;=\; \frac{1}{2}\,
+$$
+\alpha(\omega; m, r) \;=\; \frac{1}{2}\,
 \frac{\big(-i\, C_{ZR} \;+\; i\, C_{RZ}\big)\,
-      \overline{C_{ZZ}}}
+\overline{C_{ZZ}}}
 {\;|C_{ZZ}|^2 \;+\; \varepsilon\, Q(\omega)\;},
 \qquad
 Q(\omega) \;=\; \operatorname{mean}_{m,r}\,
-|C_{ZZ}(m, r;\ \omega)|^2$$
+|C_{ZZ}(m, r;\ \omega)|^2
+$$
 
 every block taken at the same $(\omega, m, r)$. At `side=both`,
 the default, it is entirely in the frequency domain, no inverse
@@ -731,8 +750,10 @@ $X_R = i\,\eta \cos(\psi - \theta)\, X_Z$ at each station, with
 $\theta$ the pair azimuth of sect. 3. $C_{ZR}$ carries the
 receiver's $\eta$, $C_{RZ}$ the master's, and
 
-$$\alpha \;=\; -\tfrac{1}{2}\,(\eta_m + \eta_r)\,
-\cos(\psi - \theta)$$
+$$
+\alpha \;=\; -\tfrac{1}{2}\,(\eta_m + \eta_r)\,
+\cos(\psi - \theta)
+$$
 
 the pair's mean $H/V$, projected on the pair axis. The $\frac12$
 averages the two estimates; the form first written summed them
@@ -767,11 +788,13 @@ axis), is multiplied by the window, and comes back by the forward
 transform; $Q$ and the ratio then run on the windowed blocks. The
 causal window is
 
-$$w_+(l) \;=\; \begin{cases}
+$$
+w_+(l) \;=\; \begin{cases}
 1 & 0 < l < n/2 \\
 \tfrac12 & l = 0, \text{ and } l = n/2 \text{ for even } n \\
 0 & \text{otherwise}
-\end{cases}$$
+\end{cases}
+$$
 
 and the acausal window is its mirror, $w_-(l) = w_+(-l)$, so the
 two sum to one and the causal and acausal blocks add back to the

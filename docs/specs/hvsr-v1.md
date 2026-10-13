@@ -1,6 +1,6 @@
 # Multitaper H/V spectral ratio: spec, v1
 
-Updated 2026-09-26 11:21 MDT
+Updated 2026-10-13 08:22 MDT
 
 **Status: spec, written 2026-09-16, before any code here**, per the
 spec-before-code rule, with real data holding the veto. Sources:
@@ -63,8 +63,9 @@ does it:
    magnitude kept.
 3. **The per-window ratio**: the geometric mean of the per-taper
    ratios,
-   $$\frac{H}{V}(f) = \exp\!\Big(\frac{1}{K}\sum_{k=1}^{K}
-   \ln\frac{|H_k(f)|}{|V_k(f)|}\Big),$$
+
+   $$\frac{H}{V}(f) = \exp\!\Big(\frac{1}{K}\sum_{k=1}^{K} \ln\frac{|H_k(f)|}{|V_k(f)|}\Big),$$
+
    one for each horizontal, with $|V_k|$ floored at $10^{-30}$.
 4. **STA/LTA window rejection**: per window and component, the
    maximum over the window of the short-term over long-term
@@ -95,16 +96,16 @@ does it:
 5. **The receiver-level ratio**: the log-mean over kept windows
    of each horizontal ratio; each is then **Konno-Ohmachi
    smoothed** in log frequency with bandwidth `kob=` (40; 0
-   disables), $W(f, f_c) = \big(\sin(b\log_{10}(f/f_c)) /
-   (b\log_{10}(f/f_c))\big)^4$, ~~normalised over the output band.~~
+   disables),
+   $W(f, f_c) = \big(\sin(b\log_{10}(f/f_c)) / (b\log_{10}(f/f_c))\big)^4$, ~~normalised over the output band.~~
    **Amended 2026-09-26, 08:19 MDT** (the 2026-09-26 internal review, 4.5,
    and the 2026-09-25 external review, 4.10): the window runs over
    every bin of the spectrum above zero frequency and is normalised
    over all of them, and the band is cut afterwards (Konno and
    Ohmachi 1998 apply the window over the full spectrum):
-   $$\tilde y(f_c) = \frac{\sum_{f_j > 0} W(f_j, f_c)\, y(f_j)}
-   {\sum_{f_j > 0} W(f_j, f_c)}, \qquad
-   f_c \in [\,\texttt{fmin}, \texttt{fmax}\,].$$
+
+   $$\tilde y(f_c) = \frac{\sum_{f_j > 0} W(f_j, f_c)\, y(f_j)} {\sum_{f_j > 0} W(f_j, f_c)}, \qquad f_c \in [\,\texttt{fmin}, \texttt{fmax}\,].$$
+
    Summed over the band alone, a bin near `fmin=` or `fmax=` was
    smoothed with a one-sided window (0.33 and 2.34 percent at the
    ends of a linear $G(f)$ against 0.16 inside); now the bins two
@@ -142,9 +143,9 @@ does it:
    internal review, 4.6, N10): the standard deviation over the $N$
    kept windows of $\ell_w = \ln c_w(f)$, $c_w$ the window's
    combined ratio, about their own mean, bin by bin and unsmoothed:
-   $$\sigma(f) = \Big(\frac{1}{N}\sum_w \big(\ell_w(f) -
-   \bar\ell(f)\big)^2\Big)^{1/2}, \qquad
-   \bar\ell(f) = \frac{1}{N}\sum_w \ell_w(f).$$
+
+   $$\sigma(f) = \Big(\frac{1}{N}\sum_w \big(\ell_w(f) - \bar\ell(f)\big)^2\Big)^{1/2}, \qquad \bar\ell(f) = \frac{1}{N}\sum_w \ell_w(f).$$
+
    The old centre, the log of the smoothed combination of the two
    log-means, differs from $\bar\ell$ by the smoothing residual and
    the combine's Jensen gap, which inflated the spread by 6 percent
@@ -213,7 +214,7 @@ float64 accumulation), the tapers held tighter:
   that window, and the kept counts equal a numpy gate written from
   the sentence of sect. 1 item 4.
   Added 2026-09-26: a NaN on the vertical of one window and an Inf and
-  a $-$Inf on the horizontals of two others are rejected and counted
+  a -Inf on the horizontals of two others are rejected and counted
   out of `keptout=`, stderr says "3 windows", the output is finite,
   and each receiver equals the run without its bad windows.
 - **The taper counts** (added 2026-09-26): `nw=1 ntaper=5`,
