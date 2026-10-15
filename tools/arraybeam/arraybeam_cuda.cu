@@ -20,9 +20,11 @@
  * backend is the reference and this one must agree with it to 1e-4
  * (anchor B8). the card does the per-window transforms (cuFFT D2Z,
  * batched over receivers), the band extraction and whitening, the
- * CSDM accumulation, and the steering sums over the grid; the
- * subarrays, the pair masks, capon's inverse and the peaks are the
- * shared host core of arraybeam_cpu.c. everything is double.
+ * CSDM accumulation, and the steering sums over the grid
+ * (beam_kernel, register-tiled, the phasors stepped by recurrence
+ * over the bins); the subarrays, the pair masks, capon's inverse and
+ * the peaks are the shared host core of arraybeam_cpu.c. everything
+ * is double.
  */
 #include <cuda_runtime.h>
 #include <cufft.h>
@@ -115,52 +117,130 @@ __global__ void norm_kernel(double *__restrict__ csdm, const int *__restrict__ c
  * plane wave e_a = exp(-2 pi i f_k tau_a) with tau_a = p . dx_a and
  * dx the subarray's offsets from the reference point (plane = 1), or
  * the point source with tau_a = r[g][a] / c_k (plane = 0, dist the
- * distances [g][ns]). the phasors step by recurrence over the bins
- * under the plane wave and are evaluated directly under c(f). */
+ * distances [g][ns]).
+ *
+ * the receivers are taken TILE at a time on each side of the form:
+ * the tile's phasors live in registers and, when the phase is linear
+ * in the bin (a plane wave, or a point source under one c), step by
+ * one complex multiply per bin instead of a sincos, so the sincos
+ * count per grid point falls from ns^2 nk to 2 ns^2 / TILE. the
+ * matrix is read from global memory, every thread of a warp at the
+ * same address, which the cache broadcasts. m is zero off the
+ * entering pairs, so no mask is read. qk is a per-thread scratch of
+ * nk doubles in global memory ([ng][nk]). */
+#define TILE 8
+
 __global__ void beam_kernel(const double *__restrict__ m, const double *__restrict__ w,
-                            const char *__restrict__ mask, const double *__restrict__ dx,
-                            const double *__restrict__ dist, const double *__restrict__ cf,
+                            const double *__restrict__ dx, const double *__restrict__ dist,
+                            const double *__restrict__ cf, double *__restrict__ qk,
                             double *__restrict__ val, int ns, int nk, int kmin,
-                            double df, int np, double pmax, int plane, int capon,
-                            long long ng)
+                            double df, int np, double pmax, int plane, int recur,
+                            int capon, long long ng)
 {
     long long g = (long long)blockIdx.x * blockDim.x + threadIdx.x;
     double    px = 0.0, py = 0.0, dp = 2.0 * pmax / (double)(np - 1), sum = 0.0;
-    int       k, a, b;
+    double   *q;
+    int       k, ta, tb, i, j;
 
     if (g >= ng) return;
+    q = qk + g * nk;
+    for (k = 0; k < nk; k++) q[k] = 0.0;
     if (plane) {
         px = -pmax + (double)(g % np) * dp;
         py = -pmax + (double)(g / np) * dp;
     }
-    for (k = 0; k < nk; k++) {
-        const double *mk = m + (size_t)k * ns * ns * 2;
-        double        f  = (double)(kmin + k) * df, q = 0.0;
+    for (ta = 0; ta < ns; ta += TILE) {
+        double taua[TILE];
 
-        if (!(w[k] != 0.0)) continue;
-        for (a = 0; a < ns; a++) {
-            double ta  = plane ? px * dx[2 * a] + py * dx[2 * a + 1]
-                               : dist[g * ns + a] / cf[k];
-            double ear, eai, qr = 0.0, qi = 0.0;
+        for (i = 0; i < TILE; i++) {
+            int a = ta + i;
 
-            sincos(-2.0 * AB_PI * f * ta, &eai, &ear);
-            for (b = 0; b < ns; b++) {
-                const double *c = mk + ((size_t)a * ns + b) * 2;
-                double tb, ebr, ebi;
-
-                if (!mask[a * ns + b]) continue;
-                tb = plane ? px * dx[2 * b] + py * dx[2 * b + 1]
-                           : dist[g * ns + b] / cf[k];
-                sincos(-2.0 * AB_PI * f * tb, &ebi, &ebr);
-                /* m_ab e_b */
-                qr += c[0] * ebr - c[1] * ebi;
-                qi += c[0] * ebi + c[1] * ebr;
-            }
-            /* Re conj(e_a) (m e)_a */
-            q += ear * qr + eai * qi;
+            taua[i] = a < ns ? (plane ? px * dx[2 * a] + py * dx[2 * a + 1]
+                                      : dist[g * ns + a]) : 0.0;
         }
-        if (capon) sum += q > 0.0 ? w[k] / q : 0.0;
-        else       sum += w[k] * q;
+        for (tb = 0; tb < ns; tb += TILE) {
+            double taub[TILE];
+            double ear[TILE], eai[TILE], sar[TILE], sai[TILE];
+            double ebr[TILE], ebi[TILE], sbr[TILE], sbi[TILE];
+
+            for (j = 0; j < TILE; j++) {
+                int b = tb + j;
+
+                taub[j] = b < ns ? (plane ? px * dx[2 * b] + py * dx[2 * b + 1]
+                                          : dist[g * ns + b]) : 0.0;
+            }
+            if (recur) {
+                /* the phasor at the first bin and its step per bin;
+                 * under a point source at one c the delay is the
+                 * distance over it */
+                double c0 = plane ? 1.0 : cf[0];
+
+                for (i = 0; i < TILE; i++) {
+                    double ang = -2.0 * AB_PI * df * taua[i] / c0;
+
+                    sincos(ang * kmin, &eai[i], &ear[i]);
+                    sincos(ang,        &sai[i], &sar[i]);
+                }
+                for (j = 0; j < TILE; j++) {
+                    double ang = -2.0 * AB_PI * df * taub[j] / c0;
+
+                    sincos(ang * kmin, &ebi[j], &ebr[j]);
+                    sincos(ang,        &sbi[j], &sbr[j]);
+                }
+            }
+            for (k = 0; k < nk; k++) {
+                const double *mk = m + (size_t)k * ns * ns * 2;
+                double        acc = 0.0;
+
+                if (!recur) {
+                    double f = (double)(kmin + k) * df;
+
+                    for (i = 0; i < TILE; i++)
+                        sincos(-2.0 * AB_PI * f * taua[i] / cf[k], &eai[i], &ear[i]);
+                    for (j = 0; j < TILE; j++)
+                        sincos(-2.0 * AB_PI * f * taub[j] / cf[k], &ebi[j], &ebr[j]);
+                }
+                if (w[k] != 0.0) {
+                    for (i = 0; i < TILE; i++) {
+                        int    a  = ta + i;
+                        double qr = 0.0, qi = 0.0;
+
+                        if (a >= ns) break;
+                        for (j = 0; j < TILE; j++) {
+                            int           b = tb + j;
+                            const double *c;
+
+                            if (b >= ns) break;
+                            c = mk + ((size_t)a * ns + b) * 2;
+                            /* m_ab e_b */
+                            qr += c[0] * ebr[j] - c[1] * ebi[j];
+                            qi += c[0] * ebi[j] + c[1] * ebr[j];
+                        }
+                        /* Re conj(e_a) (m e)_a */
+                        acc += ear[i] * qr + eai[i] * qi;
+                    }
+                    q[k] += acc;
+                }
+                if (recur) {
+                    for (i = 0; i < TILE; i++) {
+                        double t = ear[i] * sar[i] - eai[i] * sai[i];
+
+                        eai[i] = ear[i] * sai[i] + eai[i] * sar[i];
+                        ear[i] = t;
+                    }
+                    for (j = 0; j < TILE; j++) {
+                        double t = ebr[j] * sbr[j] - ebi[j] * sbi[j];
+
+                        ebi[j] = ebr[j] * sbi[j] + ebi[j] * sbr[j];
+                        ebr[j] = t;
+                    }
+                }
+            }
+        }
+    }
+    for (k = 0; k < nk; k++) {
+        if (capon) sum += q[k] > 0.0 ? w[k] / q[k] : 0.0;
+        else       sum += w[k] * q[k];
     }
     val[g] = sum / (double)nk;
 }
@@ -174,9 +254,9 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
     const long long nsrc = (long long)p->snx * p->sny;
     const long long nmax = npts > nsrc ? npts : nsrc;
     double             *dtr = NULL, *dcsdm = NULL, *dm = NULL, *dw = NULL;
-    double             *ddx = NULL, *ddist = NULL, *dcf = NULL, *dval = NULL;
+    double             *ddx = NULL, *ddist = NULL, *dcf = NULL, *dval = NULL, *dqk = NULL;
     cufftDoubleComplex *dfull = NULL, *dspec = NULL;
-    char               *dlive = NULL, *dmask = NULL;
+    char               *dlive = NULL;
     int                *dcnt = NULL;
     double             *csdm = NULL, *m = NULL, *w = NULL, *dx = NULL;
     double             *dist = NULL, *val = NULL, *trd = NULL;
@@ -184,7 +264,7 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
     int32_t            *cnt = NULL;
     int                *sub = NULL;
     cufftHandle         plan = 0;
-    int                 have_plan = 0, g, r, j, l, i, rc = 0;
+    int                 have_plan = 0, g, r, j, l, i, recur_src = 1, rc = 0;
     size_t              nn = (size_t)n2 * (size_t)n2, nkm = (size_t)nk * nn;
     int                 n[1] = { n1 };
 
@@ -216,15 +296,20 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
     CK(cudaMalloc(&dcnt,  nn * sizeof *dcnt));
     CK(cudaMalloc(&dm,    nkm * 2 * sizeof *dm));
     CK(cudaMalloc(&dw,    (size_t)nk * sizeof *dw));
-    CK(cudaMalloc(&dmask, nn));
     CK(cudaMalloc(&ddx,   (size_t)n2 * 2 * sizeof *ddx));
     CK(cudaMalloc(&ddist, (size_t)nmax * n2 * sizeof *ddist));
     CK(cudaMalloc(&dcf,   (size_t)nk * sizeof *dcf));
     CK(cudaMalloc(&dval,  (size_t)nmax * sizeof *dval));
+    CK(cudaMalloc(&dqk,   (size_t)nmax * nk * sizeof *dqk));
     CF(cufftPlanMany(&plan, 1, n, NULL, 1, n1, NULL, 1, nf, CUFFT_D2Z, n2));
     have_plan = 1;
-    if (p->cf != NULL)
+    if (p->cf != NULL) {
         CK(cudaMemcpy(dcf, p->cf, (size_t)nk * sizeof *dcf, cudaMemcpyHostToDevice));
+        /* one c for every bin lets the point-source phasors step by
+         * recurrence as the plane wave's do */
+        for (i = 1; i < nk; i++)
+            if (p->cf[i] != p->cf[0]) recur_src = 0;
+    }
 
     for (g = 0; g < ng; g++) {
         int wlo = p->stack ? 0 : g, whi = p->stack ? p->n3 : g + 1, wi;
@@ -289,11 +374,10 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
             }
             CK(cudaMemcpy(dm, m, (size_t)nk * ns * ns * 2 * sizeof *dm, cudaMemcpyHostToDevice));
             CK(cudaMemcpy(dw, w, (size_t)nk * sizeof *dw, cudaMemcpyHostToDevice));
-            CK(cudaMemcpy(dmask, mask, (size_t)ns * ns, cudaMemcpyHostToDevice));
             CK(cudaMemcpy(ddx, dx, (size_t)ns * 2 * sizeof *ddx, cudaMemcpyHostToDevice));
             beam_kernel<<<(unsigned)((npts + THREADS - 1) / THREADS), THREADS>>>(
-                dm, dw, dmask, ddx, ddist, dcf, dval, ns, nk, p->kmin, p->df, np,
-                p->pmax, 1, p->est == ARRAYBEAM_CAPON, npts);
+                dm, dw, ddx, ddist, dcf, dqk, dval, ns, nk, p->kmin, p->df, np,
+                p->pmax, 1, 1, p->est == ARRAYBEAM_CAPON, npts);
             CK(cudaGetLastError());
             CK(cudaMemcpy(val, dval, (size_t)npts * sizeof *val, cudaMemcpyDeviceToHost));
             for (s = 0; s < npts; s++) pan[s] = (float)val[s];
@@ -322,11 +406,10 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
             }
             CK(cudaMemcpy(dm, m, (size_t)nk * ns * ns * 2 * sizeof *dm, cudaMemcpyHostToDevice));
             CK(cudaMemcpy(dw, w, (size_t)nk * sizeof *dw, cudaMemcpyHostToDevice));
-            CK(cudaMemcpy(dmask, mask, (size_t)ns * ns, cudaMemcpyHostToDevice));
             CK(cudaMemcpy(ddist, dist, (size_t)nsrc * ns * sizeof *ddist, cudaMemcpyHostToDevice));
             beam_kernel<<<(unsigned)((nsrc + THREADS - 1) / THREADS), THREADS>>>(
-                dm, dw, dmask, ddx, ddist, dcf, dval, ns, nk, p->kmin, p->df, np,
-                p->pmax, 0, p->est == ARRAYBEAM_CAPON, nsrc);
+                dm, dw, ddx, ddist, dcf, dqk, dval, ns, nk, p->kmin, p->df, np,
+                p->pmax, 0, recur_src, p->est == ARRAYBEAM_CAPON, nsrc);
             CK(cudaGetLastError());
             CK(cudaMemcpy(val, dval, (size_t)nsrc * sizeof *val, cudaMemcpyDeviceToHost));
             for (s = 0; s < nsrc; s++) map[s] = (float)val[s];
@@ -343,11 +426,11 @@ done:
     cudaFree(dcnt);
     cudaFree(dm);
     cudaFree(dw);
-    cudaFree(dmask);
     cudaFree(ddx);
     cudaFree(ddist);
     cudaFree(dcf);
     cudaFree(dval);
+    cudaFree(dqk);
     free(csdm);
     free(m);
     free(w);

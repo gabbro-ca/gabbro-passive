@@ -1,6 +1,6 @@
 # Array beams from the cross-spectral matrix: spec, v1
 
-Updated 2026-10-15 11:05 MDT
+Updated 2026-10-15 11:30 MDT
 
 **Status: spec, written 2026-10-15 00:40 MDT, before any code
 here**, per the spec-before-code rule, with real data holding the
@@ -272,9 +272,17 @@ delayed in the frequency domain, so the delays are exact.
   on the card, all in double; the subarrays, the pair masks, Capon's
   inverse and the peaks are the host core of `arraybeam_cpu.c` that
   both backends call (`arraybeam_subarray`, `arraybeam_matrix`,
-  `arraybeam_peak`). The beam kernel reads the whole subarray matrix
-  per thread, so a tiled kernel is the first optimisation once the
-  Kilauea sizes are timed. One device (`cudaSetDevice(0)`).
+  `arraybeam_peak`). The beam kernel takes the receivers eight at a
+  time on each side of the quadratic form, holds the tile's phasors
+  in registers, and steps them by one complex multiply per bin when
+  the phase is linear in the bin (a plane wave, or a point source
+  under one $c$), so the `sincos` count per grid point is
+  $2 n_s^2 / 8$ rather than $n_s^2 n_k$; a $c(f)$ table keeps the
+  per-bin `sincos` (amended 2026-10-15 11:30 MDT). The matrix is read
+  from global memory, every thread of a warp at one address. Capon's
+  inverse stays on the host, $n_s^3$ per bin: a device solve is the
+  next step if whole-array Capon at Kilauea size is wanted. One
+  device (`cudaSetDevice(0)`).
 - Sub-grid refinement of the peak; a polar slowness grid (ADR 0056
   keeps Cartesian); amplitude-weighted (spreading-corrected)
   matched field; Capon under a pair-distance limit; MUSIC.
