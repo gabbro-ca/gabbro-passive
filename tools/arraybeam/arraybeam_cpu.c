@@ -33,30 +33,255 @@ int arraybeam_ngroups(const arraybeam_plan *p)
     return p->stack ? 1 : p->n3;
 }
 
-/* the scratch of one run: the CSDM of the current group, its pair
- * counts, the subarray, the steering phasors of one grid point, and
- * capon's factor */
+void arraybeam_live(const arraybeam_plan *p, int w, char *live)
+{
+    const float *win = p->data + (int64_t)w * p->n2 * p->n1;
+    int j, i;
+
+    for (j = 0; j < p->n2; j++) {
+        const float *tr  = win + (int64_t)j * p->n1;
+        int          fin = 1, nz = 0;
+
+        for (i = 0; i < p->n1; i++) {
+            if (!isfinite((double)tr[i])) { fin = 0; break; }
+            if (tr[i] != 0.0f) nz = 1;
+        }
+        live[j] = (char)(fin && nz);
+    }
+}
+
+static int compact_live(const arraybeam_plan *p, const int32_t *cnt, int *sub, int ns)
+{
+    size_t n2 = (size_t)p->n2;
+    int    a, m = 0;
+
+    for (a = 0; a < ns; a++)
+        if (cnt[(size_t)sub[a] * n2 + (size_t)sub[a]] > 0) sub[m++] = sub[a];
+    return m;
+}
+
+int arraybeam_whole(const arraybeam_plan *p, const int32_t *cnt, int *sub)
+{
+    int j;
+
+    for (j = 0; j < p->n2; j++) sub[j] = j;
+    return compact_live(p, cnt, sub, p->n2);
+}
+
+int arraybeam_subarray(const arraybeam_plan *p, const int32_t *cnt,
+                       double rx, double ry, int *sub)
+{
+    int ns = 0, j;
+
+    if (p->radius > 0.0) {
+        for (j = 0; j < p->n2; j++)
+            if (hypot(p->xy[2 * j] - rx, p->xy[2 * j + 1] - ry) <= p->radius)
+                sub[ns++] = j;
+    } else if (p->knear > 0) {
+        /* selection by repeated minimum: n2 is small against np^2 nk */
+        char *taken = calloc((size_t)p->n2, 1);
+        int   want  = p->knear < p->n2 ? p->knear : p->n2, m;
+
+        if (taken == NULL) return -1;
+        for (m = 0; m < want; m++) {
+            int    best = -1;
+            double bd   = 0.0;
+
+            for (j = 0; j < p->n2; j++) {
+                double d;
+
+                if (taken[j]) continue;
+                d = hypot(p->xy[2 * j] - rx, p->xy[2 * j + 1] - ry);
+                if (best < 0 || d < bd) { best = j; bd = d; }
+            }
+            taken[best] = 1;
+            sub[ns++] = best;
+        }
+        free(taken);
+    } else {
+        for (j = 0; j < p->n2; j++) sub[ns++] = j;
+    }
+    return compact_live(p, cnt, sub, ns);
+}
+
+/* the complex cholesky factor of the loaded subarray matrix at one
+ * bin, L in place of a ([ns][ns] re, im, lower part used); then its
+ * inverse m = L^{-H} L^{-1}. -1 when a pivot is not positive */
+static int capon_inverse(int ns, double *a, double *m, double *work)
+{
+    int i, j, k;
+
+    /* L L^H = a, column by column, into the lower triangle of a */
+    for (j = 0; j < ns; j++) {
+        double djj = a[((size_t)j * (size_t)ns + (size_t)j) * 2];
+
+        for (k = 0; k < j; k++) {
+            const double *ljk = a + ((size_t)j * (size_t)ns + (size_t)k) * 2;
+            djj -= ljk[0] * ljk[0] + ljk[1] * ljk[1];
+        }
+        if (!(djj > 0.0)) return -1;
+        djj = sqrt(djj);
+        a[((size_t)j * (size_t)ns + (size_t)j) * 2]     = djj;
+        a[((size_t)j * (size_t)ns + (size_t)j) * 2 + 1] = 0.0;
+        for (i = j + 1; i < ns; i++) {
+            double *lij = a + ((size_t)i * (size_t)ns + (size_t)j) * 2;
+            double  re  = lij[0], im = lij[1];
+
+            for (k = 0; k < j; k++) {
+                const double *lik = a + ((size_t)i * (size_t)ns + (size_t)k) * 2;
+                const double *ljk = a + ((size_t)j * (size_t)ns + (size_t)k) * 2;
+
+                re -= lik[0] * ljk[0] + lik[1] * ljk[1];   /* L_ik conj(L_jk) */
+                im -= lik[1] * ljk[0] - lik[0] * ljk[1];
+            }
+            lij[0] = re / djj;
+            lij[1] = im / djj;
+        }
+    }
+    /* work = L^{-1}, lower triangular, by forward substitution on
+     * the unit vectors */
+    for (j = 0; j < ns; j++)
+        for (i = 0; i < ns; i++) {
+            double re = i == j ? 1.0 : 0.0, im = 0.0;
+            double *w = work + ((size_t)i * (size_t)ns + (size_t)j) * 2;
+
+            if (i < j) { w[0] = 0.0; w[1] = 0.0; continue; }
+            for (k = j; k < i; k++) {
+                const double *lik = a + ((size_t)i * (size_t)ns + (size_t)k) * 2;
+                const double *wkj = work + ((size_t)k * (size_t)ns + (size_t)j) * 2;
+
+                re -= lik[0] * wkj[0] - lik[1] * wkj[1];
+                im -= lik[0] * wkj[1] + lik[1] * wkj[0];
+            }
+            w[0] = re / a[((size_t)i * (size_t)ns + (size_t)i) * 2];
+            w[1] = im / a[((size_t)i * (size_t)ns + (size_t)i) * 2];
+        }
+    /* m = work^H work */
+    for (i = 0; i < ns; i++)
+        for (j = 0; j < ns; j++) {
+            double re = 0.0, im = 0.0;
+
+            for (k = (i > j ? i : j); k < ns; k++) {
+                const double *wki = work + ((size_t)k * (size_t)ns + (size_t)i) * 2;
+                const double *wkj = work + ((size_t)k * (size_t)ns + (size_t)j) * 2;
+
+                re += wki[0] * wkj[0] + wki[1] * wkj[1];   /* conj(w_ki) w_kj */
+                im += wki[0] * wkj[1] - wki[1] * wkj[0];
+            }
+            m[((size_t)i * (size_t)ns + (size_t)j) * 2]     = re;
+            m[((size_t)i * (size_t)ns + (size_t)j) * 2 + 1] = im;
+        }
+    return 0;
+}
+
+int64_t arraybeam_matrix(const arraybeam_plan *p, const double *csdm,
+                         const int32_t *cnt, const int *sub, int ns,
+                         double *m, double *w, char *mask, int *nlive)
+{
+    size_t  n2 = (size_t)p->n2, nss = (size_t)ns * (size_t)ns;
+    int64_t npair = 0;
+    int     a, b, k;
+
+    *nlive = ns;
+    for (a = 0; a < ns; a++)
+        for (b = 0; b < ns; b++) {
+            int  j = sub[a], l = sub[b];
+            char in = 0;
+
+            if (p->est == ARRAYBEAM_CAPON) in = 1;
+            else if (a != b && cnt[(size_t)j * n2 + (size_t)l] > 0) {
+                double d = hypot(p->xy[2 * j] - p->xy[2 * l],
+                                 p->xy[2 * j + 1] - p->xy[2 * l + 1]);
+                in = (char)(p->dmax <= 0.0 || d <= p->dmax);
+            }
+            mask[(size_t)a * (size_t)ns + (size_t)b] = in;
+            if (in && a < b) npair++;
+        }
+    if (p->est == ARRAYBEAM_BARTLETT && npair < 1) return 0;
+    for (k = 0; k < p->nk; k++) {
+        const double *ck = csdm + (size_t)k * n2 * n2 * 2;
+        double       *mk = m + (size_t)k * nss * 2;
+        double        den = 0.0, tr = 0.0, eps;
+
+        for (a = 0; a < ns; a++)
+            for (b = 0; b < ns; b++) {
+                const double *c = ck + ((size_t)sub[a] * n2 + (size_t)sub[b]) * 2;
+                double       *d = mk + ((size_t)a * (size_t)ns + (size_t)b) * 2;
+                char          in = mask[(size_t)a * (size_t)ns + (size_t)b];
+
+                d[0] = in ? c[0] : 0.0;
+                d[1] = in ? c[1] : 0.0;
+            }
+        if (p->est == ARRAYBEAM_BARTLETT) {
+            for (a = 0; a < ns; a++)
+                for (b = 0; b < ns; b++)
+                    if (mask[(size_t)a * (size_t)ns + (size_t)b])
+                        den += sqrt(ck[((size_t)sub[a] * n2 + (size_t)sub[a]) * 2] *
+                                    ck[((size_t)sub[b] * n2 + (size_t)sub[b]) * 2]);
+            w[k] = den > 0.0 ? 1.0 / den : 0.0;
+        } else {
+            double *work = malloc(nss * 2 * sizeof *work);
+            double *lw   = malloc(nss * 2 * sizeof *lw);
+
+            if (work == NULL || lw == NULL) { free(work); free(lw); return -2; }
+            for (a = 0; a < ns; a++) tr += mk[((size_t)a * (size_t)ns + (size_t)a) * 2];
+            eps = p->load * tr / (double)ns;
+            for (a = 0; a < ns; a++) mk[((size_t)a * (size_t)ns + (size_t)a) * 2] += eps;
+            memcpy(lw, mk, nss * 2 * sizeof *lw);
+            if (capon_inverse(ns, lw, mk, work) != 0) { free(work); free(lw); return -1; }
+            free(work);
+            free(lw);
+            w[k] = (tr + eps * ns) > 0.0 ? (double)ns / (tr + eps * ns) : 0.0;
+        }
+    }
+    return p->est == ARRAYBEAM_CAPON ? 1 : npair;
+}
+
+void arraybeam_peak(const arraybeam_plan *p, const float *pan, float *pk)
+{
+    double dp = 2.0 * p->pmax / (double)(p->np - 1), bpx, bpy, ap;
+    float  best = pan[0];
+    int    bi = 0, i;
+
+    for (i = 1; i < p->np * p->np; i++)
+        if (pan[i] > best) { best = pan[i]; bi = i; }
+    bpx = -p->pmax + (bi % p->np) * dp;
+    bpy = -p->pmax + (bi / p->np) * dp;
+    ap  = hypot(bpx, bpy);
+    pk[0] = (float)bpx;
+    pk[1] = (float)bpy;
+    pk[2] = ap > 0.0 ? (float)(1.0 / ap) : 0.0f;
+    pk[3] = 0.0f;
+    if (ap > 0.0) {
+        double baz = atan2(-bpx, -bpy) * 180.0 / M_PI;
+
+        if (baz < 0.0) baz += 360.0;
+        if (baz >= 360.0) baz -= 360.0;
+        pk[3] = (float)baz;
+    }
+    pk[4] = best;
+}
+
+/* ---- the cpu backend ---------------------------------------------------- */
+
 typedef struct {
-    double  *csdm;      /* [nk][n2][n2] re, im */
-    int32_t *cnt;       /* [n2][n2] windows both live */
-    double  *hc;        /* [n1] halfcomplex scratch */
-    double  *spec;      /* [n2][nk] re, im, one window */
-    char    *live;      /* [n2] one window */
-    int     *sub;       /* [n2] receivers of the subarray */
-    char    *pair;      /* [n2][n2] entering, over the subarray's indices */
-    double  *den;       /* [nk] bartlett denominator of the subarray */
-    double  *steer;     /* [nk][n2] re, im */
-    double  *chol;      /* [nk][n2][n2] re, im: capon's L per bin */
-    double  *trace;     /* [nk] capon's n / tr C_L per bin */
-    double  *yv;        /* [n2] re, im: capon's forward solve */
+    double   *csdm;     /* [nk][n2][n2] re, im */
+    int32_t  *cnt;      /* [n2][n2] */
+    double   *hc;       /* [n1] */
+    double   *spec;     /* [n2][nk] re, im, one window */
+    char     *live;     /* [n2] */
+    int      *sub;      /* [n2] */
+    double   *m;        /* [nk][ns][ns] re, im */
+    double   *w;        /* [nk] */
+    char     *mask;     /* [ns][ns] */
+    double   *steer;    /* [nk][ns] re, im */
     rfft_plan plan;
 } scratch;
 
 static void scratch_free(scratch *s)
 {
     free(s->csdm); free(s->cnt); free(s->hc); free(s->spec); free(s->live);
-    free(s->sub); free(s->pair); free(s->den); free(s->steer); free(s->chol);
-    free(s->trace); free(s->yv);
+    free(s->sub); free(s->m); free(s->w); free(s->mask); free(s->steer);
     if (s->plan != NULL) destroy_rfft_plan(s->plan);
 }
 
@@ -71,38 +296,28 @@ static int scratch_alloc(const arraybeam_plan *p, scratch *s)
     s->spec  = malloc(n2 * nk * 2 * sizeof *s->spec);
     s->live  = malloc(n2 * sizeof *s->live);
     s->sub   = malloc(n2 * sizeof *s->sub);
-    s->pair  = malloc(n2 * n2 * sizeof *s->pair);
-    s->den   = malloc(nk * sizeof *s->den);
+    s->m     = malloc(nk * n2 * n2 * 2 * sizeof *s->m);
+    s->w     = malloc(nk * sizeof *s->w);
+    s->mask  = malloc(n2 * n2 * sizeof *s->mask);
     s->steer = malloc(nk * n2 * 2 * sizeof *s->steer);
-    s->trace = malloc(nk * sizeof *s->trace);
-    s->yv    = malloc(n2 * 2 * sizeof *s->yv);
     s->plan  = make_rfft_plan((size_t)p->n1);
-    if (p->est == ARRAYBEAM_CAPON)
-        s->chol = malloc(nk * n2 * n2 * 2 * sizeof *s->chol);
     return (s->csdm == NULL || s->cnt == NULL || s->hc == NULL ||
             s->spec == NULL || s->live == NULL || s->sub == NULL ||
-            s->pair == NULL || s->den == NULL || s->steer == NULL ||
-            s->trace == NULL || s->yv == NULL || s->plan == NULL ||
-            (p->est == ARRAYBEAM_CAPON && s->chol == NULL)) ? -1 : 0;
+            s->m == NULL || s->w == NULL || s->mask == NULL ||
+            s->steer == NULL || s->plan == NULL) ? -1 : 0;
 }
 
-/* the band spectra of one window, whitened under the plan, and the
- * live flags; 0 on success */
+/* the band spectra of one window, whitened under the plan; 0 on success */
 static int window_spectra(const arraybeam_plan *p, scratch *s, int w)
 {
     const float *win = p->data + (int64_t)w * p->n2 * p->n1;
     int j, i, k;
 
+    arraybeam_live(p, w, s->live);
     for (j = 0; j < p->n2; j++) {
-        const float *tr  = win + (int64_t)j * p->n1;
-        double      *sp  = s->spec + (size_t)j * (size_t)p->nk * 2;
-        int          fin = 1, nz = 0;
+        const float *tr = win + (int64_t)j * p->n1;
+        double      *sp = s->spec + (size_t)j * (size_t)p->nk * 2;
 
-        for (i = 0; i < p->n1; i++) {
-            if (!isfinite((double)tr[i])) { fin = 0; break; }
-            if (tr[i] != 0.0f) nz = 1;
-        }
-        s->live[j] = (char)(fin && nz);
         if (!s->live[j]) {
             for (k = 0; k < 2 * p->nk; k++) sp[k] = 0.0;
             continue;
@@ -127,8 +342,7 @@ static int window_spectra(const arraybeam_plan *p, scratch *s, int w)
     return 0;
 }
 
-/* the CSDM of the group's windows wlo..whi-1, averaged over the
- * windows both receivers are live in; 0 on success */
+/* the CSDM of the group's windows wlo..whi-1; 0 on success */
 static int group_csdm(const arraybeam_plan *p, scratch *s, int wlo, int whi)
 {
     size_t n2 = (size_t)p->n2, nk = (size_t)p->nk;
@@ -145,13 +359,13 @@ static int group_csdm(const arraybeam_plan *p, scratch *s, int wlo, int whi)
             if (!s->live[j]) continue;
             for (l = 0; l < n2; l++) {
                 const double *sl = s->spec + l * nk * 2;
-                double       *c;
 
                 if (!s->live[l]) continue;
                 s->cnt[j * n2 + l]++;
                 for (k = 0; k < nk; k++) {
-                    c = s->csdm + (k * n2 * n2 + j * n2 + l) * 2;
-                    /* S_j S_l^* */
+                    double *c = s->csdm + (k * n2 * n2 + j * n2 + l) * 2;
+
+                    /* S_j conj(S_l) */
                     c[0] += sj[2 * k] * sl[2 * k]     + sj[2 * k + 1] * sl[2 * k + 1];
                     c[1] += sj[2 * k + 1] * sl[2 * k] - sj[2 * k] * sl[2 * k + 1];
                 }
@@ -173,195 +387,39 @@ static int group_csdm(const arraybeam_plan *p, scratch *s, int wlo, int whi)
     return 0;
 }
 
-/* the subarray of reference point r: every receiver, those within
- * the radius, or the k nearest (ties by index); returns its size */
-static int subarray(const arraybeam_plan *p, scratch *s, double rx, double ry)
+/* the beam at one steering (the phasors in steer, [nk][ns]): the
+ * quadratic form q_k = Re(e^H m_k e) over the subarray's matrix,
+ * w_k q_k under bartlett and w_k / q_k under capon, the mean over
+ * bins */
+static double beam_value(const arraybeam_plan *p, const scratch *s, int ns)
 {
-    int ns = 0, j;
-
-    if (p->radius > 0.0) {
-        for (j = 0; j < p->n2; j++) {
-            double dx = p->xy[2 * j] - rx, dy = p->xy[2 * j + 1] - ry;
-
-            if (hypot(dx, dy) <= p->radius) s->sub[ns++] = j;
-        }
-    } else if (p->knear > 0) {
-        /* selection by repeated minimum: n2 is small against np^2 nk */
-        char *taken = calloc((size_t)p->n2, 1);
-        int   want  = p->knear < p->n2 ? p->knear : p->n2, m;
-
-        if (taken == NULL) return -1;
-        for (m = 0; m < want; m++) {
-            int    best = -1;
-            double bd   = 0.0;
-
-            for (j = 0; j < p->n2; j++) {
-                double d;
-
-                if (taken[j]) continue;
-                d = hypot(p->xy[2 * j] - rx, p->xy[2 * j + 1] - ry);
-                if (best < 0 || d < bd) { best = j; bd = d; }
-            }
-            taken[best] = 1;
-            s->sub[ns++] = best;
-        }
-        free(taken);
-    } else {
-        for (j = 0; j < p->n2; j++) s->sub[ns++] = j;
-    }
-    return ns;
-}
-
-/* the entering pairs of the subarray (sub[0..ns-1]) in this group:
- * both live somewhere (cnt > 0) and within dmax; the bartlett
- * denominator per bin; returns the pair count, and nlive the
- * receivers live somewhere */
-static int64_t pairs_of(const arraybeam_plan *p, scratch *s, int ns, int *nlive)
-{
-    size_t  n2 = (size_t)p->n2;
-    int64_t npair = 0;
-    int     a, b, k;
-
-    *nlive = 0;
-    for (k = 0; k < p->nk; k++) s->den[k] = 0.0;
-    for (a = 0; a < ns; a++) {
-        int j = s->sub[a];
-
-        if (s->cnt[(size_t)j * n2 + (size_t)j] > 0) (*nlive)++;
-        for (b = 0; b < ns; b++) {
-            int    l  = s->sub[b];
-            char   in = 0;
-            double d;
-
-            if (a != b && s->cnt[(size_t)j * n2 + (size_t)l] > 0) {
-                d  = hypot(p->xy[2 * j] - p->xy[2 * l], p->xy[2 * j + 1] - p->xy[2 * l + 1]);
-                in = (char)(p->dmax <= 0.0 || d <= p->dmax);
-            }
-            s->pair[(size_t)a * n2 + (size_t)b] = in;
-            if (in && a < b) {
-                npair++;
-                for (k = 0; k < p->nk; k++) {
-                    const double *cj = s->csdm + ((size_t)k * n2 * n2 + (size_t)j * n2 + (size_t)j) * 2;
-                    const double *cl = s->csdm + ((size_t)k * n2 * n2 + (size_t)l * n2 + (size_t)l) * 2;
-
-                    s->den[k] += 2.0 * sqrt(cj[0] * cl[0]);
-                }
-            }
-        }
-    }
-    return npair;
-}
-
-/* capon's factor for the subarray: per bin, the loaded matrix over
- * the live receivers of the subarray (sub is compacted to them
- * first by the caller), its complex cholesky factor L in chol, and
- * n / tr C_L in trace; -1 when a pivot is not positive */
-static int capon_factor(const arraybeam_plan *p, scratch *s, int ns)
-{
-    size_t n2 = (size_t)p->n2;
-    int    k, i, j, m;
-
-    for (k = 0; k < p->nk; k++) {
-        double *L  = s->chol + (size_t)k * n2 * n2 * 2;
-        double  tr = 0.0, eps;
-
-        for (i = 0; i < ns; i++) {
-            int    ji = s->sub[i];
-            tr += s->csdm[((size_t)k * n2 * n2 + (size_t)ji * n2 + (size_t)ji) * 2];
-        }
-        eps = p->load * tr / (double)ns;
-        s->trace[k] = (tr + eps * ns) > 0.0 ? (double)ns / (tr + eps * ns) : 0.0;
-        /* L L^H = C_L, column by column */
-        for (j = 0; j < ns; j++) {
-            int    jj  = s->sub[j];
-            double djj = s->csdm[((size_t)k * n2 * n2 + (size_t)jj * n2 + (size_t)jj) * 2] + eps;
-
-            for (m = 0; m < j; m++) {
-                const double *ljm = L + ((size_t)j * n2 + (size_t)m) * 2;
-                djj -= ljm[0] * ljm[0] + ljm[1] * ljm[1];
-            }
-            if (!(djj > 0.0)) return -1;
-            djj = sqrt(djj);
-            L[((size_t)j * n2 + (size_t)j) * 2]     = djj;
-            L[((size_t)j * n2 + (size_t)j) * 2 + 1] = 0.0;
-            for (i = j + 1; i < ns; i++) {
-                int           ii = s->sub[i];
-                const double *a  = s->csdm + ((size_t)k * n2 * n2 + (size_t)ii * n2 + (size_t)jj) * 2;
-                double        re = a[0], im = a[1];
-                double       *lij = L + ((size_t)i * n2 + (size_t)j) * 2;
-
-                for (m = 0; m < j; m++) {
-                    const double *lim = L + ((size_t)i * n2 + (size_t)m) * 2;
-                    const double *ljm = L + ((size_t)j * n2 + (size_t)m) * 2;
-
-                    /* L_im conj(L_jm) */
-                    re -= lim[0] * ljm[0] + lim[1] * ljm[1];
-                    im -= lim[1] * ljm[0] - lim[0] * ljm[1];
-                }
-                lij[0] = re / djj;
-                lij[1] = im / djj;
-            }
-        }
-    }
-    return 0;
-}
-
-/* the beam at one steering: the phasors are in steer ([nk][ns]);
- * returns the panel value, the mean over bins */
-static double beam_value(const arraybeam_plan *p, scratch *s, int ns)
-{
-    size_t n2  = (size_t)p->n2;
+    size_t nss = (size_t)ns * (size_t)ns;
     double sum = 0.0;
     int    k, a, b;
 
     for (k = 0; k < p->nk; k++) {
-        const double *e = s->steer + (size_t)k * n2 * 2;
-        double        v = 0.0;
+        const double *e  = s->steer + (size_t)k * (size_t)ns * 2;
+        const double *mk = s->m + (size_t)k * nss * 2;
+        double        q  = 0.0;
 
-        if (p->est == ARRAYBEAM_BARTLETT) {
-            double num = 0.0;
+        if (!(s->w[k] != 0.0)) continue;
+        for (a = 0; a < ns; a++) {
+            double ear = e[2 * a], eai = e[2 * a + 1];
 
-            if (!(s->den[k] > 0.0)) continue;
-            for (a = 0; a < ns; a++) {
-                int    j   = s->sub[a];
-                double ear = e[2 * a], eai = e[2 * a + 1];
+            for (b = 0; b < ns; b++) {
+                const double *c = mk + ((size_t)a * (size_t)ns + (size_t)b) * 2;
+                double tr, ti;
 
-                for (b = a + 1; b < ns; b++) {
-                    int           l = s->sub[b];
-                    const double *c;
-                    double        tr, ti;
-
-                    if (!s->pair[(size_t)a * n2 + (size_t)b]) continue;
-                    c  = s->csdm + ((size_t)k * n2 * n2 + (size_t)j * n2 + (size_t)l) * 2;
-                    /* conj(e_a) C_jl e_b, twice its real part */
-                    tr = c[0] * e[2 * b] - c[1] * e[2 * b + 1];
-                    ti = c[0] * e[2 * b + 1] + c[1] * e[2 * b];
-                    num += 2.0 * (ear * tr + eai * ti);
-                }
+                if (!s->mask[(size_t)a * (size_t)ns + (size_t)b]) continue;
+                /* Re conj(e_a) m_ab e_b */
+                tr = c[0] * e[2 * b] - c[1] * e[2 * b + 1];
+                ti = c[0] * e[2 * b + 1] + c[1] * e[2 * b];
+                q += ear * tr + eai * ti;
             }
-            v = num / s->den[k];
-        } else {
-            const double *L  = s->chol + (size_t)k * n2 * n2 * 2;
-            double        q  = 0.0;
-            int           i, m;
-
-            /* y = L^{-1} e, then e^H C_L^{-1} e = |y|^2 */
-            for (i = 0; i < ns; i++) {
-                double re = e[2 * i], im = e[2 * i + 1];
-
-                for (m = 0; m < i; m++) {
-                    const double *lim = L + ((size_t)i * n2 + (size_t)m) * 2;
-
-                    re -= lim[0] * s->yv[2 * m] - lim[1] * s->yv[2 * m + 1];
-                    im -= lim[0] * s->yv[2 * m + 1] + lim[1] * s->yv[2 * m];
-                }
-                s->yv[2 * i]     = re / L[((size_t)i * n2 + (size_t)i) * 2];
-                s->yv[2 * i + 1] = im / L[((size_t)i * n2 + (size_t)i) * 2];
-                q += s->yv[2 * i] * s->yv[2 * i] + s->yv[2 * i + 1] * s->yv[2 * i + 1];
-            }
-            v = q > 0.0 ? s->trace[k] / q : 0.0;
         }
-        sum += v;
+        /* bartlett is the weighted form; capon its weighted reciprocal */
+        if (p->est == ARRAYBEAM_CAPON) sum += q > 0.0 ? s->w[k] / q : 0.0;
+        else                           sum += s->w[k] * q;
     }
     return sum / (double)p->nk;
 }
@@ -371,8 +429,7 @@ static double beam_value(const arraybeam_plan *p, scratch *s, int ns)
 static void steer_plane(const arraybeam_plan *p, scratch *s, int ns,
                         double rx, double ry, double px, double py)
 {
-    size_t n2 = (size_t)p->n2;
-    int    a, k;
+    int a, k;
 
     for (a = 0; a < ns; a++) {
         int    j   = s->sub[a];
@@ -382,7 +439,7 @@ static void steer_plane(const arraybeam_plan *p, scratch *s, int ns,
         double sr  = cos(ang),           si = sin(ang);
 
         for (k = 0; k < p->nk; k++) {
-            double *e = s->steer + ((size_t)k * n2 + (size_t)a) * 2;
+            double *e = s->steer + ((size_t)k * (size_t)ns + (size_t)a) * 2;
             double  t;
 
             e[0] = zr; e[1] = zi;
@@ -397,36 +454,20 @@ static void steer_plane(const arraybeam_plan *p, scratch *s, int ns,
 static void steer_point(const arraybeam_plan *p, scratch *s, int ns,
                         double sx, double sy)
 {
-    size_t n2 = (size_t)p->n2;
-    int    a, k;
+    int a, k;
 
     for (a = 0; a < ns; a++) {
         int    j = s->sub[a];
         double r = hypot(p->xy[2 * j] - sx, p->xy[2 * j + 1] - sy);
 
         for (k = 0; k < p->nk; k++) {
-            double *e   = s->steer + ((size_t)k * n2 + (size_t)a) * 2;
+            double *e   = s->steer + ((size_t)k * (size_t)ns + (size_t)a) * 2;
             double  f   = (double)(p->kmin + k) * p->df;
             double  ang = -2.0 * M_PI * f * r / p->cf[k];
 
             e[0] = cos(ang); e[1] = sin(ang);
         }
     }
-}
-
-/* the subarray compacted to the receivers live somewhere in the
- * group; the pair table and denominators are rebuilt after */
-static int compact_live(const arraybeam_plan *p, scratch *s, int ns)
-{
-    size_t n2 = (size_t)p->n2;
-    int    a, m = 0;
-
-    for (a = 0; a < ns; a++) {
-        int j = s->sub[a];
-
-        if (s->cnt[(size_t)j * n2 + (size_t)j] > 0) s->sub[m++] = j;
-    }
-    return m;
 }
 
 int arraybeam_cpu_run(const arraybeam_plan *p, float *panel, float *peaks,
@@ -454,18 +495,17 @@ int arraybeam_cpu_run(const arraybeam_plan *p, float *panel, float *peaks,
             double  rx = p->refxy[2 * r], ry = p->refxy[2 * r + 1];
             float  *pan = panel + ((int64_t)r * ng + g) * p->np * p->np;
             float  *pk  = peaks + ((int64_t)g * p->nref + r) * ARRAYBEAM_PEAK_N;
-            int     ns, nlive, bi = 0, i;
-            int64_t npair;
-            double  best = -INFINITY, bpx, bpy, ap;
+            int     ns, nlive = 0, i;
+            int64_t npair = 0;
 
-            ns = subarray(p, &s, rx, ry);
+            ns = arraybeam_subarray(p, s.cnt, rx, ry, s.sub);
             if (ns < 0) { snprintf(msg, msgn, "out of memory"); rc = -1; goto done; }
-            ns    = compact_live(p, &s, ns);
-            npair = pairs_of(p, &s, ns, &nlive);
             for (i = 0; i < ARRAYBEAM_PEAK_N; i++) pk[i] = 0.0f;
-            pk[5] = (float)nlive;
-            if (nlive < p->nmin || npair < 1 ||
-                (p->est == ARRAYBEAM_CAPON && capon_factor(p, &s, ns) != 0)) {
+            pk[5] = (float)ns;
+            if (ns >= p->nmin)
+                npair = arraybeam_matrix(p, s.csdm, s.cnt, s.sub, ns, s.m, s.w, s.mask, &nlive);
+            if (npair == -2) { snprintf(msg, msgn, "out of memory"); rc = -1; goto done; }
+            if (ns < p->nmin || npair < 1) {
                 memset(pan, 0, (size_t)p->np * (size_t)p->np * sizeof *pan);
                 (*nzero)++;
                 continue;
@@ -474,38 +514,24 @@ int arraybeam_cpu_run(const arraybeam_plan *p, float *panel, float *peaks,
                 double py = -p->pmax + iy * dp;
 
                 for (ix = 0; ix < p->np; ix++) {
-                    double px = -p->pmax + ix * dp, v;
+                    double px = -p->pmax + ix * dp;
 
                     steer_plane(p, &s, ns, rx, ry, px, py);
-                    v = beam_value(p, &s, ns);
-                    pan[(int64_t)iy * p->np + ix] = (float)v;
-                    if (v > best) { best = v; bi = iy * p->np + ix; }
+                    pan[(int64_t)iy * p->np + ix] = (float)beam_value(p, &s, ns);
                 }
             }
-            bpx = -p->pmax + (bi % p->np) * dp;
-            bpy = -p->pmax + (bi / p->np) * dp;
-            ap  = hypot(bpx, bpy);
-            pk[0] = (float)bpx;
-            pk[1] = (float)bpy;
-            pk[2] = ap > 0.0 ? (float)(1.0 / ap) : 0.0f;
-            if (ap > 0.0) {
-                double baz = atan2(-bpx, -bpy) * 180.0 / M_PI;
-
-                if (baz < 0.0) baz += 360.0;
-                if (baz >= 360.0) baz -= 360.0;
-                pk[3] = (float)baz;
-            }
-            pk[4] = (float)best;
+            arraybeam_peak(p, pan, pk);
         }
         if (srcmap != NULL) {
-            float *map = srcmap + (int64_t)g * p->sny * p->snx;
-            int    ns, nlive, sx, sy, j;
+            float  *map = srcmap + (int64_t)g * p->sny * p->snx;
+            int     ns, nlive = 0, sx, sy;
+            int64_t npair = 0;
 
-            /* the point-source beam is the whole array's */
-            for (j = 0; j < p->n2; j++) s.sub[j] = j;
-            ns = compact_live(p, &s, p->n2);
-            if (pairs_of(p, &s, ns, &nlive) < 1 || nlive < p->nmin ||
-                (p->est == ARRAYBEAM_CAPON && capon_factor(p, &s, ns) != 0)) {
+            ns = arraybeam_whole(p, s.cnt, s.sub);
+            if (ns >= p->nmin)
+                npair = arraybeam_matrix(p, s.csdm, s.cnt, s.sub, ns, s.m, s.w, s.mask, &nlive);
+            if (npair == -2) { snprintf(msg, msgn, "out of memory"); rc = -1; goto done; }
+            if (ns < p->nmin || npair < 1) {
                 memset(map, 0, (size_t)p->sny * (size_t)p->snx * sizeof *map);
                 continue;
             }

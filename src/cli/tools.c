@@ -108,6 +108,10 @@ static const gb_param params_arraybeam[] = {
       "the CSDM of one group, and the panels; the need is stated "
       "and refused when it exceeds mem=, rather than failing in "
       "malloc", NULL },
+    { "device",  "string", "auto",
+      "backend: auto runs the gpu when one is usable, else the cpu "
+      "with a stderr notice; cuda requires the gpu or refuses; cpu "
+      "forces the cpu path", NULL },
 };
 static const char desc_arraybeam[] =
     "Beams formed from the cross-spectral density matrix (CSDM) of the\n"
@@ -175,9 +179,15 @@ static const char desc_arraybeam[] =
     "y on axis 2 in metres, windows on axis 3. The whole input is held\n"
     "in memory, and the CSDM of one group is nk by n2 by n2 complex\n"
     "doubles; the need is stated against mem= first. Float data only;\n"
-    "run dd first for anything else.\n";
+    "run dd first for anything else.\n"
+    "\n"
+    "Backends (device=): the cuda backend does the transforms (cuFFT),\n"
+    "the CSDM accumulation and the steering sums over the grid on the\n"
+    "card, in double; the subarrays, the pair masks, capon's inverse and\n"
+    "the peaks are the host core both backends share. The agreement gate\n"
+    "holds the two to 1e-4 (B8).\n";
 static const char *const usage_arraybeam[] = {
-    "" GB_CLI_PREFIX "arraybeam recs=recs.rsf pmax=... [np=51] [fmin=0] [fmax=nyquist] [whiten=n] [stack=n] [est=bartlett] [load=0.01] [dmax=0] [refs=refs.rsf] [radius=0] [knear=0] [nmin=3] [peakout=peaks.rsf] [snx= sny= sox= soy= sdx= sdy= vel=|vels= srcout=map.rsf] in.rsf out.rsf",
+    "" GB_CLI_PREFIX "arraybeam recs=recs.rsf pmax=... [np=51] [fmin=0] [fmax=nyquist] [whiten=n] [stack=n] [est=bartlett] [load=0.01] [dmax=0] [refs=refs.rsf] [radius=0] [knear=0] [nmin=3] [peakout=peaks.rsf] [snx= sny= sox= soy= sdx= sdy= vel=|vels= srcout=map.rsf] [device=auto] in.rsf out.rsf",
     "" GB_CLI_PREFIX "arraybeam recs=recs.rsf pmax=5e-4 whiten=y stack=y peakout=peaks.rsf < win.rsf > beams.rsf",
 };
 static const gb_input inputs_arraybeam[] = {
@@ -564,7 +574,7 @@ const gb_tool gb_tools[] = {
       params_arraybeam, NP(params_arraybeam),
       inputs_arraybeam, NP(inputs_arraybeam),
       examples_arraybeam, NP(examples_arraybeam),
-      refs_arraybeam, NP(refs_arraybeam), 0, gb_tool_arraybeam, NULL },
+      refs_arraybeam, NP(refs_arraybeam), 0, gb_tool_arraybeam, "cpu,cuda" },
     { "ellipticity","Rayleigh-wave H/V from xcorr's rotated ZR, RZ, and ZZ blocks.",
       desc_ellipticity, usage_ellipticity, NP(usage_ellipticity),
       params_ellipticity, NP(params_ellipticity),

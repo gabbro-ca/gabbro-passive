@@ -118,6 +118,7 @@ int gb_tool_arraybeam(int argc, char **argv)
 {
     gb_args        a;
     gb_error       e;
+    gb_device      dev;
     gb_file       *in = NULL, *out = NULL, *pf = NULL, *sf = NULL;
     float         *data = NULL, *panel = NULL, *peaks = NULL, *srcmap = NULL;
     double        *xy = NULL, *refs = NULL, *vtab = NULL, *cf = NULL;
@@ -151,6 +152,8 @@ int gb_tool_arraybeam(int argc, char **argv)
         gbcli_free(&a);
         return rc;
     }
+
+    if (gbcli_device_select(&a, &dev) != 0) { rc = 1; goto done; }
 
     memset(&p, 0, sizeof p);
     rpath    = gbcli_str  (&a, "recs",    NULL);
@@ -389,7 +392,13 @@ int gb_tool_arraybeam(int argc, char **argv)
     }
     p.data = data;
 
-    k = arraybeam_cpu_run(&p, panel, peaks, srcmap, &nzero, msg, sizeof msg);
+#ifdef GB_WITH_CUDA
+    if (dev == GB_DEVICE_CUDA)
+        k = arraybeam_cuda_run(&p, panel, peaks, srcmap, &nzero, msg, sizeof msg);
+    else
+#endif
+        k = arraybeam_cpu_run(&p, panel, peaks, srcmap, &nzero, msg, sizeof msg);
+    (void)dev;
     if (k != 0) {
         rc = fail_msg(msg);
         goto done;

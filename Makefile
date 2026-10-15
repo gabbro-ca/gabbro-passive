@@ -225,14 +225,17 @@ test: all
 	@$(PYTHON) -B tests/test_arraybeam.py --build $(BUILD) --core $(CORE)
 	@$(PYTHON) -B tests/test_ci.py --core $(CORE)
 
-## A7 and H5, the cpu/gpu agreement gates (xcorr spec sect. 6, hvsr
-## spec sect. 3): the cuda build, then both suites against it, which
-## run the gate when a card is present and say out loud when they skip.
+## A7, H5 and B8, the cpu/gpu agreement gates (xcorr spec sect. 6,
+## hvsr spec sect. 3, array-beams spec sect. 4): the cuda build, then
+## the three suites against it, which run the gate when a card is
+## present and say out loud when they skip.
 agreement:
 	@$(MAKE) CORE=$(CORE) GB_WITH_CUDA=1 BUILD=build-cuda all
 	@$(PYTHON) -B tests/test_xcorr.py --build build-cuda --core $(CORE) \
 	    --require-cuda
 	@$(PYTHON) -B tests/test_hvsr.py --build build-cuda --core $(CORE) \
+	    --require-cuda
+	@$(PYTHON) -B tests/test_arraybeam.py --build build-cuda --core $(CORE) \
 	    --require-cuda
 
 ## the core's own tools, built in the core checkout and linked here so

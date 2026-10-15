@@ -20,7 +20,7 @@ name    = "arraybeam"
 summary = "Plane-wave and point-source beams from the cross-spectral matrix, whole-array and local."
 
 usage = [
-    "{gb}arraybeam recs=recs.rsf pmax=... [np=51] [fmin=0] [fmax=nyquist] [whiten=n] [stack=n] [est=bartlett] [load=0.01] [dmax=0] [refs=refs.rsf] [radius=0] [knear=0] [nmin=3] [peakout=peaks.rsf] [snx= sny= sox= soy= sdx= sdy= vel=|vels= srcout=map.rsf] in.rsf out.rsf",
+    "{gb}arraybeam recs=recs.rsf pmax=... [np=51] [fmin=0] [fmax=nyquist] [whiten=n] [stack=n] [est=bartlett] [load=0.01] [dmax=0] [refs=refs.rsf] [radius=0] [knear=0] [nmin=3] [peakout=peaks.rsf] [snx= sny= sox= soy= sdx= sdy= vel=|vels= srcout=map.rsf] [device=auto] in.rsf out.rsf",
     "{gb}arraybeam recs=recs.rsf pmax=5e-4 whiten=y stack=y peakout=peaks.rsf < win.rsf > beams.rsf",
 ]
 
@@ -91,6 +91,12 @@ y on axis 2 in metres, windows on axis 3. The whole input is held
 in memory, and the CSDM of one group is nk by n2 by n2 complex
 doubles; the need is stated against mem= first. Float data only;
 run dd first for anything else.
+
+Backends (device=): the cuda backend does the transforms (cuFFT),
+the CSDM accumulation and the steering sums over the grid on the
+card, in double; the subarrays, the pair masks, capon's inverse and
+the peaks are the host core both backends share. The agreement gate
+holds the two to 1e-4 (B8).
 """
 
 references = [
@@ -103,6 +109,9 @@ references = [
     "Gal, M., Reading, A. M., Ellingsen, S. P., Koper, K. D., Gibbons, S. J., and Nasholm, S. P., 2014, Improved implementation of the fk and Capon methods for array analysis of seismic noise: Geophysical Journal International, 198, 1045-1054, doi:10.1093/gji/ggu183.",
     "Cole, S. P., 1995, Passive seismic and drill-bit experiments using 2-D arrays: PhD thesis, Stanford University (SEP-86).",
 ]
+
+[device]
+kinds = ["cpu", "cuda"]
 
 [[input]]
 name   = "in.rsf"

@@ -18,11 +18,15 @@ live counts, the Bartlett and Capon beams, the peaks, the source
 map). The plane waves and point sources are delayed in the frequency
 domain, so the delays are exact. B1 also runs the core's gbbeamsteer
 when one is built beside the tests, and skips out loud otherwise.
-B8, the cpu/gpu agreement gate, waits on the cuda backend.
+B8 is the cpu/gpu agreement gate, run when the build carries the
+cuda backend and a card is visible, skipped out loud otherwise
+(--require-cuda makes the skip a failure, the agreement target's
+setting). Every anchor but B8 runs the tool with device=cpu.
 
     tests/test_arraybeam.py --build build --core <core checkout>
 '''
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -36,6 +40,7 @@ fails  = []
 skips  = []
 checks = 0
 TOL    = 1e-6
+AGREE  = 1e-4                   # cuda against cpu, spec sect. 4 B8
 
 
 def check(name, ok, detail=''):
@@ -65,6 +70,19 @@ class harness:
             if c.exists():
                 self.beamsteer = str(c)
                 break
+        ## what this build and this machine can do: cuda_built from
+        ## --describe, the card from a device=cuda run on a speck
+        d = subprocess.run([self.bin, '--describe'], capture_output=True,
+                           env=self.env, cwd=self.work)
+        self.cuda_built = json.loads(d.stdout)['device']['cuda_built']
+        self.card = False
+        if self.cuda_built:
+            xy = np.array([[0.0, 0.0], [100.0, 0.0], [0.0, 100.0]])
+            rp = self.xy('speck_recs.rsf', xy)
+            dp = self.write('speck_in.rsf', np.random.default_rng(0).standard_normal((1, 3, 64)), 0.01)
+            r = self.run([dp, f'recs={rp}', 'pmax=1e-3', 'np=3', 'out=speck_out.rsf',
+                          'device=cuda'], expect_fail=True)
+            self.card = r.returncode == 0
 
     def write(self, name, arr, d1=1.0):
         '''arr in numpy order, the last axis the fast one.'''
@@ -81,6 +99,10 @@ class harness:
         return self.write(name, np.asarray(pts, dtype='=f8'))
 
     def run(self, args, expect_fail=False, prog=None):
+        '''runs the tool; device=cpu unless the caller says which (the
+        core's beamsteer takes no device=).'''
+        if prog is None and not any(a.startswith('device=') for a in args):
+            args = args + ['device=cpu']
         p = subprocess.run([prog or self.bin] + args, capture_output=True,
                            env=self.env, cwd=self.work)
         if expect_fail:
@@ -592,6 +614,72 @@ def b7_pair_limit(h):
     check('B7 no pair: stderr', b'written as zeros' in r.stderr, r.stderr.decode())
 
 
+def b8_agreement(h):
+    '''B8: the cuda backend against the cpu on the B2, B3 and B4
+    shapes (whitened and not, stacked and per window, bartlett and
+    capon, local beams, a source map): every output to 1e-4.'''
+    if not (h.cuda_built and h.card):
+        why = 'not a cuda build' if not h.cuda_built else 'no card visible'
+        print(f'B8: skipped, {why}', file=sys.stderr)
+        skips.append('B8')
+        ## the device story's refusals still hold on this machine
+        rng = np.random.default_rng(10)
+        xy  = irregular(rng, 6, 1000.0)
+        rec = h.xy('b8_recs.rsf', xy)
+        din = h.write('b8_in.rsf', rng.standard_normal((2, 6, 64)), 0.01)
+        r = h.run([din, f'recs={rec}', 'pmax=1e-3', 'np=5', f'out={h.out()}', 'device=cuda'],
+                  expect_fail=True)
+        want = b'not a cuda build' if not h.cuda_built else b'no cuda device found'
+        check('device=cuda refuses and says why', r.returncode != 0 and want in r.stderr,
+              r.stderr.decode()[-120:])
+        r = h.run([din, f'recs={rec}', 'pmax=1e-3', 'np=5', f'out={h.out()}', 'device=auto'],
+                  expect_fail=True)
+        check('device=auto falls back to the cpu and says so once',
+              r.returncode == 0 and r.stderr.decode().count('device=cpu') == 1,
+              r.stderr.decode()[-120:])
+        return
+    rng  = np.random.default_rng(11)
+    n1, d1, n2, nw = 256, 0.01, 24, 8
+    xy   = irregular(rng, n2, 2000.0)
+    rec  = h.xy('b8_recs.rsf', xy)
+    rg   = np.linspace(-600, 600, 3)
+    RX, RY = np.meshgrid(rg, rg)
+    rf   = h.xy('b8_refs.rsf', np.stack([RX.ravel(), RY.ravel()], axis=1))
+    x0   = xy.mean(axis=0)
+    data = np.zeros((nw, n2, n1))
+    for w in range(nw):
+        data[w] = plane(xy, x0, (6e-4, -8e-4), ricker(n1, d1, 5.0, 0.6), d1) \
+                + 0.5 * point(xy, np.array([150.0, -200.0]), 800.0, ricker(n1, d1, 4.0, 0.4 + 0.05 * w), d1) \
+                + 0.05 * rng.standard_normal((n2, n1))
+    data[2, 3] = np.nan
+    data[5, 7] = 0.0
+    din = h.write('b8_in.rsf', data, d1)
+    cases = [
+        ['whiten=y', 'stack=y'],
+        ['whiten=n', 'stack=n'],
+        ['whiten=y', 'stack=y', 'est=capon', 'load=0.05'],
+        ['whiten=n', 'stack=y', 'dmax=900'],
+        ['whiten=y', 'stack=y', f'refs={rf}', 'radius=700', 'nmin=4'],
+        ['whiten=y', 'stack=n', 'snx=9', 'sny=9', 'sox=-800', 'soy=-800', 'sdx=200', 'sdy=200',
+         'vel=800', 'srcout=SRC'],
+    ]
+    for extra in cases:
+        got = {}
+        for dev in ('cpu', 'cuda'):
+            o, pk, so = h.out(), h.out('pk'), h.out('src')
+            args = [din, f'recs={rec}', 'pmax=2e-3', 'np=31', 'fmin=2', 'fmax=10',
+                    f'peakout={pk}', f'out={o}', f'device={dev}']
+            args += [a.replace('SRC', so) for a in extra]
+            h.run(args)
+            got[dev] = [h.read(o), h.read(pk)] + ([h.read(so)] if 'srcout=SRC' in extra else [])
+        for name, c, g in zip(('panel', 'peaks', 'map'), got['cpu'], got['cuda']):
+            scale = max(np.abs(c).max(), 1.0)
+            check(f'B8 {name} agrees, {" ".join(a for a in extra if "=" in a and "rsf" not in a)}',
+                  c.shape == g.shape and np.abs(c - g).max() <= AGREE * scale,
+                  f'max diff {np.abs(c - g).max()} of {scale}')
+    print('B8: ran on the card', file=sys.stderr)
+
+
 def refusals(h):
     rng  = np.random.default_rng(8)
     xy   = irregular(rng, 6, 1000.0)
@@ -640,6 +728,7 @@ def body(h):
     b5_local_beams(h)
     b6_hazard(h)
     b7_pair_limit(h)
+    b8_agreement(h)
     refusals(h)
     header(h)
     print(f'test_arraybeam: {checks} checks, {len(fails)} failed', file=sys.stderr)
@@ -650,12 +739,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--build', default='build')
     ap.add_argument('--core', default='build-core')
+    ap.add_argument('--require-cuda', action='store_true',
+                    help='a skipped B8 is a failure (the agreement gate)')
     args = ap.parse_args()
     work = Path(tempfile.mkdtemp(prefix='gb-arraybeam-'))
     try:
         rc = body(harness(args.build, args.core, work))
     finally:
         shutil.rmtree(work, ignore_errors=True)
+    if args.require_cuda and 'B8' in skips:
+        print('arraybeam anchors: --require-cuda but B8 skipped', file=sys.stderr)
+        return 1
     return rc
 
 

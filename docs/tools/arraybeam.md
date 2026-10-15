@@ -6,7 +6,7 @@
 Plane-wave and point-source beams from the cross-spectral matrix, whole-array and local.
 
 ```sh
-gbarraybeam recs=recs.rsf pmax=... [np=51] [fmin=0] [fmax=nyquist] [whiten=n] [stack=n] [est=bartlett] [load=0.01] [dmax=0] [refs=refs.rsf] [radius=0] [knear=0] [nmin=3] [peakout=peaks.rsf] [snx= sny= sox= soy= sdx= sdy= vel=|vels= srcout=map.rsf] in.rsf out.rsf
+gbarraybeam recs=recs.rsf pmax=... [np=51] [fmin=0] [fmax=nyquist] [whiten=n] [stack=n] [est=bartlett] [load=0.01] [dmax=0] [refs=refs.rsf] [radius=0] [knear=0] [nmin=3] [peakout=peaks.rsf] [snx= sny= sox= soy= sdx= sdy= vel=|vels= srcout=map.rsf] [device=auto] in.rsf out.rsf
 gbarraybeam recs=recs.rsf pmax=5e-4 whiten=y stack=y peakout=peaks.rsf < win.rsf > beams.rsf
 ```
 
@@ -77,6 +77,12 @@ in memory, and the CSDM of one group is nk by n2 by n2 complex
 doubles; the need is stated against mem= first. Float data only;
 run dd first for anything else.
 
+Backends (device=): the cuda backend does the transforms (cuFFT),
+the CSDM accumulation and the steering sums over the grid on the
+card, in double; the subarrays, the pair masks, capon's inverse and
+the peaks are the host core both backends share. The agreement gate
+holds the two to 1e-4 (B8).
+
 ## Inputs
 
 | input | count | format | meaning |
@@ -112,6 +118,7 @@ run dd first for anything else.
 | `vels=` | string | `-` | the phase-velocity law c(f): float, n1 = 2 (f in Hz, c in m/s), n2 = points, rising in f |
 | `srcout=` | string | `-` | where to write the source map: float, x on axis 1, y on axis 2, windows on axis 3 |
 | `mem=` | float | 70 percent of the memory limit | gigabytes of host memory the tool may hold: the input whole, the CSDM of one group, and the panels; the need is stated and refused when it exceeds mem=, rather than failing in malloc |
+| `device=` | string | auto | backend: auto runs the gpu when one is usable, else the cpu with a stderr notice; cuda requires the gpu or refuses; cpu forces the cpu path |
 
 ## Examples
 

@@ -61,6 +61,42 @@ typedef struct {
 /* the groups the plan beams: one under stack, else n3 */
 int arraybeam_ngroups(const arraybeam_plan *p);
 
+/* the shared host core, called by both backends (the device story:
+ * one numerical core). the CSDM of a group is [nk][n2][n2] re, im,
+ * averaged over the windows both receivers are live in; cnt is
+ * [n2][n2], those windows. */
+
+/* the live flags of window w: a trace with a NaN or Inf sample, or
+ * all zeros, is dead */
+void arraybeam_live(const arraybeam_plan *p, int w, char *live);
+
+/* the subarray of a reference point into sub ([n2]): every receiver,
+ * those within the radius, or the k nearest (ties by index); then
+ * compacted to the receivers live somewhere in the group (cnt_jj >
+ * 0); returns its size, -1 out of memory */
+int arraybeam_subarray(const arraybeam_plan *p, const int32_t *cnt,
+                       double rx, double ry, int *sub);
+int arraybeam_whole(const arraybeam_plan *p, const int32_t *cnt, int *sub);
+
+/* the matrix the beam is a quadratic form of, compacted to the
+ * subarray: [nk][ns][ns] re, im into m, with a weight per bin into
+ * w and the pair mask into mask ([ns][ns], 1 where a pair enters).
+ * bartlett: m is the CSDM over the entering pairs (autos and pairs
+ * past dmax zero), w is one over the pair normalisation; capon: m
+ * is the loaded matrix's inverse, w is n / tr C_L, mask is all one
+ * off nothing. with q_k = Re(e^H m_k e) at a steering e, the beam
+ * is the mean over bins of w_k q_k (bartlett) or w_k / q_k (capon).
+ * returns the entering pair count
+ * (0 when nothing enters), -1 when capon's factor fails, -2 out of
+ * memory; nlive the subarray's receivers */
+int64_t arraybeam_matrix(const arraybeam_plan *p, const double *csdm,
+                         const int32_t *cnt, const int *sub, int ns,
+                         double *m, double *w, char *mask, int *nlive);
+
+/* the peak row of a panel ([np][np], px fastest): px, py, vapp, baz,
+ * power; nlive is the caller's */
+void arraybeam_peak(const arraybeam_plan *p, const float *pan, float *pk);
+
 /* the whole chain on the cpu. panel is [nref][ngroups][np][np], px
  * fastest; peaks is [ngroups][nref][ARRAYBEAM_PEAK_N]; srcmap is
  * [ngroups][sny][snx] or NULL when the plan has no source grid.
@@ -69,6 +105,14 @@ int arraybeam_ngroups(const arraybeam_plan *p);
  * msg says why */
 int arraybeam_cpu_run(const arraybeam_plan *p, float *panel, float *peaks,
                       float *srcmap, int64_t *nzero, char *msg, size_t msgn);
+
+#ifdef GB_WITH_CUDA
+/* the same on the device: the spectra (cuFFT D2Z), the CSDM
+ * accumulation and the steering sums are the card's; the matrix,
+ * the subarrays and the peaks are the shared host core above */
+int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *peaks,
+                       float *srcmap, int64_t *nzero, char *msg, size_t msgn);
+#endif
 
 #ifdef __cplusplus
 }

@@ -1,11 +1,14 @@
 # Array beams from the cross-spectral matrix: spec, v1
 
-Updated 2026-10-15 01:12 MDT
+Updated 2026-10-15 11:20 MDT
 
 **Status: spec, written 2026-10-15 00:40 MDT, before any code
 here**, per the spec-before-code rule, with real data holding the
 veto; approved by the maintainer the same night ("Build it"), and
-the cpu tool, its anchors and manual landed in the same session. Sources:
+the cpu tool, its anchors and manual landed in the same session.
+*Amended 2026-10-15 11:20 MDT: the cuda backend is written
+(`arraybeam_cuda.cu`, sect. 5) and B8 gates it wherever a card is;
+it has not yet been compiled against a card by the author.* Sources:
 the core's `docs/tools/beamsteer.md` and ADR 0056 (the slowness
 convention), ADR 0068 (the placement), `docs/design/prompt-2026-10-14-array-beams.md`
 (the Kilauea use case), and the papers of sect. 7, each verified
@@ -40,7 +43,7 @@ array needs (the prompt, sect. 2):
    panels.
 
 ADR 0068 puts it here as a sibling of `xcorr` and `hvsr`, with a
-cpu backend as the reference and a cuda backend to follow (sect. 5);
+cpu backend as the reference and a cuda backend beside it (sect. 5);
 `beamsteer` is not changed. The relationship to `beamsteer` is an
 equation (sect. 2.4) and an anchor (B1), not a mode flag.
 
@@ -246,18 +249,30 @@ delayed in the frequency domain, so the delays are exact.
   numpy with the same pair set, and `dmax=` below the smallest
   separation leaves no entering pair, so the panel is zeros and
   stderr says so.
-- **B8, cpu/gpu agreement**, when the cuda backend lands: 1e-4,
-  the house gate.
+- **B8, cpu/gpu agreement.** The cuda backend against the cpu on
+  a 24-receiver, 8-window synthetic (a plane wave, a point source,
+  noise, a NaN trace and a zero trace) under six settings: whitened
+  and not, stacked and per window, Capon, `dmax=`, local beams, a
+  source map; panels, peaks and maps to 1e-4 of their largest value,
+  the house gate. Skipped out loud without a card; `make agreement`
+  makes the skip a failure.
 - **Refusals**: `recs=` and `pmax=` missing, `np=` even, `radius=`
   with `knear=`, `est=capon` with `dmax=`, a source grid without a
   velocity, `refs=` of the wrong shape.
 
 ## 5. Deferred
 
-- The cuda backend (`arraybeam_cuda.cu`): the shared plan in
-  `arraybeam.h` is written for it, the CSDM accumulation and the
-  steering sums being the card's work. It needs a card to be built
-  and gated, and none is at hand here.
+- The cuda backend is written, not deferred: `arraybeam_cuda.cu`
+  does the per-window transforms (cuFFT D2Z batched over
+  receivers), the band extraction and whitening, the CSDM
+  accumulation and normalisation, and the steering sums (one grid
+  point per thread, the phasors by `sincos` per receiver and bin)
+  on the card, all in double; the subarrays, the pair masks, Capon's
+  inverse and the peaks are the host core of `arraybeam_cpu.c` that
+  both backends call (`arraybeam_subarray`, `arraybeam_matrix`,
+  `arraybeam_peak`). The beam kernel reads the whole subarray matrix
+  per thread, so a tiled kernel is the first optimisation once the
+  Kilauea sizes are timed. One device (`cudaSetDevice(0)`).
 - Sub-grid refinement of the peak; a polar slowness grid (ADR 0056
   keeps Cartesian); amplitude-weighted (spreading-corrected)
   matched field; Capon under a pair-distance limit; MUSIC.

@@ -1,6 +1,6 @@
 # gabbro-passive
 
-Updated 2026-10-15 01:05 MDT
+Updated 2026-10-15 11:20 MDT
 
 The device-capable tools of gabbro's passive-seismic suite: the
 sibling package that holds what needs a card, with a cpu backend as
@@ -20,8 +20,8 @@ under [`docs/tools/`](docs/tools/index.md) and a spec under
   blocks (cpu; `docs/specs/xcorr-v1.md` sect. 8);
 - `arraybeam`, plane-wave and point-source beams from the
   cross-spectral matrix, Bartlett and Capon, whole-array and local
-  over subarrays, with a pair-distance limit (cpu, a cuda backend to
-  follow; `docs/specs/array-beams-v1.md`; the core's ADR 0068 on why
+  over subarrays, with a pair-distance limit (cpu and cuda;
+  `docs/specs/array-beams-v1.md`; the core's ADR 0068 on why
   it is a sibling of `gbbeamsteer` rather than a change to it).
 
 Three reproducible flows under [`examples/`](examples/README.md)
