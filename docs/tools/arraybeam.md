@@ -81,9 +81,9 @@ Backends (device=): the cuda backend does the transforms, the CSDM
 and the steering sums on the card, in double; the agreement gate
 holds it to the cpu at 1e-4 (B8).
 
-Progress: one updating stderr line when stderr is a terminal (beams
-done, time elapsed, time left), lines under verbose=y, nothing when
-stderr is redirected.
+Progress: an updating stderr line on a terminal (beams done, within
+a beam too, time elapsed and left), lines under verbose=y, nothing
+when stderr is redirected.
 
 ## Inputs
 

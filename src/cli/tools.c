@@ -185,9 +185,9 @@ static const char desc_arraybeam[] =
     "and the steering sums on the card, in double; the agreement gate\n"
     "holds it to the cpu at 1e-4 (B8).\n"
     "\n"
-    "Progress: one updating stderr line when stderr is a terminal (beams\n"
-    "done, time elapsed, time left), lines under verbose=y, nothing when\n"
-    "stderr is redirected.\n";
+    "Progress: an updating stderr line on a terminal (beams done, within\n"
+    "a beam too, time elapsed and left), lines under verbose=y, nothing\n"
+    "when stderr is redirected.\n";
 static const char *const usage_arraybeam[] = {
     "" GB_CLI_PREFIX "arraybeam recs=recs.rsf pmax=... [np=51] [fmin=0] [fmax=nyquist] [whiten=n] [stack=n] [est=bartlett] [load=0.01] [dmax=0] [refs=refs.rsf] [radius=0] [knear=0] [nmin=3] [peakout=peaks.rsf] [snx= sny= sox= soy= sdx= sdy= vel=|vels= srcout=map.rsf] [device=auto] in.rsf out.rsf",
     "" GB_CLI_PREFIX "arraybeam recs=recs.rsf pmax=5e-4 whiten=y stack=y peakout=peaks.rsf < win.rsf > beams.rsf",

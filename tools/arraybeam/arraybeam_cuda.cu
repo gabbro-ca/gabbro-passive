@@ -127,17 +127,20 @@ __global__ void norm_kernel(double *__restrict__ csdm, const int *__restrict__ c
  * matrix is read from global memory, every thread of a warp at the
  * same address, which the cache broadcasts. m is zero off the
  * entering pairs, so no mask is read. qk is a per-thread scratch of
- * nk doubles in global memory ([ng][nk]). */
-#define TILE 8
+ * nk doubles in global memory ([ng][nk]). the launch covers the grid
+ * points g0 to ng - 1, so a beam runs in chunks that report progress
+ * between them. */
+#define TILE       8
+#define CHUNK_ROWS 2        /* grid rows per launch, for the progress line */
 
 __global__ void beam_kernel(const double *__restrict__ m, const double *__restrict__ w,
                             const double *__restrict__ dx, const double *__restrict__ dist,
                             const double *__restrict__ cf, double *__restrict__ qk,
                             double *__restrict__ val, int ns, int nk, int kmin,
                             double df, int np, double pmax, int plane, int recur,
-                            int capon, long long ng)
+                            int capon, long long g0, long long ng)
 {
-    long long g = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    long long g = g0 + (long long)blockIdx.x * blockDim.x + threadIdx.x;
     double    px = 0.0, py = 0.0, dp = 2.0 * pmax / (double)(np - 1), sum = 0.0;
     double   *q;
     int       k, ta, tb, i, j;
@@ -377,10 +380,20 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
             CK(cudaMemcpy(dm, m, (size_t)nk * ns * ns * 2 * sizeof *dm, cudaMemcpyHostToDevice));
             CK(cudaMemcpy(dw, w, (size_t)nk * sizeof *dw, cudaMemcpyHostToDevice));
             CK(cudaMemcpy(ddx, dx, (size_t)ns * 2 * sizeof *ddx, cudaMemcpyHostToDevice));
-            beam_kernel<<<(unsigned)((npts + THREADS - 1) / THREADS), THREADS>>>(
-                dm, dw, ddx, ddist, dcf, dqk, dval, ns, nk, p->kmin, p->df, np,
-                p->pmax, 1, 1, p->est == ARRAYBEAM_CAPON, npts);
-            CK(cudaGetLastError());
+            /* a few rows of the grid per launch, so the progress line
+             * moves within a beam; a launch is microseconds */
+            for (s = 0; s < npts; s += (long long)CHUNK_ROWS * np) {
+                long long hi = s + (long long)CHUNK_ROWS * np < npts ? s + (long long)CHUNK_ROWS * np : npts;
+
+                beam_kernel<<<(unsigned)((hi - s + THREADS - 1) / THREADS), THREADS>>>(
+                    dm, dw, ddx, ddist, dcf, dqk, dval, ns, nk, p->kmin, p->df, np,
+                    p->pmax, 1, 1, p->est == ARRAYBEAM_CAPON, s, hi);
+                CK(cudaGetLastError());
+                if (hi < npts) {
+                    CK(cudaDeviceSynchronize());
+                    arraybeam_progress(p, (double)done + (double)hi / (double)npts, total);
+                }
+            }
             CK(cudaMemcpy(val, dval, (size_t)npts * sizeof *val, cudaMemcpyDeviceToHost));
             for (s = 0; s < npts; s++) pan[s] = (float)val[s];
             arraybeam_peak(p, pan, pk);
@@ -410,10 +423,18 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
             CK(cudaMemcpy(dm, m, (size_t)nk * ns * ns * 2 * sizeof *dm, cudaMemcpyHostToDevice));
             CK(cudaMemcpy(dw, w, (size_t)nk * sizeof *dw, cudaMemcpyHostToDevice));
             CK(cudaMemcpy(ddist, dist, (size_t)nsrc * ns * sizeof *ddist, cudaMemcpyHostToDevice));
-            beam_kernel<<<(unsigned)((nsrc + THREADS - 1) / THREADS), THREADS>>>(
-                dm, dw, ddx, ddist, dcf, dqk, dval, ns, nk, p->kmin, p->df, np,
-                p->pmax, 0, recur_src, p->est == ARRAYBEAM_CAPON, nsrc);
-            CK(cudaGetLastError());
+            for (s = 0; s < nsrc; s += (long long)CHUNK_ROWS * p->snx) {
+                long long hi = s + (long long)CHUNK_ROWS * p->snx < nsrc ? s + (long long)CHUNK_ROWS * p->snx : nsrc;
+
+                beam_kernel<<<(unsigned)((hi - s + THREADS - 1) / THREADS), THREADS>>>(
+                    dm, dw, ddx, ddist, dcf, dqk, dval, ns, nk, p->kmin, p->df, np,
+                    p->pmax, 0, recur_src, p->est == ARRAYBEAM_CAPON, s, hi);
+                CK(cudaGetLastError());
+                if (hi < nsrc) {
+                    CK(cudaDeviceSynchronize());
+                    arraybeam_progress(p, (double)done + (double)hi / (double)nsrc, total);
+                }
+            }
             CK(cudaMemcpy(val, dval, (size_t)nsrc * sizeof *val, cudaMemcpyDeviceToHost));
             for (s = 0; s < nsrc; s++) map[s] = (float)val[s];
             arraybeam_progress(p, (double)++done, total);
