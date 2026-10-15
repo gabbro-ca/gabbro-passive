@@ -111,37 +111,37 @@ __global__ void norm_kernel(double *__restrict__ csdm, const int *__restrict__ c
     csdm[idx * 2 + 1] /= n;
 }
 
-/* one grid point per thread: the quadratic form q_k = Re(e^H m_k e)
- * over the subarray at every bin, w_k q_k (bartlett) or w_k / q_k
- * (capon) averaged over bins, into val[g]. the steering is the
- * plane wave e_a = exp(-2 pi i f_k tau_a) with tau_a = p . dx_a and
- * dx the subarray's offsets from the reference point (plane = 1), or
- * the point source with tau_a = r[g][a] / c_k (plane = 0, dist the
+/* the quadratic form q_k = Re(e^H m_k e) over the subarray at every
+ * bin, for a chunk of grid points. the steering is the plane wave
+ * e_a = exp(-2 pi i f_k tau_a) with tau_a = p . dx_a and dx the
+ * subarray's offsets from the reference point (plane = 1), or the
+ * point source with tau_a = r[g][a] / c_k (plane = 0, dist the
  * distances [g][ns]).
  *
- * the receivers are taken TILE at a time on each side of the form:
- * the tile's phasors live in registers and, when the phase is linear
- * in the bin (a plane wave, or a point source under one c), step by
- * one complex multiply per bin instead of a sincos, so the sincos
- * count per grid point falls from ns^2 nk to 2 ns^2 / TILE. the
- * matrix is read from global memory, every thread of a warp at the
- * same address, which the cache broadcasts. m is zero off the
- * entering pairs, so no mask is read.
- *
- * one thread per (grid point, a-tile): the thread takes its tile of
- * receivers on the left of the form against every tile on the
- * right, and writes its nk partial forms to qk ([chunk][nta][nk]);
- * reduce_kernel sums the tiles, weights, and averages over bins. the
- * tiles are the parallelism a 51 by 51 grid lacks on its own (2601
- * threads would use a tenth of a V100); the launch covers the grid
- * points g0 to ng - 1 and the chunk of rows reports progress. */
+ * a block is 256 grid points (threadIdx.x) and one tile of TILE
+ * receivers on the left of the form (blockIdx.y); it walks the
+ * tiles on the right and the bins KB at a time, staging each
+ * KB by TILE by TILE piece of the matrix in shared memory once for
+ * all 256 points, which is what keeps the matrix traffic at one
+ * read per block rather than one per grid point (the first kernel
+ * streamed 2.6 GB per grid point at Kilauea size and ran at the
+ * memory bound, 55 s a beam, however many threads it had). the
+ * tile's phasors live in registers and, when the phase is linear in
+ * the bin (a plane wave, or a point source under one c), step by one
+ * complex multiply per bin; a c(f) table keeps the per-bin sincos.
+ * each thread writes its left tile's partial forms to qk
+ * ([nta][chunk][nk]); reduce_kernel sums the tiles, weights, and
+ * averages over bins. m is zero off the entering pairs, so no mask
+ * is read. the launch covers the grid points g0 to ng - 1. */
 #define TILE 8
+#define KB   16
 
 __global__ void reduce_kernel(const double *__restrict__ qk, const double *__restrict__ w,
                               double *__restrict__ val, int nta, int nk, int capon,
                               long long g0, long long ng)
 {
     long long g = g0 + (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    long long nchunk = ng - g0;
     double    sum = 0.0;
     int       k, t;
 
@@ -149,7 +149,7 @@ __global__ void reduce_kernel(const double *__restrict__ qk, const double *__res
     for (k = 0; k < nk; k++) {
         double q = 0.0;
 
-        for (t = 0; t < nta; t++) q += qk[((g - g0) * nta + t) * nk + k];
+        for (t = 0; t < nta; t++) q += qk[((long long)t * nchunk + (g - g0)) * nk + k];
         if (capon) sum += q > 0.0 ? w[k] / q : 0.0;
         else       sum += w[k] * q;
     }
@@ -162,35 +162,55 @@ __global__ void beam_kernel(const double *__restrict__ m, const double *__restri
                             int ns, int nk, int kmin, double df, int np, double pmax,
                             int plane, int recur, long long g0, long long ng)
 {
-    long long t   = (long long)blockIdx.x * blockDim.x + threadIdx.x;
-    int       nta = (ns + TILE - 1) / TILE;
-    long long g   = g0 + t / nta;
-    int       ta  = (int)(t % nta) * TILE;
-    double    px = 0.0, py = 0.0, dp = 2.0 * pmax / (double)(np - 1);
-    double   *q;
-    int       k, tb, i, j;
+    __shared__ double tile[KB][TILE][TILE][2];
+    long long g      = g0 + (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    long long nchunk = ng - g0;
+    int       ta     = (int)blockIdx.y * TILE;
+    int       active = g < ng;
+    double    px = 0.0, py = 0.0, dp = 2.0 * pmax / (double)(np - 1), c0;
+    double    taua[TILE], ea0r[TILE], ea0i[TILE], sar[TILE], sai[TILE];
+    double   *q = qk + ((long long)blockIdx.y * nchunk + (active ? g - g0 : 0)) * nk;
+    int       k0, kk, tb, i, j, idx;
 
-    if (g >= ng) return;
-    q = qk + t * nk;
-    for (k = 0; k < nk; k++) q[k] = 0.0;
-    if (plane) {
+    c0 = plane ? 1.0 : cf[0];
+    if (active && plane) {
         px = -pmax + (double)(g % np) * dp;
         py = -pmax + (double)(g / np) * dp;
     }
-    {
-        double taua[TILE];
+    for (i = 0; i < TILE; i++) {
+        int a = ta + i;
 
-        for (i = 0; i < TILE; i++) {
-            int a = ta + i;
+        taua[i] = (active && a < ns) ? (plane ? px * dx[2 * a] + py * dx[2 * a + 1]
+                                             : dist[g * ns + a]) : 0.0;
+    }
+    for (k0 = 0; k0 < nk; k0 += KB) {
+        int    kb = nk - k0 < KB ? nk - k0 : KB;
+        double acc[KB];
 
-            taua[i] = a < ns ? (plane ? px * dx[2 * a] + py * dx[2 * a + 1]
-                                      : dist[g * ns + a]) : 0.0;
-        }
+        for (kk = 0; kk < KB; kk++) acc[kk] = 0.0;
+        if (recur)
+            for (i = 0; i < TILE; i++) {
+                double ang = -2.0 * AB_PI * df * taua[i] / c0;
+
+                sincos(ang * (kmin + k0), &ea0i[i], &ea0r[i]);
+                sincos(ang,               &sai[i],  &sar[i]);
+            }
         for (tb = 0; tb < ns; tb += TILE) {
             double taub[TILE];
-            double ear[TILE], eai[TILE], sar[TILE], sai[TILE];
-            double ebr[TILE], ebi[TILE], sbr[TILE], sbi[TILE];
+            double ear[TILE], eai[TILE], ebr[TILE], ebi[TILE], sbr[TILE], sbi[TILE];
 
+            /* the piece of the matrix every thread of the block uses */
+            __syncthreads();
+            for (idx = (int)threadIdx.x; idx < kb * TILE * TILE; idx += (int)blockDim.x) {
+                int kq = idx / (TILE * TILE), ii = (idx / TILE) % TILE, jj = idx % TILE;
+                int a = ta + ii, b = tb + jj;
+                const double *c = m + (((size_t)(k0 + kq) * ns + a) * ns + b) * 2;
+
+                tile[kq][ii][jj][0] = (a < ns && b < ns) ? c[0] : 0.0;
+                tile[kq][ii][jj][1] = (a < ns && b < ns) ? c[1] : 0.0;
+            }
+            __syncthreads();
+            if (!active) continue;
             for (j = 0; j < TILE; j++) {
                 int b = tb + j;
 
@@ -198,56 +218,40 @@ __global__ void beam_kernel(const double *__restrict__ m, const double *__restri
                                           : dist[g * ns + b]) : 0.0;
             }
             if (recur) {
-                /* the phasor at the first bin and its step per bin;
-                 * under a point source at one c the delay is the
-                 * distance over it */
-                double c0 = plane ? 1.0 : cf[0];
-
-                for (i = 0; i < TILE; i++) {
-                    double ang = -2.0 * AB_PI * df * taua[i] / c0;
-
-                    sincos(ang * kmin, &eai[i], &ear[i]);
-                    sincos(ang,        &sai[i], &sar[i]);
-                }
+                for (i = 0; i < TILE; i++) { ear[i] = ea0r[i]; eai[i] = ea0i[i]; }
                 for (j = 0; j < TILE; j++) {
                     double ang = -2.0 * AB_PI * df * taub[j] / c0;
 
-                    sincos(ang * kmin, &ebi[j], &ebr[j]);
-                    sincos(ang,        &sbi[j], &sbr[j]);
+                    sincos(ang * (kmin + k0), &ebi[j], &ebr[j]);
+                    sincos(ang,               &sbi[j], &sbr[j]);
                 }
             }
-            for (k = 0; k < nk; k++) {
-                const double *mk = m + (size_t)k * ns * ns * 2;
-                double        acc = 0.0;
-
+            for (kk = 0; kk < kb; kk++) {
                 if (!recur) {
-                    double f = (double)(kmin + k) * df;
+                    double f = (double)(kmin + k0 + kk) * df;
 
                     for (i = 0; i < TILE; i++)
-                        sincos(-2.0 * AB_PI * f * taua[i] / cf[k], &eai[i], &ear[i]);
+                        sincos(-2.0 * AB_PI * f * taua[i] / cf[k0 + kk], &eai[i], &ear[i]);
                     for (j = 0; j < TILE; j++)
-                        sincos(-2.0 * AB_PI * f * taub[j] / cf[k], &ebi[j], &ebr[j]);
+                        sincos(-2.0 * AB_PI * f * taub[j] / cf[k0 + kk], &ebi[j], &ebr[j]);
                 }
-                if (w[k] != 0.0) {
+                if (w[k0 + kk] != 0.0) {
+                    double a2 = 0.0;
+
                     for (i = 0; i < TILE; i++) {
-                        int    a  = ta + i;
                         double qr = 0.0, qi = 0.0;
 
-                        if (a >= ns) break;
                         for (j = 0; j < TILE; j++) {
-                            int           b = tb + j;
-                            const double *c;
+                            double cr = tile[kk][i][j][0], ci = tile[kk][i][j][1];
 
-                            if (b >= ns) break;
-                            c = mk + ((size_t)a * ns + b) * 2;
                             /* m_ab e_b */
-                            qr += c[0] * ebr[j] - c[1] * ebi[j];
-                            qi += c[0] * ebi[j] + c[1] * ebr[j];
+                            qr += cr * ebr[j] - ci * ebi[j];
+                            qi += cr * ebi[j] + ci * ebr[j];
                         }
                         /* Re conj(e_a) (m e)_a */
-                        acc += ear[i] * qr + eai[i] * qi;
+                        a2 += ear[i] * qr + eai[i] * qi;
                     }
-                    q[k] += acc;
+                    acc[kk] += a2;
                 }
                 if (recur) {
                     for (i = 0; i < TILE; i++) {
@@ -265,6 +269,8 @@ __global__ void beam_kernel(const double *__restrict__ m, const double *__restri
                 }
             }
         }
+        if (active)
+            for (kk = 0; kk < kb; kk++) q[k0 + kk] = acc[kk];
     }
 }
 
@@ -335,7 +341,7 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
             if (p->cf[i] != p->cf[0]) recur_src = 0;
     }
 
-    /* the chunk of rows per launch: enough (grid point, a-tile)
+    /* the chunk of rows per launch: enough (grid point, left tile)
      * threads to fill a card, about 2^18, and the partial-form
      * scratch sized to it */
     {
@@ -412,10 +418,10 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
             CK(cudaMemcpy(dw, w, (size_t)nk * sizeof *dw, cudaMemcpyHostToDevice));
             CK(cudaMemcpy(ddx, dx, (size_t)ns * 2 * sizeof *ddx, cudaMemcpyHostToDevice));
             for (s = 0; s < npts; s += (long long)chunk * np) {
-                long long hi  = s + (long long)chunk * np < npts ? s + (long long)chunk * np : npts;
-                long long nth = (hi - s) * ((ns + TILE - 1) / TILE);
+                long long hi = s + (long long)chunk * np < npts ? s + (long long)chunk * np : npts;
+                dim3      grid((unsigned)((hi - s + THREADS - 1) / THREADS), (unsigned)((ns + TILE - 1) / TILE));
 
-                beam_kernel<<<(unsigned)((nth + THREADS - 1) / THREADS), THREADS>>>(
+                beam_kernel<<<grid, THREADS>>>(
                     dm, dw, ddx, ddist, dcf, dqk, ns, nk, p->kmin, p->df, np,
                     p->pmax, 1, 1, s, hi);
                 CK(cudaGetLastError());
@@ -457,10 +463,10 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
             CK(cudaMemcpy(dw, w, (size_t)nk * sizeof *dw, cudaMemcpyHostToDevice));
             CK(cudaMemcpy(ddist, dist, (size_t)nsrc * ns * sizeof *ddist, cudaMemcpyHostToDevice));
             for (s = 0; s < nsrc; s += (long long)chunk * p->snx) {
-                long long hi  = s + (long long)chunk * p->snx < nsrc ? s + (long long)chunk * p->snx : nsrc;
-                long long nth = (hi - s) * ((ns + TILE - 1) / TILE);
+                long long hi = s + (long long)chunk * p->snx < nsrc ? s + (long long)chunk * p->snx : nsrc;
+                dim3      grid((unsigned)((hi - s + THREADS - 1) / THREADS), (unsigned)((ns + TILE - 1) / TILE));
 
-                beam_kernel<<<(unsigned)((nth + THREADS - 1) / THREADS), THREADS>>>(
+                beam_kernel<<<grid, THREADS>>>(
                     dm, dw, ddx, ddist, dcf, dqk, ns, nk, p->kmin, p->df, np,
                     p->pmax, 0, recur_src, s, hi);
                 CK(cudaGetLastError());

@@ -1,6 +1,6 @@
 # Array beams from the cross-spectral matrix: spec, v1
 
-Updated 2026-10-15 11:45 MDT
+Updated 2026-10-15 12:00 MDT
 
 **Status: spec, written 2026-10-15 00:40 MDT, before any code
 here**, per the spec-before-code rule, with real data holding the
@@ -283,8 +283,12 @@ delayed in the frequency domain, so the delays are exact.
   kernel, so a 51 by 51 grid over 1812 receivers runs some 590,000
   threads rather than 2601 (amended 11:45 MDT, after the first
   timing on a V100: 53 s per whole-array window with one thread per
-  grid point, against about 35 min on one cpu core). The matrix is
-  read from global memory, every thread of a warp at one address. Capon's
+  grid point, against about 35 min on one cpu core; the same 57 s
+  with the tiles, so the bound was memory: every grid point streamed
+  the 2.6 GB matrix). Each 8 by 8 by 16-bin piece of the matrix is
+  therefore staged in shared memory once per block of 256 grid
+  points (amended 12:00 MDT), one read per block rather than one per
+  grid point. Capon's
   inverse stays on the host, $n_s^3$ per bin: a device solve is the
   next step if whole-array Capon at Kilauea size is wanted. One
   device (`cudaSetDevice(0)`).
