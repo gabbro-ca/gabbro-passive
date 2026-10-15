@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "pocketfft/pocketfft.h"
 #include "arraybeam.h"
@@ -235,6 +236,28 @@ int64_t arraybeam_matrix(const arraybeam_plan *p, const double *csdm,
         }
     }
     return p->est == ARRAYBEAM_CAPON ? 1 : npair;
+}
+
+void arraybeam_progress(const arraybeam_plan *p, double done, int64_t total)
+{
+    static double t0 = -1.0, last = -1.0;
+    struct timespec ts;
+    double now, left;
+    int    whole = fabs(done - floor(done + 0.5)) < 1e-9;
+
+    if (p->progress == 0) return;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    now = (double)ts.tv_sec + 1e-9 * (double)ts.tv_nsec;
+    if (t0 < 0.0 || done == 0.0) { t0 = now; last = -1.0; }
+    /* a fraction of a beam is reported at most once a second, a
+     * whole beam always */
+    if (!whole && last >= 0.0 && now - last < 1.0) return;
+    last = now;
+    left = done > 0.0 ? (now - t0) * ((double)total - done) / done : 0.0;
+    fprintf(stderr, "%sarraybeam: %.*f of %lld beams, %.0f s elapsed, about %.0f s left%s",
+            p->progress == 2 ? "\r" : "", whole ? 0 : 2, done, (long long)total,
+            now - t0, left, p->progress == 2 ? (done >= (double)total ? "\n" : "") : "\n");
+    fflush(stderr);
 }
 
 void arraybeam_peak(const arraybeam_plan *p, const float *pan, float *pk)
@@ -477,7 +500,10 @@ int arraybeam_cpu_run(const arraybeam_plan *p, float *panel, float *peaks,
     int     ng = arraybeam_ngroups(p), g, r, ix, iy, rc = 0;
     double  dp = 2.0 * p->pmax / (double)(p->np - 1);
 
+    int64_t total = (int64_t)ng * (p->nref + (srcmap != NULL)), done = 0;
+
     *nzero = 0;
+    arraybeam_progress(p, 0.0, total);
     if (scratch_alloc(p, &s) != 0) {
         snprintf(msg, msgn, "out of memory");
         scratch_free(&s);
@@ -519,8 +545,11 @@ int arraybeam_cpu_run(const arraybeam_plan *p, float *panel, float *peaks,
                     steer_plane(p, &s, ns, rx, ry, px, py);
                     pan[(int64_t)iy * p->np + ix] = (float)beam_value(p, &s, ns);
                 }
+                if (iy + 1 < p->np)
+                    arraybeam_progress(p, (double)done + (double)(iy + 1) / p->np, total);
             }
             arraybeam_peak(p, pan, pk);
+            arraybeam_progress(p, (double)++done, total);
         }
         if (srcmap != NULL) {
             float  *map = srcmap + (int64_t)g * p->sny * p->snx;
@@ -540,6 +569,7 @@ int arraybeam_cpu_run(const arraybeam_plan *p, float *panel, float *peaks,
                     steer_point(p, &s, ns, p->sox + sx * p->sdx, p->soy + sy * p->sdy);
                     map[(int64_t)sy * p->snx + sx] = (float)beam_value(p, &s, ns);
                 }
+            arraybeam_progress(p, (double)++done, total);
         }
     }
 done:

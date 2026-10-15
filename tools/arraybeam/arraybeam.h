@@ -54,6 +54,7 @@ typedef struct {
     double        sox, soy; /* [m] its origin */
     double        sdx, sdy; /* [m] its spacing */
     const double *cf;       /* [nk] phase velocity per bin, m/s, or NULL */
+    int           progress; /* report progress on stderr: 0 never, 1 lines, 2 one updating line */
     const float  *data;     /* [n3][n2][n1] */
     const double *xy;       /* [n2][2] metres */
 } arraybeam_plan;
@@ -92,6 +93,13 @@ int arraybeam_whole(const arraybeam_plan *p, const int32_t *cnt, int *sub);
 int64_t arraybeam_matrix(const arraybeam_plan *p, const double *csdm,
                          const int32_t *cnt, const int *sub, int ns,
                          double *m, double *w, char *mask, int *nlive);
+
+/* progress on stderr under the plan's progress: beams done of total
+ * (the reference points of every group, the source maps counted
+ * too; the cpu counts rows of the grid as fractions of a beam), with
+ * the time elapsed and an estimate of what is left; a call with done
+ * at zero starts the clock */
+void arraybeam_progress(const arraybeam_plan *p, double done, int64_t total);
 
 /* the peak row of a panel ([np][np], px fastest): px, py, vapp, baz,
  * power; nlive is the caller's */

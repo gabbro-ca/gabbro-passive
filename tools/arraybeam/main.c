@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "gb/file.h"
 #include "fmt.h"
@@ -391,6 +392,9 @@ int gb_tool_arraybeam(int argc, char **argv)
         }
     }
     p.data = data;
+    /* progress: lines under verbose=, one updating line when stderr is
+     * a terminal, nothing otherwise */
+    p.progress = a.verbose ? 1 : (isatty(2) ? 2 : 0);
 
 #ifdef GB_WITH_CUDA
     if (dev == GB_DEVICE_CUDA)

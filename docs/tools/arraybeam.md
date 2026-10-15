@@ -17,9 +17,9 @@ windows on axis 3, with recs= the receiver coordinates as xcorr and
 beamsteer take them (float, n1 = 2, x then y in metres, n2 =
 receivers; x east and y north is the plot's reading). Where
 beamsteer sums delayed traces, arraybeam sums receiver pairs, so a
-dead trace (any NaN or Inf sample, or all zeros) drops out of the
-average exactly, pairs can be limited by distance, and the beam can
-be formed at many reference points over subarrays.
+dead trace (any NaN or Inf sample, or all zeros) drops out exactly,
+pairs can be limited by distance, and the beam can be formed at
+many reference points over subarrays.
 
 The CSDM (whiten=, stack=): each window's traces are transformed
 (the window's own circular transform; taper first when wrap
@@ -77,11 +77,13 @@ in memory, and the CSDM of one group is nk by n2 by n2 complex
 doubles; the need is stated against mem= first. Float data only;
 run dd first for anything else.
 
-Backends (device=): the cuda backend does the transforms (cuFFT),
-the CSDM accumulation and the steering sums over the grid on the
-card, in double; the subarrays, the pair masks, capon's inverse and
-the peaks are the host core both backends share. The agreement gate
-holds the two to 1e-4 (B8).
+Backends (device=): the cuda backend does the transforms, the CSDM
+and the steering sums on the card, in double; the agreement gate
+holds it to the cpu at 1e-4 (B8).
+
+Progress: one updating stderr line when stderr is a terminal (beams
+done, time elapsed, time left), lines under verbose=y, nothing when
+stderr is redirected.
 
 ## Inputs
 

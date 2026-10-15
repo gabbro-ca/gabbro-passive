@@ -121,9 +121,9 @@ static const char desc_arraybeam[] =
     "beamsteer take them (float, n1 = 2, x then y in metres, n2 =\n"
     "receivers; x east and y north is the plot's reading). Where\n"
     "beamsteer sums delayed traces, arraybeam sums receiver pairs, so a\n"
-    "dead trace (any NaN or Inf sample, or all zeros) drops out of the\n"
-    "average exactly, pairs can be limited by distance, and the beam can\n"
-    "be formed at many reference points over subarrays.\n"
+    "dead trace (any NaN or Inf sample, or all zeros) drops out exactly,\n"
+    "pairs can be limited by distance, and the beam can be formed at\n"
+    "many reference points over subarrays.\n"
     "\n"
     "The CSDM (whiten=, stack=): each window's traces are transformed\n"
     "(the window's own circular transform; taper first when wrap\n"
@@ -181,11 +181,13 @@ static const char desc_arraybeam[] =
     "doubles; the need is stated against mem= first. Float data only;\n"
     "run dd first for anything else.\n"
     "\n"
-    "Backends (device=): the cuda backend does the transforms (cuFFT),\n"
-    "the CSDM accumulation and the steering sums over the grid on the\n"
-    "card, in double; the subarrays, the pair masks, capon's inverse and\n"
-    "the peaks are the host core both backends share. The agreement gate\n"
-    "holds the two to 1e-4 (B8).\n";
+    "Backends (device=): the cuda backend does the transforms, the CSDM\n"
+    "and the steering sums on the card, in double; the agreement gate\n"
+    "holds it to the cpu at 1e-4 (B8).\n"
+    "\n"
+    "Progress: one updating stderr line when stderr is a terminal (beams\n"
+    "done, time elapsed, time left), lines under verbose=y, nothing when\n"
+    "stderr is redirected.\n";
 static const char *const usage_arraybeam[] = {
     "" GB_CLI_PREFIX "arraybeam recs=recs.rsf pmax=... [np=51] [fmin=0] [fmax=nyquist] [whiten=n] [stack=n] [est=bartlett] [load=0.01] [dmax=0] [refs=refs.rsf] [radius=0] [knear=0] [nmin=3] [peakout=peaks.rsf] [snx= sny= sox= soy= sdx= sdy= vel=|vels= srcout=map.rsf] [device=auto] in.rsf out.rsf",
     "" GB_CLI_PREFIX "arraybeam recs=recs.rsf pmax=5e-4 whiten=y stack=y peakout=peaks.rsf < win.rsf > beams.rsf",

@@ -267,8 +267,10 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
     int                 have_plan = 0, g, r, j, l, i, recur_src = 1, rc = 0;
     size_t              nn = (size_t)n2 * (size_t)n2, nkm = (size_t)nk * nn;
     int                 n[1] = { n1 };
+    int64_t             total = (int64_t)ng * (p->nref + (srcmap != NULL)), done = 0;
 
     *nzero = 0;
+    arraybeam_progress(p, 0.0, total);
     csdm = (double *)malloc(nkm * 2 * sizeof *csdm);
     m    = (double *)malloc(nkm * 2 * sizeof *m);
     w    = (double *)malloc((size_t)nk * sizeof *w);
@@ -382,6 +384,7 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
             CK(cudaMemcpy(val, dval, (size_t)npts * sizeof *val, cudaMemcpyDeviceToHost));
             for (s = 0; s < npts; s++) pan[s] = (float)val[s];
             arraybeam_peak(p, pan, pk);
+            arraybeam_progress(p, (double)++done, total);
         }
         if (srcmap != NULL) {
             float    *map = srcmap + (int64_t)g * p->sny * p->snx;
@@ -413,6 +416,7 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
             CK(cudaGetLastError());
             CK(cudaMemcpy(val, dval, (size_t)nsrc * sizeof *val, cudaMemcpyDeviceToHost));
             for (s = 0; s < nsrc; s++) map[s] = (float)val[s];
+            arraybeam_progress(p, (double)++done, total);
         }
     }
 
