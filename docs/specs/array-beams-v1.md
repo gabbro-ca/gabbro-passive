@@ -1,6 +1,6 @@
 # Array beams from the cross-spectral matrix: spec, v1
 
-Updated 2026-10-15 11:30 MDT
+Updated 2026-10-15 11:45 MDT
 
 **Status: spec, written 2026-10-15 00:40 MDT, before any code
 here**, per the spec-before-code rule, with real data holding the
@@ -278,8 +278,13 @@ delayed in the frequency domain, so the delays are exact.
   the phase is linear in the bin (a plane wave, or a point source
   under one $c$), so the `sincos` count per grid point is
   $2 n_s^2 / 8$ rather than $n_s^2 n_k$; a $c(f)$ table keeps the
-  per-bin `sincos` (amended 2026-10-15 11:30 MDT). The matrix is read
-  from global memory, every thread of a warp at one address. Capon's
+  per-bin `sincos` (amended 2026-10-15 11:30 MDT). One thread per
+  (grid point, left tile), the partial forms reduced by a second
+  kernel, so a 51 by 51 grid over 1812 receivers runs some 590,000
+  threads rather than 2601 (amended 11:45 MDT, after the first
+  timing on a V100: 53 s per whole-array window with one thread per
+  grid point, against about 35 min on one cpu core). The matrix is
+  read from global memory, every thread of a warp at one address. Capon's
   inverse stays on the host, $n_s^3$ per bin: a device solve is the
   next step if whole-array Capon at Kilauea size is wanted. One
   device (`cudaSetDevice(0)`).

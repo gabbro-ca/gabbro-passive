@@ -126,33 +126,58 @@ __global__ void norm_kernel(double *__restrict__ csdm, const int *__restrict__ c
  * count per grid point falls from ns^2 nk to 2 ns^2 / TILE. the
  * matrix is read from global memory, every thread of a warp at the
  * same address, which the cache broadcasts. m is zero off the
- * entering pairs, so no mask is read. qk is a per-thread scratch of
- * nk doubles in global memory ([ng][nk]). the launch covers the grid
- * points g0 to ng - 1, so a beam runs in chunks that report progress
- * between them. */
-#define TILE       8
-#define CHUNK_ROWS 2        /* grid rows per launch, for the progress line */
+ * entering pairs, so no mask is read.
+ *
+ * one thread per (grid point, a-tile): the thread takes its tile of
+ * receivers on the left of the form against every tile on the
+ * right, and writes its nk partial forms to qk ([chunk][nta][nk]);
+ * reduce_kernel sums the tiles, weights, and averages over bins. the
+ * tiles are the parallelism a 51 by 51 grid lacks on its own (2601
+ * threads would use a tenth of a V100); the launch covers the grid
+ * points g0 to ng - 1 and the chunk of rows reports progress. */
+#define TILE 8
+
+__global__ void reduce_kernel(const double *__restrict__ qk, const double *__restrict__ w,
+                              double *__restrict__ val, int nta, int nk, int capon,
+                              long long g0, long long ng)
+{
+    long long g = g0 + (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    double    sum = 0.0;
+    int       k, t;
+
+    if (g >= ng) return;
+    for (k = 0; k < nk; k++) {
+        double q = 0.0;
+
+        for (t = 0; t < nta; t++) q += qk[((g - g0) * nta + t) * nk + k];
+        if (capon) sum += q > 0.0 ? w[k] / q : 0.0;
+        else       sum += w[k] * q;
+    }
+    val[g] = sum / (double)nk;
+}
 
 __global__ void beam_kernel(const double *__restrict__ m, const double *__restrict__ w,
                             const double *__restrict__ dx, const double *__restrict__ dist,
                             const double *__restrict__ cf, double *__restrict__ qk,
-                            double *__restrict__ val, int ns, int nk, int kmin,
-                            double df, int np, double pmax, int plane, int recur,
-                            int capon, long long g0, long long ng)
+                            int ns, int nk, int kmin, double df, int np, double pmax,
+                            int plane, int recur, long long g0, long long ng)
 {
-    long long g = g0 + (long long)blockIdx.x * blockDim.x + threadIdx.x;
-    double    px = 0.0, py = 0.0, dp = 2.0 * pmax / (double)(np - 1), sum = 0.0;
+    long long t   = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    int       nta = (ns + TILE - 1) / TILE;
+    long long g   = g0 + t / nta;
+    int       ta  = (int)(t % nta) * TILE;
+    double    px = 0.0, py = 0.0, dp = 2.0 * pmax / (double)(np - 1);
     double   *q;
-    int       k, ta, tb, i, j;
+    int       k, tb, i, j;
 
     if (g >= ng) return;
-    q = qk + g * nk;
+    q = qk + t * nk;
     for (k = 0; k < nk; k++) q[k] = 0.0;
     if (plane) {
         px = -pmax + (double)(g % np) * dp;
         py = -pmax + (double)(g / np) * dp;
     }
-    for (ta = 0; ta < ns; ta += TILE) {
+    {
         double taua[TILE];
 
         for (i = 0; i < TILE; i++) {
@@ -226,26 +251,21 @@ __global__ void beam_kernel(const double *__restrict__ m, const double *__restri
                 }
                 if (recur) {
                     for (i = 0; i < TILE; i++) {
-                        double t = ear[i] * sar[i] - eai[i] * sai[i];
+                        double u = ear[i] * sar[i] - eai[i] * sai[i];
 
                         eai[i] = ear[i] * sai[i] + eai[i] * sar[i];
-                        ear[i] = t;
+                        ear[i] = u;
                     }
                     for (j = 0; j < TILE; j++) {
-                        double t = ebr[j] * sbr[j] - ebi[j] * sbi[j];
+                        double u = ebr[j] * sbr[j] - ebi[j] * sbi[j];
 
                         ebi[j] = ebr[j] * sbi[j] + ebi[j] * sbr[j];
-                        ebr[j] = t;
+                        ebr[j] = u;
                     }
                 }
             }
         }
     }
-    for (k = 0; k < nk; k++) {
-        if (capon) sum += q[k] > 0.0 ? w[k] / q[k] : 0.0;
-        else       sum += w[k] * q[k];
-    }
-    val[g] = sum / (double)nk;
 }
 
 extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *peaks,
@@ -267,7 +287,7 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
     int32_t            *cnt = NULL;
     int                *sub = NULL;
     cufftHandle         plan = 0;
-    int                 have_plan = 0, g, r, j, l, i, recur_src = 1, rc = 0;
+    int                 have_plan = 0, g, r, j, l, i, recur_src = 1, chunk = 1, rc = 0;
     size_t              nn = (size_t)n2 * (size_t)n2, nkm = (size_t)nk * nn;
     int                 n[1] = { n1 };
     int64_t             total = (int64_t)ng * (p->nref + (srcmap != NULL)), done = 0;
@@ -305,7 +325,6 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
     CK(cudaMalloc(&ddist, (size_t)nmax * n2 * sizeof *ddist));
     CK(cudaMalloc(&dcf,   (size_t)nk * sizeof *dcf));
     CK(cudaMalloc(&dval,  (size_t)nmax * sizeof *dval));
-    CK(cudaMalloc(&dqk,   (size_t)nmax * nk * sizeof *dqk));
     CF(cufftPlanMany(&plan, 1, n, NULL, 1, n1, NULL, 1, nf, CUFFT_D2Z, n2));
     have_plan = 1;
     if (p->cf != NULL) {
@@ -314,6 +333,18 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
          * recurrence as the plane wave's do */
         for (i = 1; i < nk; i++)
             if (p->cf[i] != p->cf[0]) recur_src = 0;
+    }
+
+    /* the chunk of rows per launch: enough (grid point, a-tile)
+     * threads to fill a card, about 2^18, and the partial-form
+     * scratch sized to it */
+    {
+        int nta_max = (n2 + TILE - 1) / TILE;
+        int rowlen  = np > p->snx ? np : p->snx;
+
+        chunk = (int)((262144 + (long long)rowlen * nta_max - 1) / ((long long)rowlen * nta_max));
+        if (chunk < 1) chunk = 1;
+        CK(cudaMalloc(&dqk, (size_t)chunk * rowlen * nta_max * nk * sizeof *dqk));
     }
 
     for (g = 0; g < ng; g++) {
@@ -380,14 +411,16 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
             CK(cudaMemcpy(dm, m, (size_t)nk * ns * ns * 2 * sizeof *dm, cudaMemcpyHostToDevice));
             CK(cudaMemcpy(dw, w, (size_t)nk * sizeof *dw, cudaMemcpyHostToDevice));
             CK(cudaMemcpy(ddx, dx, (size_t)ns * 2 * sizeof *ddx, cudaMemcpyHostToDevice));
-            /* a few rows of the grid per launch, so the progress line
-             * moves within a beam; a launch is microseconds */
-            for (s = 0; s < npts; s += (long long)CHUNK_ROWS * np) {
-                long long hi = s + (long long)CHUNK_ROWS * np < npts ? s + (long long)CHUNK_ROWS * np : npts;
+            for (s = 0; s < npts; s += (long long)chunk * np) {
+                long long hi  = s + (long long)chunk * np < npts ? s + (long long)chunk * np : npts;
+                long long nth = (hi - s) * ((ns + TILE - 1) / TILE);
 
-                beam_kernel<<<(unsigned)((hi - s + THREADS - 1) / THREADS), THREADS>>>(
-                    dm, dw, ddx, ddist, dcf, dqk, dval, ns, nk, p->kmin, p->df, np,
-                    p->pmax, 1, 1, p->est == ARRAYBEAM_CAPON, s, hi);
+                beam_kernel<<<(unsigned)((nth + THREADS - 1) / THREADS), THREADS>>>(
+                    dm, dw, ddx, ddist, dcf, dqk, ns, nk, p->kmin, p->df, np,
+                    p->pmax, 1, 1, s, hi);
+                CK(cudaGetLastError());
+                reduce_kernel<<<(unsigned)((hi - s + THREADS - 1) / THREADS), THREADS>>>(
+                    dqk, dw, dval, (ns + TILE - 1) / TILE, nk, p->est == ARRAYBEAM_CAPON, s, hi);
                 CK(cudaGetLastError());
                 if (hi < npts) {
                     CK(cudaDeviceSynchronize());
@@ -423,12 +456,16 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
             CK(cudaMemcpy(dm, m, (size_t)nk * ns * ns * 2 * sizeof *dm, cudaMemcpyHostToDevice));
             CK(cudaMemcpy(dw, w, (size_t)nk * sizeof *dw, cudaMemcpyHostToDevice));
             CK(cudaMemcpy(ddist, dist, (size_t)nsrc * ns * sizeof *ddist, cudaMemcpyHostToDevice));
-            for (s = 0; s < nsrc; s += (long long)CHUNK_ROWS * p->snx) {
-                long long hi = s + (long long)CHUNK_ROWS * p->snx < nsrc ? s + (long long)CHUNK_ROWS * p->snx : nsrc;
+            for (s = 0; s < nsrc; s += (long long)chunk * p->snx) {
+                long long hi  = s + (long long)chunk * p->snx < nsrc ? s + (long long)chunk * p->snx : nsrc;
+                long long nth = (hi - s) * ((ns + TILE - 1) / TILE);
 
-                beam_kernel<<<(unsigned)((hi - s + THREADS - 1) / THREADS), THREADS>>>(
-                    dm, dw, ddx, ddist, dcf, dqk, dval, ns, nk, p->kmin, p->df, np,
-                    p->pmax, 0, recur_src, p->est == ARRAYBEAM_CAPON, s, hi);
+                beam_kernel<<<(unsigned)((nth + THREADS - 1) / THREADS), THREADS>>>(
+                    dm, dw, ddx, ddist, dcf, dqk, ns, nk, p->kmin, p->df, np,
+                    p->pmax, 0, recur_src, s, hi);
+                CK(cudaGetLastError());
+                reduce_kernel<<<(unsigned)((hi - s + THREADS - 1) / THREADS), THREADS>>>(
+                    dqk, dw, dval, (ns + TILE - 1) / TILE, nk, p->est == ARRAYBEAM_CAPON, s, hi);
                 CK(cudaGetLastError());
                 if (hi < nsrc) {
                     CK(cudaDeviceSynchronize());
