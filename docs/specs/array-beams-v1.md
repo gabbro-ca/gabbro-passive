@@ -1,14 +1,16 @@
 # Array beams from the cross-spectral matrix: spec, v1
 
-Updated 2026-10-15 11:20 MDT
+Updated 2026-10-15 11:05 MDT
 
 **Status: spec, written 2026-10-15 00:40 MDT, before any code
 here**, per the spec-before-code rule, with real data holding the
 veto; approved by the maintainer the same night ("Build it"), and
 the cpu tool, its anchors and manual landed in the same session.
-*Amended 2026-10-15 11:20 MDT: the cuda backend is written
-(`arraybeam_cuda.cu`, sect. 5) and B8 gates it wherever a card is;
-it has not yet been compiled against a card by the author.* Sources:
+*Amended 2026-10-15 11:05 MDT: the cuda backend landed
+(`arraybeam_cuda.cu`, sect. 5), built under `WERROR=1` for sm_70,
+sm_75 and sm_80 and gated by B8 on a Wendian GPU node (g001) the
+same morning: 151 checks, 0 failed, the card against the cpu to
+1e-4.* Sources:
 the core's `docs/tools/beamsteer.md` and ADR 0056 (the slowness
 convention), ADR 0068 (the placement), `docs/design/prompt-2026-10-14-array-beams.md`
 (the Kilauea use case), and the papers of sect. 7, each verified
