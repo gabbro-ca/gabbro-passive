@@ -254,9 +254,12 @@ void arraybeam_progress(const arraybeam_plan *p, double done, int64_t total)
     if (!whole && last >= 0.0 && now - last < 1.0) return;
     last = now;
     left = done > 0.0 ? (now - t0) * ((double)total - done) / done : 0.0;
-    fprintf(stderr, "%sarraybeam: %.*f of %lld beams, %.0f s elapsed, about %.0f s left%s",
+    /* the updating line is padded, so a shorter estimate does not
+     * leave the tail of a longer one behind the carriage return */
+    fprintf(stderr, "%sarraybeam: %.*f of %lld beams, %.0f s elapsed, about %.0f s left%s%s",
             p->progress == 2 ? "\r" : "", whole ? 0 : 2, done, (long long)total,
-            now - t0, left, p->progress == 2 ? (done >= (double)total ? "\n" : "") : "\n");
+            now - t0, left, p->progress == 2 ? "      " : "",
+            p->progress == 2 ? (done >= (double)total ? "\n" : "") : "\n");
     fflush(stderr);
 }
 

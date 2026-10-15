@@ -1,6 +1,6 @@
 # Array beams from the cross-spectral matrix: spec, v1
 
-Updated 2026-10-15 12:00 MDT
+Updated 2026-10-15 12:40 MDT
 
 **Status: spec, written 2026-10-15 00:40 MDT, before any code
 here**, per the spec-before-code rule, with real data holding the
@@ -288,7 +288,10 @@ delayed in the frequency domain, so the delays are exact.
   the 2.6 GB matrix). Each 8 by 8 by 16-bin piece of the matrix is
   therefore staged in shared memory once per block of 256 grid
   points (amended 12:00 MDT), one read per block rather than one per
-  grid point. Capon's
+  grid point: 8.6 s per whole-array window on the V100 against
+  38 min 20 s on one cpu core (measured 12:30 MDT, g001), B8 passing;
+  about 6 s of the 8.6 are the host's matrix build and the two
+  2.6 GB copies, the next lever if one is ever needed. Capon's
   inverse stays on the host, $n_s^3$ per bin: a device solve is the
   next step if whole-array Capon at Kilauea size is wanted. One
   device (`cudaSetDevice(0)`).
