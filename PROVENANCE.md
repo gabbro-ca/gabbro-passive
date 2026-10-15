@@ -1,6 +1,6 @@
 # Provenance log, gabbro-passive
 
-Updated 2026-10-10 16:05 MDT
+Updated 2026-10-15 01:10 MDT
 
 Running record of every external source consulted, per module, for
 this repository. Updated in the same PR as the code that consulted
@@ -306,3 +306,33 @@ confirms them or adds what the record does not show.
              as the field's primary for the correlation of ambient
              noise. no paper's text was read.
 - copied?:   no.
+
+## Array beams (ADR 0068)
+
+### docs/specs/array-beams-v1.md, tools/arraybeam/, tests/test_arraybeam.py
+- source:    the core's docs/tools/beamsteer.md, tools/beamsteer/main.c
+             (the core's own, Apache-2.0: the semblance normalisation
+             for the identity of spec sect. 2.4) and ADR 0056; the
+             core's ADR 0068; docs/design/prompt-2026-10-14-array-beams.md
+             (the Kilauea use case); the Crossref records of
+             doi:10.1109/PROC.1969.7278, 10.1029/2000RG000100,
+             10.1121/1.380872, 10.1109/48.262292,
+             10.1190/geo2011-0438.1, 10.1093/gji/ggu183 and
+             10.1190/1.1439995, read through the public API for the
+             bibliographic data; the published forms of the Bartlett
+             and Capon estimators and the phase-only matched field,
+             from training knowledge of those papers.
+- consulted: 2026-10-15, 00:10 to 01:10 MDT
+- by:        aaronjgirard, through an agentic session
+- what:      the CSDM with pairwise live counts, the Bartlett beam
+             (autos excluded, pair normalised), Capon with diagonal
+             loading, the matched-field steering under c(f), local
+             subarrays, the pair-distance limit, the peak row and
+             its backazimuth under ADR 0056; the tests' numpy
+             construction of the same. no file under ~/CWP_CTEAM
+             was opened (the Mbeamsteer_* files included), and no
+             Madagascar source, selfdoc, wiki or binary was
+             consulted.
+- copied?:   no. original work; the complex cholesky and the
+             bin-recurrence of the steering phasors are textbook
+             forms written out here.

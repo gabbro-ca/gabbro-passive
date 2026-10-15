@@ -1,6 +1,6 @@
 # Tools
 
-Updated 2026-10-10 16:20 MDT
+Updated 2026-10-15 01:05 MDT
 
 One directory per tool, each with a `tool.toml`, the same registry
 pattern as the core (core PLAN.md sect. 5.1): the toml is the single
@@ -11,7 +11,7 @@ holds the committed files to it). A device-capable tool declares its
 keeps one shared numerical core with a cpu backend as the reference,
 and gates cpu/gpu agreement in ci.
 
-Three tools live here, each with a generated manual under
+Four tools live here, each with a generated manual under
 [`docs/tools/`](../docs/tools/index.md) (`gbxcorr --help` prints the
 usage, `gbpassive doc xcorr` the whole manual, references included):
 
@@ -20,6 +20,7 @@ usage, `gbpassive doc xcorr` the whole manual, references included):
 | `xcorr` | the ambient-noise correlator: windowed spectra cross-correlated between stations and stacked, with rotation to R and T, per-window normalization, and a lag axis | cpu, cuda | `docs/specs/xcorr-v1.md` | the anchors A1 to A7 of the spec against numpy references, A7 the cpu/gpu agreement gate |
 | `ellipticity` | Rayleigh-wave H/V from xcorr's rotated ZR, RZ and ZZ blocks | cpu | `docs/specs/xcorr-v1.md` sect. 8 | the anchors E1 and E2 |
 | `hvsr` | the multitaper H/V spectral ratio per receiver, with STA/LTA window rejection and Konno-Ohmachi smoothing | cpu, cuda | `docs/specs/hvsr-v1.md` | the anchors H1 to H5, H5 the cpu/gpu agreement gate |
+| `arraybeam` | plane-wave and point-source beams from the cross-spectral matrix: Bartlett and Capon, local beams over subarrays, a pair-distance limit, peaks per reference point | cpu (cuda to follow) | `docs/specs/array-beams-v1.md` | the anchors B1 to B7, B1 the identity with the core's beamsteer |
 
 Building them needs a core checkout at the pin (`README.md`,
 Building). A tool with two backends takes `device=`: `auto` (the

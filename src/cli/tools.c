@@ -40,6 +40,169 @@ const gb_param gb_universal_params[] = {
 const int gb_universal_count =
     (int)(sizeof gb_universal_params / sizeof gb_universal_params[0]);
 
+static const gb_param params_arraybeam[] = {
+    { "recs",    "string", NULL,
+      "receiver coordinates: float, n1 = 2 (x, y in metres), n2 = "
+      "receivers; must be given", NULL },
+    { "pmax",    "float",  NULL,
+      "the grid's half-width in slowness, s/m; must be given and "
+      "positive", NULL },
+    { "np",      "int",    "51",
+      "grid points per slowness axis; odd, at least 3", NULL },
+    { "fmin",    "float",  "0",
+      "the lowest frequency in the band, Hz", NULL },
+    { "fmax",    "float",  "nyquist",
+      "the highest frequency in the band, Hz", NULL },
+    { "whiten",  "bool",   "false",
+      "reduce every spectrum to its phase, bin by bin, before the "
+      "CSDM", NULL },
+    { "stack",   "bool",   "false",
+      "one CSDM over every window, beamed once, instead of one per "
+      "window", NULL },
+    { "est",     "enum",   "bartlett",
+      "the estimator: bartlett (autos excluded, pair normalised) or "
+      "capon", NULL },
+    { "load",    "float",  "0.01",
+      "capon's diagonal loading, as a fraction of the matrix's mean "
+      "diagonal", NULL },
+    { "dmax",    "float",  "0",
+      "only receiver pairs closer than this, metres, enter the "
+      "Bartlett beam; 0 for every pair", NULL },
+    { "refs",    "string", NULL,
+      "reference points: float, n1 = 2 (x, y in metres), n2 = "
+      "points; the centroid when omitted", NULL },
+    { "radius",  "float",  "0",
+      "each reference point's subarray is the receivers within "
+      "this, metres; 0 for every receiver", NULL },
+    { "knear",   "int",    "0",
+      "each reference point's subarray is the k nearest receivers; "
+      "0 for every receiver", NULL },
+    { "nmin",    "int",    "3",
+      "a subarray with fewer live receivers is written as zeros", NULL },
+    { "peakout", "string", NULL,
+      "where to write the peaks: float, n1 = 6 (px, py, vapp, baz, "
+      "power, nlive), n2 = reference points, n3 = windows", NULL },
+    { "snx",     "int",    "0",
+      "source grid points along x; 0 for no point-source beam", NULL },
+    { "sny",     "int",    "0",
+      "source grid points along y", NULL },
+    { "sox",     "float",  "0",
+      "the source grid's first x, metres", NULL },
+    { "soy",     "float",  "0",
+      "the source grid's first y, metres", NULL },
+    { "sdx",     "float",  "0",
+      "the source grid's x spacing, metres", NULL },
+    { "sdy",     "float",  "0",
+      "the source grid's y spacing, metres", NULL },
+    { "vel",     "float",  "0",
+      "the phase velocity of the point-source beam, m/s, a "
+      "constant; or give vels=", NULL },
+    { "vels",    "string", NULL,
+      "the phase-velocity law c(f): float, n1 = 2 (f in Hz, c in "
+      "m/s), n2 = points, rising in f", NULL },
+    { "srcout",  "string", NULL,
+      "where to write the source map: float, x on axis 1, y on axis "
+      "2, windows on axis 3", NULL },
+    { "mem",     "float",  "70 percent of the memory limit",
+      "gigabytes of host memory the tool may hold: the input whole, "
+      "the CSDM of one group, and the panels; the need is stated "
+      "and refused when it exceeds mem=, rather than failing in "
+      "malloc", NULL },
+};
+static const char desc_arraybeam[] =
+    "Beams formed from the cross-spectral density matrix (CSDM) of the\n"
+    "windowed volume of the QC chain, the core's ADR 0068 and\n"
+    "docs/specs/array-beams-v1.md: time on axis 1, receivers on axis 2,\n"
+    "windows on axis 3, with recs= the receiver coordinates as xcorr and\n"
+    "beamsteer take them (float, n1 = 2, x then y in metres, n2 =\n"
+    "receivers; x east and y north is the plot's reading). Where\n"
+    "beamsteer sums delayed traces, arraybeam sums receiver pairs, so a\n"
+    "dead trace (any NaN or Inf sample, or all zeros) drops out of the\n"
+    "average exactly, pairs can be limited by distance, and the beam can\n"
+    "be formed at many reference points over subarrays.\n"
+    "\n"
+    "The CSDM (whiten=, stack=): each window's traces are transformed\n"
+    "(the window's own circular transform; taper first when wrap\n"
+    "matters) and the bins between fmin= and fmax= kept; whiten=y\n"
+    "reduces every spectrum to its phase bin by bin. The CSDM C_jl is\n"
+    "the average of S_j conj(S_l) over the windows both receivers are\n"
+    "live in, one per window, or one over every window under stack=y\n"
+    "(the stack is of the matrix, before the beam; beamsteer's stack=\n"
+    "sums panels after). On a flat spectrum with every receiver,\n"
+    "beamsteer's panel is 1/n + (n - 1)/n times the Bartlett panel here\n"
+    "(docs/specs/array-beams-v1.md sect. 2.4).\n"
+    "\n"
+    "Plane-wave beams (pmax=, np=, est=, load=, dmax=): over a square\n"
+    "grid of horizontal slowness p = (px, py), each in -pmax= to pmax=\n"
+    "over np= points (odd, so the grid has a centre), a wave reaching\n"
+    "receiver j at t0 + p . (x_j - x_0) peaks at p: p points along\n"
+    "propagation and its backazimuth is p reversed (ADR 0056). The\n"
+    "Bartlett beam is the real part of conj(e_j) C_jl e_l summed over\n"
+    "the entering pairs j != l, the autos excluded, over the sum of\n"
+    "sqrt(C_jj C_ll) over the same pairs, so a noise-free plane wave\n"
+    "gives 1 at its own slowness and the panel lies in -1 to 1;\n"
+    "dmax= (metres) lets only pairs closer than it enter. The Capon\n"
+    "beam (est=capon) inverts the subarray's matrix loaded by load=\n"
+    "times its mean diagonal and is scaled so white noise gives 1\n"
+    "everywhere; it is a contrast, not a semblance, and dmax= does not\n"
+    "apply to it. Either panel is the mean over the band's bins.\n"
+    "\n"
+    "Local beams (refs=, radius=, knear=, nmin=): with refs= (float,\n"
+    "n1 = 2, n2 = reference points, metres) a beam is formed at each\n"
+    "reference point over its subarray, the receivers within radius=\n"
+    "of it or the knear= nearest; without refs= the one reference point\n"
+    "is the receivers' centroid and the subarray every receiver. A\n"
+    "subarray with fewer than nmin= receivers live somewhere in the\n"
+    "group, or with no entering pair, is written as zeros and counted\n"
+    "on stderr.\n"
+    "\n"
+    "Point-source beams (snx=, sny=, sox=, soy=, sdx=, sdy=, vel= or\n"
+    "vels=, srcout=): over a grid of source positions, the phase-only\n"
+    "matched-field beam of the whole array, the delay from the source\n"
+    "to receiver j being its distance over the phase velocity c(f):\n"
+    "vel= a constant in m/s, or vels= a table (float, n1 = 2, f in Hz\n"
+    "then c in m/s, n2 = points) interpolated linearly in f and held\n"
+    "flat outside it. The same estimator and dmax= apply.\n"
+    "\n"
+    "Output: px on axis 1, py on axis 2 (s/m), windows on axis 3 (one\n"
+    "under stack=y), reference points on axis 4; axes 1 to 3 are\n"
+    "beamsteer's. peakout= writes per reference point and window the\n"
+    "panel's largest grid value as six floats on axis 1: px, py, the\n"
+    "apparent velocity 1/|p| in m/s (0 at the origin), the backazimuth\n"
+    "atan2(-px, -py) in degrees clockwise from north, the peak value,\n"
+    "and the subarray's live receivers; reference points on axis 2,\n"
+    "windows on axis 3. srcout= writes the source map, x on axis 1 and\n"
+    "y on axis 2 in metres, windows on axis 3. The whole input is held\n"
+    "in memory, and the CSDM of one group is nk by n2 by n2 complex\n"
+    "doubles; the need is stated against mem= first. Float data only;\n"
+    "run dd first for anything else.\n";
+static const char *const usage_arraybeam[] = {
+    "" GB_CLI_PREFIX "arraybeam recs=recs.rsf pmax=... [np=51] [fmin=0] [fmax=nyquist] [whiten=n] [stack=n] [est=bartlett] [load=0.01] [dmax=0] [refs=refs.rsf] [radius=0] [knear=0] [nmin=3] [peakout=peaks.rsf] [snx= sny= sox= soy= sdx= sdy= vel=|vels= srcout=map.rsf] in.rsf out.rsf",
+    "" GB_CLI_PREFIX "arraybeam recs=recs.rsf pmax=5e-4 whiten=y stack=y peakout=peaks.rsf < win.rsf > beams.rsf",
+};
+static const gb_input inputs_arraybeam[] = {
+    { "in.rsf", "one", "float",
+      "the windowed volume, time on axis 1, receivers on axis 2, windows on axis 3; stdin when no file is named" },
+};
+static const gb_example examples_arraybeam[] = {
+    { "Two receivers on the x axis firing together: one pair, Bartlett one along px = 0, zero at the edges",
+      "" GB_CLI_PREFIX "spike n1=2 n2=2 nsp=1 k1=1 k2=2 mag=100 > recs.rsf; " GB_CLI_PREFIX "spike n1=2 n2=2 k1=1 d1=1 | " GB_CLI_PREFIX "arraybeam recs=recs.rsf pmax=0.01 np=3 nmin=2 | " GB_CLI_PREFIX "disfil",
+      "0:             0            1            0            0            1", 0 },
+    { "The grid needs a centre, so np= is odd",
+      "" GB_CLI_PREFIX "spike n1=2 n2=2 nsp=1 k1=1 k2=2 mag=100 > recs.rsf; " GB_CLI_PREFIX "spike n1=2 n2=2 k1=1 d1=1 | " GB_CLI_PREFIX "arraybeam recs=recs.rsf pmax=0.01 np=4",
+      "arraybeam: np=4 must be odd and at least 3, so the grid has a centre", 1 },
+};
+static const char *const refs_arraybeam[] = {
+    "Lacoss, R. T., Kelly, E. J., and Toksoz, M. N., 1969, Estimation of seismic noise structure using arrays: Geophysics, 34, 21-38, doi:10.1190/1.1439995.",
+    "Capon, J., 1969, High-resolution frequency-wavenumber spectrum analysis: Proceedings of the IEEE, 57, 1408-1418, doi:10.1109/PROC.1969.7278.",
+    "Rost, S., and Thomas, C., 2002, Array seismology: Methods and applications: Reviews of Geophysics, 40, 1008, doi:10.1029/2000RG000100.",
+    "Bucker, H. P., 1976, Use of calculated sound fields and matched-field detection to locate sound sources in shallow water: The Journal of the Acoustical Society of America, 59, 368-373, doi:10.1121/1.380872.",
+    "Baggeroer, A. B., Kuperman, W. A., and Mikhalevsky, P. N., 1993, An overview of matched field methods in ocean acoustics: IEEE Journal of Oceanic Engineering, 18, 401-424, doi:10.1109/48.262292.",
+    "Corciulo, M., Roux, P., Campillo, M., Dubucq, D., and Kuperman, W. A., 2012, Multiscale matched-field processing for noise-source localization in exploration geophysics: Geophysics, 77, KS33-KS41, doi:10.1190/geo2011-0438.1.",
+    "Gal, M., Reading, A. M., Ellingsen, S. P., Koper, K. D., Gibbons, S. J., and Nasholm, S. P., 2014, Improved implementation of the fk and Capon methods for array analysis of seismic noise: Geophysical Journal International, 198, 1045-1054, doi:10.1093/gji/ggu183.",
+    "Cole, S. P., 1995, Passive seismic and drill-bit experiments using 2-D arrays: PhD thesis, Stanford University (SEP-86).",
+};
+
 static const gb_param params_ellipticity[] = {
     { "eps",  "float", "1e-4",
       "water level, dimensionless against the per-frequency mean "
@@ -396,6 +559,12 @@ static const char *const refs_xcorr[] = {
 #define NP(a) (int)(sizeof (a) / sizeof (a)[0])
 
 const gb_tool gb_tools[] = {
+    { "arraybeam",  "Plane-wave and point-source beams from the cross-spectral matrix, whole-array and local.",
+      desc_arraybeam, usage_arraybeam, NP(usage_arraybeam),
+      params_arraybeam, NP(params_arraybeam),
+      inputs_arraybeam, NP(inputs_arraybeam),
+      examples_arraybeam, NP(examples_arraybeam),
+      refs_arraybeam, NP(refs_arraybeam), 0, gb_tool_arraybeam, NULL },
     { "ellipticity","Rayleigh-wave H/V from xcorr's rotated ZR, RZ, and ZZ blocks.",
       desc_ellipticity, usage_ellipticity, NP(usage_ellipticity),
       params_ellipticity, NP(params_ellipticity),

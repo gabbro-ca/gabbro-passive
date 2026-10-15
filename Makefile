@@ -209,7 +209,8 @@ core-pin:
 
 ## the anchors of docs/specs/xcorr-v1.md, against numpy references:
 ## the correlator's A1 to A7, then the ellipticity consumer's E1, E2,
-## then the hvsr port's H1 to H4 (docs/specs/hvsr-v1.md); then the ci
+## then the hvsr port's H1 to H4 (docs/specs/hvsr-v1.md), then the
+## array beams' B1 to B7 (docs/specs/array-beams-v1.md); then the ci
 ## contract (tests/test_ci.py): the core pin, the venv per job, and the
 ## sign-off check. a CORE off the pin is warned about first, not
 ## refused (the 2026-10-10 review, G10): the anchors are allowed to
@@ -221,6 +222,7 @@ test: all
 	@$(PYTHON) -B tests/test_xcorr.py --build $(BUILD) --core $(CORE)
 	@$(PYTHON) -B tests/test_ellipticity.py --build $(BUILD) --core $(CORE)
 	@$(PYTHON) -B tests/test_hvsr.py --build $(BUILD) --core $(CORE)
+	@$(PYTHON) -B tests/test_arraybeam.py --build $(BUILD) --core $(CORE)
 	@$(PYTHON) -B tests/test_ci.py --core $(CORE)
 
 ## A7 and H5, the cpu/gpu agreement gates (xcorr spec sect. 6, hvsr

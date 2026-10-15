@@ -1,13 +1,13 @@
 # gabbro-passive
 
-Updated 2026-10-12 00:10 MDT
+Updated 2026-10-15 01:05 MDT
 
 The device-capable tools of gabbro's passive-seismic suite: the
 sibling package that holds what needs a card, with a cpu backend as
 each card's reference. The CPU passive programs of the chain (the
 QC chain, dispersion, picking, beam steering, tomography) are core
 registry tools in [gabbro](https://github.com/gabbro-ca/gabbro);
-this repository holds three tools, each with a generated manual
+this repository holds four tools, each with a generated manual
 under [`docs/tools/`](docs/tools/index.md) and a spec under
 `docs/specs/`:
 
@@ -17,7 +17,12 @@ under [`docs/tools/`](docs/tools/index.md) and a spec under
 - `hvsr`, the multitaper H/V spectral ratio per receiver (cpu and
   cuda; `docs/specs/hvsr-v1.md`);
 - `ellipticity`, Rayleigh-wave H/V from the correlator's rotated
-  blocks (cpu; `docs/specs/xcorr-v1.md` sect. 8).
+  blocks (cpu; `docs/specs/xcorr-v1.md` sect. 8);
+- `arraybeam`, plane-wave and point-source beams from the
+  cross-spectral matrix, Bartlett and Capon, whole-array and local
+  over subarrays, with a pair-distance limit (cpu, a cuda backend to
+  follow; `docs/specs/array-beams-v1.md`; the core's ADR 0068 on why
+  it is a sibling of `gbbeamsteer` rather than a change to it).
 
 Three reproducible flows under [`examples/`](examples/README.md)
 run them end to end on synthetic data of known answer, the WA DNR
@@ -38,7 +43,7 @@ read -r tag sha < meta/CORE_PIN                 # the pin's tag and its sha
 git clone https://github.com/gabbro-ca/gabbro.git ../gabbro
 git -C ../gabbro checkout "$tag"                # the core at the pin
 make core-pin CORE=../gabbro                    # the checkout is at the pin's sha
-make CORE=../gabbro WERROR=1                    # gbxcorr, gbhvsr, gbellipticity in build/
+make CORE=../gabbro WERROR=1                    # gbxcorr, gbhvsr, gbellipticity, gbarraybeam in build/
 make test CORE=../gabbro                        # the anchors and the ci contract
 ```
 
