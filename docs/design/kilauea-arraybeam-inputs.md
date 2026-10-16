@@ -1,6 +1,6 @@
 # Kilauea 2023 array beams with gbarraybeam: the inputs, the runs and the comparison
 
-Updated 2026-10-16 01:20 MDT
+Updated 2026-10-16 02:55 MDT
 
 Stage 1 of the maintainer's prompt of 2026-10-15 12:45 MDT (pasted
 into the session, not yet in the tree): what the data, the
@@ -515,8 +515,23 @@ real run's par file is
 Wendian, outside the tree, with the ocean subarray radius at 3.5 km
 after sect. 12; `gb plan` against it builds 1180 tasks over 137
 frames in 1.5 s, and `gb run --executor slurm` submits them with one
-card per beam task. It has not been run end to end on the real
-cube; that run waits on the maintainer's acceptance of sect. 12.
+card per beam task. Accepted and run 2026-10-16 (the maintainer's
+"accept. Push, and launch", 01:30 MDT): `gb run --executor slurm`
+submitted the 1180 jobs at once, the cutting tasks on the compute
+partition and the 548 beam tasks on geop with a card each, and the
+queue drained 41 minutes later with every task completed (`gb plan`
+afterwards: nothing to run). Per task: the four-hour extraction 266 s
+mean and 449 s at most (each one streams the 146 GB cube; sect. 13's
+`window` line), the whole-array beam with its map 21 s mean and 40 s
+at most, the local beams 15 s mean. The flow's frame 30 equals the
+stage 3 run of sect. 11 bit for bit in both bands (panels, source
+maps, peak rows), though its segments arrive in a different order.
+The results are the gathered files in the flow directory, bundled as
+`kilauea_beams_full.npz` beside it and in the maintainer's Kilauea
+tree, where `REV2/c25_srcmovie/out/stage3_figs/full_to_movie.py`
+rewrites them in the prototype's layout and the prototype's own
+renderer draws the tool's movie, `talk/cvo_2026-10-22/figs/gabbro/noise_beams_4h_gabbro.mp4`,
+beside the prototype's.
 
 Outside the scope of this work, one line each, for the maintainer:
 
@@ -533,6 +548,9 @@ Outside the scope of this work, one line each, for the maintainer:
 - `gbdisfil` runs two values together when a `-0.001` meets a
   denormal (`-0.0010.00000000000000000005421011`), a width fault in
   its formatting.
+- `window` streams every row of a file input even where it could
+  seek past the rows it drops: the full run read the 146 GB cube 137
+  times (20 TB) for 140 GB of kept data.
 - The local beams in the ocean band want a radius of 3 to 4 km and
   the caldera band 1.5 to 2 km; `radius=` per band is already the
   flow's, nothing in the tool.
