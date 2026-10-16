@@ -1,6 +1,6 @@
 # Kilauea 2023 array beams with gbarraybeam: the inputs, the runs and the comparison
 
-Updated 2026-10-16 01:05 MDT
+Updated 2026-10-16 01:20 MDT
 
 Stage 1 of the maintainer's prompt of 2026-10-15 12:45 MDT (pasted
 into the session, not yet in the tree): what the data, the
@@ -479,10 +479,17 @@ and source features. The two differences of substance (the caldera
 map's maximum, the ocean local velocities) follow from the node set
 and the subarray radius, both inputs of the run, not from the
 estimator; the stage 5 flow therefore takes the subarray radius per
-band from its par file, and 3.5 km is the ocean band's value. The
-cpu copy of the same run, when it finishes, gives the cpu/gpu
-agreement on real data as a further check and will be appended
-here.
+band from its par file, and 3.5 km is the ocean band's value. 
+
+**The cpu copy, appended 2026-10-16 01:20 MDT.** The same four
+runs on one compute node (4 threads): ocean whole array and map
+21 min 52 s, ocean local 2 min 56 s, caldera whole array and map
+74 min 16 s, caldera local 15 min 51 s, 1 h 55 min in all against
+under a minute on the V100. Every output against the card's,
+largest difference over the largest value: zero to float32
+resolution on nine of the ten files, 2.7e-9 on the caldera local
+panels. The agreement gate's 1e-4 holds on the real frame by five
+orders of magnitude.
 
 ## 13. Stage 5 record, and what is left to the tool and the core (2026-10-16 01:05 MDT)
 
