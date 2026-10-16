@@ -1,0 +1,67 @@
+{
+    "root": "raw",
+    "cube": "cube.rsf",
+    "mask": "mask.rsf",
+    "recs": "recs.rsf",
+    "vels": "vels.rsf",
+    "frame": {
+        "hours": 4,
+        "first": 0,
+        "count": 0
+    },
+    "segment": {
+        "len": 100,
+        "hop": 50
+    },
+    "np": 21,
+    "bands": {
+        "lo": {
+            "fmin": 0.8,
+            "fmax": 1.8,
+            "pmax": 0.002,
+            "dmax": 0.0,
+            "radius": 700.0,
+            "nmin": 4,
+            "step": 500.0
+        },
+        "hi": {
+            "fmin": 2.2,
+            "fmax": 4.0,
+            "pmax": 0.002,
+            "dmax": 0.0,
+            "radius": 700.0,
+            "nmin": 4,
+            "step": 500.0
+        }
+    },
+    "source": {
+        "nx": 31,
+        "ny": 31,
+        "ox": -1500.0,
+        "oy": -1500.0,
+        "dx": 100.0,
+        "dy": 100.0
+    },
+    "device": "auto",
+    "resources": {
+        "cpus": 1,
+        "mem": "2G",
+        "time": "00:10:00",
+        "beam_gpus": 0
+    },
+    "synthetic": {
+        "nrec": 24,
+        "box": 3000.0,
+        "nt": 600,
+        "dt": 0.1,
+        "nwin": 8,
+        "seed": 2026,
+        "plane": {"baz": 150.0, "vel": 1000.0, "fmin": 0.8, "fmax": 1.8, "amp": 1.0},
+        "point": {"x": 500.0, "y": 300.0, "vel": 800.0, "fmin": 2.2, "fmax": 4.0, "amp": 1.0},
+        "noise": 0.5,
+        "drop": [5],
+        "burst": 50.0,
+        "dead_hour": 2,
+        "dead_rec": 7
+    }
+}
