@@ -1,6 +1,6 @@
-# Kilauea 2023 array beams with gbarraybeam: the inputs
+# Kilauea 2023 array beams with gbarraybeam: the inputs, the runs and the comparison
 
-Updated 2026-10-15 13:55 MDT
+Updated 2026-10-16 01:05 MDT
 
 Stage 1 of the maintainer's prompt of 2026-10-15 12:45 MDT (pasted
 into the session, not yet in the tree): what the data, the
@@ -359,3 +359,175 @@ EOP
 ls -la *.rsf; du -sh bin
 date "+end %Y-%m-%d %H:%M %Z"
 ```
+
+## 11. Stage 3 record (2026-10-16 00:50 MDT)
+
+Approved 2026-10-15 19:40 MDT ("run it all"). Build: the sibling at
+d38d172 beside the core at a4ef5ca on Wendian, `make core-tools` and
+`make GB_WITH_CUDA=1 WERROR=1 -j24` on the login node, clean. The
+anchors with `--require-cuda` on g004 (one V100 32 GB): 151 checks, 0
+failed, B8 on the card. Then `gbarraybeam` on `win30.rsf` from
+`/projects/cwp/scratch/agirard/kilauea_arraybeam/stage3_beams.sbatch`,
+`whiten=y stack=y est=bartlett np=51 device=cuda`, the whole array
+with the source map in one call (`snx=68 sny=68 sox=-6500 soy=-7000
+sdx=200 sdy=200 vels=vels.rsf`) and the local beams in a second
+(`refs=` the prototype's reference grid of the band, in metres;
+`radius=1500 nmin=10`):
+
+| band | fmin, fmax [Hz] | pmax [s/m] | dmax [m] | whole array and map | local beams |
+|---|---|---|---|---|---|
+| ocean | 0.3, 0.8 | 1e-3 | 12000 | 14.6 s | 7.9 s (4 of 36 points under 10 live) |
+| caldera | 1.2, 2.4 | 2.5e-3 | 3000 | 24.4 s | about 10 s |
+
+Outputs beside the input, `{band}_whole.rsf`, `{band}_whole_peak.rsf`,
+`{band}_src.rsf`, `{band}_local.rsf`, `{band}_local_peak.rsf`,
+collected by `stage3_collect.py` into `stage3_tool.npz`. A cpu copy
+of the same job (`stage3_beams_cpu.sbatch`, compute partition,
+outputs under `cpu/`) was queued as the fallback while the cards were
+taken; its anchors ran 140 checks with 1 failed, the `device=cuda`
+refusal on a node without a CUDA driver saying "driver version is
+insufficient" where the test expects "no cuda device found" (sect.
+13). The figures, in the maintainer's Kilauea tree under
+`REV2/c25_srcmovie/out/stage3_figs/`: `stage3_oce.png` and
+`stage3_cal.png`, each the tool's three panels above the prototype's
+for frame 30, drawn by `stage3_compare.py`, numbers in
+`stage3_numbers.txt`. The slowness panels are drawn as $-\vec p$ so
+energy from the north sits at the top; the arrows are $-\vec p$ at
+each reference point; viridis throughout.
+
+## 12. Stage 4: the comparison (2026-10-16 00:55 MDT)
+
+Frame 30, 2023-05-13 00:00 to 04:00 UTC, the tool on all 1812 nodes
+against the prototype on its 854-node subset.
+
+**Where they agree.**
+
+- The whole-array slowness panels are the same picture in both
+  bands. Ocean: the tool peaks at 13 degrees and 2.71 km/s with
+  $B$ = 0.0324, the prototype at 11 degrees and 2.76 km/s with 0.0297;
+  the arc from north-northeast round through east to south-southeast
+  and its radius are the same, and so is the dark centre. Caldera:
+  both peak inside the mute disc, the tool at 180 degrees and 5.0 km/s
+  ($B$ 0.0064), the prototype at 198 degrees and 5.7 km/s (0.0062),
+  the central lobe one to two grid steps south of the origin in both,
+  and the same Rayleigh ring at 0.9 to 1.3 km/s brightest to the
+  south-southeast.
+- The local arrows agree where both are resolved. Caldera: all 44
+  reference points live in both, median backazimuth difference 13
+  degrees, 34 of 44 within 20 degrees, and the same reading: almost
+  every arrow points south (the energy comes from the south), the
+  four inside and just north of the caldera point north-northeast
+  toward the caldera source, both sets flag the same points as
+  faster than 1.5 km/s (38 of 44 against 39), and the one resolved
+  arrow at the southern edge points south in both. Ocean: 31 of 36
+  points live in both, median difference 16 degrees, 17 within 20
+  degrees.
+- The caldera source maps show the same two features: a bright
+  streak along the caldera's dense node cluster, and a broad lobe at
+  the array's southern edge with its ridge running north-northwest
+  into the array.
+- Backazimuth, slowness sign and the arrow direction are consistent
+  between the two with no 180-degree ambiguity: the tool's peak row
+  and the prototype's $\mathrm{atan2}(-p_x, -p_y)$ agree to within
+  the grid step.
+
+**Where they differ, and the most likely reason for each.**
+
+- *The caldera source map's maximum.* The tool's largest value is
+  inside the caldera at $(-0.7, 1.2)$ km, 0.5 km from the known
+  source at $(-0.41, 1.66)$; the prototype's is at the southern edge
+  at $(2.5, -6.25)$ km. Both maps hold both features; what differs is
+  their relative height. The tool runs 1812 nodes with `dmax=` 3 km,
+  the prototype 854 nodes one per 250 m cell: the caldera's dense
+  cluster is thinned most by the subset, so the prototype's caldera
+  streak loses pairs relative to the southern lobe. The node set,
+  not the estimator. The tool's map is at 200 m, the prototype's at
+  150 m, and the tool's bins are all 48 in the band where the
+  prototype's beams used every second one (its matched field used
+  all 48).
+- *The ocean-band local apparent velocities.* The tool's median
+  local peak is at 6.1 km/s, the prototype's at 3.1 km/s, and the
+  tool's arrows are shorter and less consistent at the array's
+  western edge. The prompt's subarray is 1.5 km across with at least
+  10 nodes; the prototype's is 3.5 km with at least 60. At 0.3 to
+  0.8 Hz the wavelength is 2 to 8 km, so a 1.5 km subarray cannot
+  resolve the slowness radius, and its peak drifts toward the origin
+  while the azimuth stays roughly right (the 16 degree median). The
+  subarray design, not the tool; a radius of 3 to 4 km is the right
+  choice for this band, as the prototype found.
+- *The $B$ levels.* The tool's whole-array peaks are 9 per cent
+  higher in the ocean band and 3 per cent in the caldera band. The
+  pair set differs (1812 nodes against 854, and every bin against
+  every second in the caldera beams), the taper differs by one
+  sample ($\sin^2(\pi(i+1)/402)$ against `np.hanning(400)`), and the
+  tool's `vels=` is interpolated linearly in $f$ where the prototype
+  interpolates in $\log f$. None of these moves a peak position.
+- *Four ocean reference points written as zeros.* The tool's
+  `nmin=10` on a 1.5 km radius leaves the four western and southern
+  edge points with fewer than 10 live nodes; the prototype's grid
+  was built on its own subset with its own minimum, so those points
+  exist there. A larger radius removes this too.
+- *The dead rule.* The tool dropped 3 nodes dead in every segment
+  and 2184 all-zero station-segments by the pairwise live count; the
+  prototype's per-hour test gives the same set here, since the dead
+  nodes are zero for the whole frame.
+
+**Verdict.** The tool is not wrong anywhere the evidence reaches:
+on the same nodes it would form the same matrix (sect. 5), and on
+the full array it reproduces the prototype's panels, peaks, arrows
+and source features. The two differences of substance (the caldera
+map's maximum, the ocean local velocities) follow from the node set
+and the subarray radius, both inputs of the run, not from the
+estimator; the stage 5 flow therefore takes the subarray radius per
+band from its par file, and 3.5 km is the ocean band's value. The
+cpu copy of the same run, when it finishes, gives the cpu/gpu
+agreement on real data as a further check and will be appended
+here.
+
+## 13. Stage 5 record, and what is left to the tool and the core (2026-10-16 01:05 MDT)
+
+The flow is `examples/kilauea_beams/` (its README says what it
+does and what `check.py` holds): frames of four hours from the
+`[time][hour][receiver]` cube, the mask's hours left out through
+`winselect drop=`, the two-cut segmenting of sect. 10 as pipeline
+stages, `gbarraybeam` twice per frame and band (the whole array
+with the source map; the local beams on a reference grid built from
+the receivers), and each band's per-frame files gathered onto a
+frame axis by a python action. `ci.json` runs a seeded synthetic
+inside the flow (a plane wave from 150 degrees at 1 km/s, a point
+source at (500, 300) m at 800 m/s, one hour dropped, one receiver
+dead in one hour); the core's gate runs it in 2.4 s (plan, run,
+check, idle plan, repro, every output bit for bit), and on the
+first synthetic the source map peaked 854 m from the source, which
+the tool and an independent numpy matched field agreed on to 4e-9:
+the source sat between 200 m cells at a 160 to 270 m wavelength, so
+the synthetic moved the source onto the grid, lengthened both bands'
+wavelengths and refined the map to 100 m, and the check holds. The
+real run's par file is
+`/projects/cwp/scratch/agirard/kilauea_arraybeam/kilauea.json` on
+Wendian, outside the tree, with the ocean subarray radius at 3.5 km
+after sect. 12; `gb plan` against it builds 1180 tasks over 137
+frames in 1.5 s, and `gb run --executor slurm` submits them with one
+card per beam task. It has not been run end to end on the real
+cube; that run waits on the maintainer's acceptance of sect. 12.
+
+Outside the scope of this work, one line each, for the maintainer:
+
+- A core tool that cuts overlapping segments of axis 1 into a new
+  axis (`gbsegment len= hop=`): the qc-chain spec's D6 trigger has
+  fired, and the two-cut tiling here is its stand-in (agreed as a
+  separate task, 2026-10-15).
+- `arraybeam`: a peak exactly north prints its backazimuth as `-0`;
+  `atan2(-0, -p_y)` wants a fold to `0`.
+- `arraybeam`: the `device=cuda` refusal on a node whose driver is
+  older than the runtime says "driver version is insufficient", and
+  the B8 test expects "no cuda device found"; either the message or
+  the test should take both.
+- `gbdisfil` runs two values together when a `-0.001` meets a
+  denormal (`-0.0010.00000000000000000005421011`), a width fault in
+  its formatting.
+- The local beams in the ocean band want a radius of 3 to 4 km and
+  the caldera band 1.5 to 2 km; `radius=` per band is already the
+  flow's, nothing in the tool.
+- The point-source beam per reference point (local matched field)
+  stays open, as the spec's sect. 6 left it.

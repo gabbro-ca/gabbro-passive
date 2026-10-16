@@ -1,6 +1,6 @@
 # Array beams per frame of the Kilauea cube
 
-Updated 2026-10-15 23:45 MDT
+Updated 2026-10-16 01:05 MDT
 
 Where the ambient noise comes from, frame by frame: the Kilauea 2023
 nodal array's hourly vertical cube (`[time][hour][receiver]`, the
@@ -62,7 +62,9 @@ values: frames of 4 hours, segments of 400 samples at a 200-sample
 hop (40 s every 20 s at 10 sps), `np` 51, the ocean band 0.3 to 0.8
 Hz with `pmax` 1e-3 s/m and `dmax` 12000 m, the caldera band 1.2 to
 2.4 Hz with `pmax` 2.5e-3 and `dmax` 3000, local beams of radius
-1500 m with `nmin` 10 on a 1500 m grid, the source grid 68 by 68 at
+3500 m on a 2000 m grid in the ocean band and 1500 m on a 1500 m
+grid in the caldera band, `nmin` 10 (the sibling's
+`docs/design/kilauea-arraybeam-inputs.md` sect. 12 on the radius), the source grid 68 by 68 at
 200 m from (-6500, -7000) m, `device` cuda and `beam_gpus` 1.
 `KILAUEA_GPUS=0` runs the beams on the cpu where no card is there.
 
