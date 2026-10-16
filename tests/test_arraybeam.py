@@ -629,8 +629,12 @@ def b8_agreement(h):
         din = h.write('b8_in.rsf', rng.standard_normal((2, 6, 64)), 0.01)
         r = h.run([din, f'recs={rec}', 'pmax=1e-3', 'np=5', f'out={h.out()}', 'device=cuda'],
                   expect_fail=True)
-        want = b'not a cuda build' if not h.cuda_built else b'no cuda device found'
-        check('device=cuda refuses and says why', r.returncode != 0 and want in r.stderr,
+        ## the probe says "no cuda device found" with no card, and the
+        ## runtime's own words on a node whose driver is too old for it
+        want = ([b'not a cuda build'] if not h.cuda_built
+                else [b'no cuda device found', b'driver version'])
+        check('device=cuda refuses and says why',
+              r.returncode != 0 and any(w in r.stderr for w in want),
               r.stderr.decode()[-120:])
         r = h.run([din, f'recs={rec}', 'pmax=1e-3', 'np=5', f'out={h.out()}', 'device=auto'],
                   expect_fail=True)

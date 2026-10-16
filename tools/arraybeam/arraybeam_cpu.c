@@ -283,6 +283,7 @@ void arraybeam_peak(const arraybeam_plan *p, const float *pan, float *pk)
 
         if (baz < 0.0) baz += 360.0;
         if (baz >= 360.0) baz -= 360.0;
+        if (baz == 0.0) baz = 0.0;          /* a peak due north is 0, never -0 */
         pk[3] = (float)baz;
     }
     pk[4] = best;

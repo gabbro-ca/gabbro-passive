@@ -563,8 +563,12 @@ def h5_agreement(h):
         o = h.out()
         r = h.run([zp, f'h1={zp}', f'h2={zp}', f'out={o}', 'fmin=1', 'fmax=40',
                    'device=cuda'], expect_fail=True)
-        want = b'not a cuda build' if not h.cuda_built else b'no cuda device found'
-        check('device=cuda refuses and says why', r.returncode != 0 and want in r.stderr,
+        ## the probe says "no cuda device found" with no card, and the
+        ## runtime's own words on a node whose driver is too old for it
+        want = ([b'not a cuda build'] if not h.cuda_built
+                else [b'no cuda device found', b'driver version'])
+        check('device=cuda refuses and says why',
+              r.returncode != 0 and any(w in r.stderr for w in want),
               r.stderr.decode()[-120:])
         r = h.run([zp, f'h1={zp}', f'h2={zp}', f'out={h.out()}', 'fmin=1', 'fmax=40',
                    'device=auto'], expect_fail=True)
