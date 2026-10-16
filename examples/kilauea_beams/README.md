@@ -1,6 +1,6 @@
 # Array beams per frame of the Kilauea cube
 
-Updated 2026-10-16 01:05 MDT
+Updated 2026-10-16 01:30 MDT
 
 Where the ambient noise comes from, frame by frame: the Kilauea 2023
 nodal array's hourly vertical cube (`[time][hour][receiver]`, the
@@ -44,10 +44,14 @@ with a card per beam task:
 
 ```sh
 export KILAUEA_CONFIG=/path/to/kilauea.json
-export SBATCH_PARTITION=geop SBATCH_ACCOUNT=<account>
 gb plan
 gb run --executor slurm
 ```
+
+The par file's `resources` block may name the site: `partition` and
+`account` for every task and `beam_partition` for the beam tasks
+(the gpu partition), so the cutting tasks stay on the cpu nodes;
+left out, `sbatch` reads its own `SBATCH_*` variables.
 
 The par file has the keys of `ci.json` less its `synthetic` block,
 with `root` the directory of the cube and `cube`, `mask` its rsf

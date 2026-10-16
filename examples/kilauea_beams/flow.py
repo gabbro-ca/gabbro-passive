@@ -167,10 +167,16 @@ def build(f):
     steps = _load('kilauea_steps', 'steps.py')
     cfg   = load_config()
     res   = cfg['resources']
-    f.resources = Resources(cpus=res['cpus'], mem=res['mem'], time=res['time'])
-    one   = Resources(cpus=1, mem=res['mem'], time=res['time'])
+    ## partition and account are the site's, named in the par file
+    ## only for a slurm run: the beam tasks may take a gpu partition
+    ## of their own while the cutting tasks stay on the cpu one
+    site  = dict(partition=res.get('partition'), account=res.get('account'))
+    f.resources = Resources(cpus=res['cpus'], mem=res['mem'], time=res['time'], **site)
+    one   = Resources(cpus=1, mem=res['mem'], time=res['time'], **site)
     beam  = Resources(cpus=res['cpus'], mem=res['mem'], time=res['time'],
-                      gpus=int(os.environ.get('KILAUEA_GPUS', res['beam_gpus'])))
+                      gpus=int(os.environ.get('KILAUEA_GPUS', res['beam_gpus'])),
+                      partition=res.get('beam_partition', res.get('partition')),
+                      account=res.get('account'))
 
     if 'synthetic' in cfg:
         made, (nt, nwin, nrec, kept) = synthetic(f, cfg, one)
