@@ -1,6 +1,6 @@
 # Kilauea 2023 array beams with gbarraybeam: the inputs, the runs and the comparison
 
-Updated 2026-10-16 02:55 MDT
+Updated 2026-10-16 03:45 MDT
 
 Stage 1 of the maintainer's prompt of 2026-10-15 12:45 MDT (pasted
 into the session, not yet in the tree): what the data, the
@@ -533,24 +533,28 @@ rewrites them in the prototype's layout and the prototype's own
 renderer draws the tool's movie, `talk/cvo_2026-10-22/figs/gabbro/noise_beams_4h_gabbro.mp4`,
 beside the prototype's.
 
-Outside the scope of this work, one line each, for the maintainer:
+Outside the scope of this work, one line each, for the maintainer
+(the state of each as of 2026-10-16 03:45 MDT in brackets):
 
 - A core tool that cuts overlapping segments of axis 1 into a new
   axis (`gbsegment len= hop=`): the qc-chain spec's D6 trigger has
   fired, and the two-cut tiling here is its stand-in (agreed as a
-  separate task, 2026-10-15).
+  separate task, 2026-10-15). [Done: the core's `segment`, tagged
+  pin-2026-10-16, this sibling pinned to it; the flow still tiles,
+  and switches to `segment` in a later change.]
 - `arraybeam`: a peak exactly north prints its backazimuth as `-0`;
-  `atan2(-0, -p_y)` wants a fold to `0`.
+  `atan2(-0, -p_y)` wants a fold to `0`. [Done, afcf8a3.]
 - `arraybeam`: the `device=cuda` refusal on a node whose driver is
   older than the runtime says "driver version is insufficient", and
   the B8 test expects "no cuda device found"; either the message or
   the test should take both.
 - `gbdisfil` runs two values together when a `-0.001` meets a
   denormal (`-0.0010.00000000000000000005421011`), a width fault in
-  its formatting.
+  its formatting. [Done in the core, pin-2026-10-16.]
 - `window` streams every row of a file input even where it could
   seek past the rows it drops: the full run read the 146 GB cube 137
-  times (20 TB) for 140 GB of kept data.
+  times (20 TB) for 140 GB of kept data. [Done in the core after the
+  pin: a file input seeks, a pipe reads; the next pin brings it here.]
 - The local beams in the ocean band want a radius of 3 to 4 km and
   the caldera band 1.5 to 2 km; `radius=` per band is already the
   flow's, nothing in the tool.
