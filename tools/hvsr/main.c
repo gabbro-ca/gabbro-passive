@@ -54,6 +54,52 @@ static int count_of(double v, int cap)
     return v > 0.0 ? (int)v : 0;
 }
 
+static const char *num(char *buf, double v)
+{
+    if (gb_fmt_double(buf, GB_NUM_MAX, v) < 0) snprintf(buf, GB_NUM_MAX, "?");
+    return buf;
+}
+
+/* a horizontal holds the vertical's n1, n2, n3 and d1 (spec sect. 2),
+ * each named when it differs: one of equal size with the receivers and
+ * windows swapped, or of another d1, would be indexed by the vertical's
+ * geometry and give wrong ratios silently (the 2026-10-15 review, M3).
+ * 1 once the refusal is printed. */
+static int geometry_differs(const gb_file *f, const char *key,
+                            const hvsr_plan *p, int64_t total)
+{
+    const int    nd   = gb_ndim(f);
+    const int    n[3] = { gb_axis_get(f, 1).n,
+                          nd >= 2 ? gb_axis_get(f, 2).n : 1,
+                          nd >= 3 ? gb_axis_get(f, 3).n : 1 };
+    const int    w[3] = { p->n1, p->n2, p->n3 };
+    const double d1   = gb_axis_get(f, 1).d;
+    char         nbx[GB_NUM_MAX], nby[GB_NUM_MAX];
+    int          i;
+
+    for (i = 0; i < 3; i++) {
+        if (n[i] != w[i]) {
+            fprintf(stderr, "hvsr: %s= has n%d=%d where the vertical has "
+                    "n%d=%d; the horizontals need the vertical's n1, n2, "
+                    "n3 and d1\n", key, i + 1, n[i], i + 1, w[i]);
+            return 1;
+        }
+    }
+    if (gb_size(f) != total) {
+        fprintf(stderr, "hvsr: %s= has axes past the third that the "
+                "vertical lacks; the horizontals need the vertical's "
+                "shape\n", key);
+        return 1;
+    }
+    if (d1 != p->d1) {
+        fprintf(stderr, "hvsr: %s= has d1=%s where the vertical has "
+                "d1=%s; the horizontals need the vertical's n1, n2, n3 "
+                "and d1\n", key, num(nbx, d1), num(nby, p->d1));
+        return 1;
+    }
+    return 0;
+}
+
 static int is_float(const gb_file *f)
 {
     gb_format fm = gb_format_get(f);
@@ -88,7 +134,7 @@ int gb_tool_hvsr(int argc, char **argv)
     gb_axis     ax1, ax2, ax3, oax;
     const char *p1, *p2, *comb, *kpath, *tpath;
     double      fmin, fmax, sta, lta, df, blo, bhi;
-    int         nf, ihi, k, rc = 0;
+    int         nf, ihi, k, sta_n, lta_n, rc = 0;
     int64_t     total, budget, need;
     int         shp[3];
     char        msg[256];
@@ -197,9 +243,9 @@ int gb_tool_hvsr(int argc, char **argv)
         rc = fail_msg("d1 must be positive");
         goto done;
     }
-    if (gb_size(f1) != total || gb_size(f2) != total ||
-        gb_axis_get(f1, 1).n != p.n1 || gb_axis_get(f2, 1).n != p.n1) {
-        rc = fail_msg("h1= and h2= must have the vertical's shape");
+    if (geometry_differs(f1, "h1", &p, total) ||
+        geometry_differs(f2, "h2", &p, total)) {
+        rc = 1;
         goto done;
     }
     if (p.ntaper > p.n1) {
@@ -224,12 +270,21 @@ int gb_tool_hvsr(int argc, char **argv)
         rc = 1;
         goto done;
     }
-    p.sta_n = count_of(sta / p.d1, p.n1);
-    p.lta_n = count_of(lta / p.d1, p.n1);
+    sta_n   = count_of(sta / p.d1, p.n1);
+    lta_n   = count_of(lta / p.d1, p.n1);
+    p.sta_n = sta_n;
+    p.lta_n = lta_n;
     if (p.sta_n < 1) p.sta_n = 1;
     if (p.lta_n <= p.sta_n) p.lta_n = p.sta_n + 1;
     if (p.lta_n > p.n1) p.lta_n = p.n1;
     if (p.sta_n >= p.lta_n) p.sta_n = p.lta_n - 1;   /* short windows */
+    /* past the saturation the spec states, an adjustment is said out
+     * loud (the 2026-10-15 review, N11) */
+    if (p.sta_n != sta_n || p.lta_n != lta_n)
+        fprintf(stderr, "hvsr: sta= and lta= come to %d and %d samples; "
+                "using sta %d and lta %d (the sta at least one sample and "
+                "below the lta, the lta at most the window's %d)\n",
+                sta_n, lta_n, p.sta_n, p.lta_n, p.n1);
 
     nf     = p.n1 / 2 + 1;
     df     = 1.0 / ((double)p.n1 * p.d1);

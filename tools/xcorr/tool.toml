@@ -150,7 +150,7 @@ doc     = "freq: the native complex spectra; time: inverse transform each block 
 name    = "maxlag"
 type    = "float"
 default = "the full lag range"
-doc     = "domain=time: keep lags within this many seconds of zero; past the lags the window holds it is capped, and stderr says so with the value used"
+doc     = "domain=time: keep lags within this many seconds of zero; past the lags the window holds it is capped, and stderr says so with the value used; a negative or nan value is refused"
 
 [[param]]
 name    = "rms"
@@ -183,7 +183,7 @@ doc     = "gigabytes the tool may hold at once, which sizes the master batches o
 name    = "ngpu"
 type    = "int"
 default = "0"
-doc     = "cuda backend: devices to use, 0 means all visible"
+doc     = "cuda backend: devices to use, 0 means all visible; at most 64, and stderr says so when more are visible or asked for"
 
 [device]
 kinds = ["cpu", "cuda"]

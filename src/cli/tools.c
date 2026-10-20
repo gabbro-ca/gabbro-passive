@@ -64,7 +64,9 @@ static const gb_param params_arraybeam[] = {
       "capon", NULL },
     { "load",    "float",  "0.01",
       "capon's diagonal loading, as a fraction of the matrix's mean "
-      "diagonal", NULL },
+      "diagonal; where a band bin has no energy across the subarray "
+      "the loaded matrix is singular, and that beam is written as "
+      "zeros and counted on stderr apart, naming the failed factor", NULL },
     { "dmax",    "float",  "0",
       "only receiver pairs closer than this, metres, enter the "
       "Bartlett beam; 0 for every pair", NULL },
@@ -446,7 +448,7 @@ static const gb_param params_xcorr[] = {
     { "maxlag",  "float",  "the full lag range",
       "domain=time: keep lags within this many seconds of zero; "
       "past the lags the window holds it is capped, and stderr says "
-      "so with the value used", NULL },
+      "so with the value used; a negative or nan value is refused", NULL },
     { "rms",     "bool",   "false",
       "also write the RMS convergence curve of the stack to rmsout=", NULL },
     { "rmsout",  "string", NULL,
@@ -465,7 +467,8 @@ static const gb_param params_xcorr[] = {
       "the default is 70 percent of the tightest of the cgroup, "
       "SLURM, and node limits", NULL },
     { "ngpu",    "int",    "0",
-      "cuda backend: devices to use, 0 means all visible", NULL },
+      "cuda backend: devices to use, 0 means all visible; at most "
+      "64, and stderr says so when more are visible or asked for", NULL },
     { "device",  "string", "auto",
       "backend: auto runs the gpu when one is usable, else the cpu "
       "with a stderr notice; cuda requires the gpu or refuses; cpu "

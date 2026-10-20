@@ -94,13 +94,13 @@ finished, which needs out= to be a file.
 | `eps=` | float | 1e-4 | water level of norm=decon and norm=whiten, dimensionless against the per-frequency mean master power |
 | `sym=` | bool | true | fill half the pairs by the station-swap conjugate rule where exact; inactive under norm=decon or a masters= subset |
 | `domain=` | string | freq | freq: the native complex spectra; time: inverse transform each block to a lag axis |
-| `maxlag=` | float | the full lag range | domain=time: keep lags within this many seconds of zero; past the lags the window holds it is capped, and stderr says so with the value used |
+| `maxlag=` | float | the full lag range | domain=time: keep lags within this many seconds of zero; past the lags the window holds it is capped, and stderr says so with the value used; a negative or nan value is refused |
 | `rms=` | bool | false | also write the RMS convergence curve of the stack to rmsout= |
 | `rmsout=` | string | `-` | where rms=y writes the curve: float, one value per window count |
 | `recs=` | string | `-` | station coordinates: float, n1=2 (x, y in meters), n2=receivers; required by rotate=y, which refuses two receivers at one point |
 | `masters=` | string | `-` | int, 0-based receiver indices to use as masters; default every receiver |
 | `mem=` | float | 70 percent of the memory limit | gigabytes the tool may hold at once, which sizes the master batches on the cpu and the product's home on both backends; the default is 70 percent of the tightest of the cgroup, SLURM, and node limits |
-| `ngpu=` | int | 0 | cuda backend: devices to use, 0 means all visible |
+| `ngpu=` | int | 0 | cuda backend: devices to use, 0 means all visible; at most 64, and stderr says so when more are visible or asked for |
 | `device=` | string | auto | backend: auto runs the gpu when one is usable, else the cpu with a stderr notice; cuda requires the gpu or refuses; cpu forces the cpu path |
 
 ## Examples

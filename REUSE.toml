@@ -30,7 +30,7 @@ SPDX-FileCopyrightText = "2026 The gabbro authors"
 SPDX-License-Identifier = "CC-BY-4.0"
 
 ## project files with no room for a header: the legal notice, the
-## authors, the ignore list, the core pin, and the example flow's
+## authors, the ignore list, the core pin, and the example flows'
 ## configurations.
 [[annotations]]
 path = [
@@ -39,6 +39,7 @@ path = [
     ".gitignore",
     "meta/CORE_PIN",
     "examples/wa_dnr/*.json",
+    "examples/kilauea_beams/*.json",
 ]
 SPDX-FileCopyrightText = "2026 The gabbro authors"
 SPDX-License-Identifier = "Apache-2.0"

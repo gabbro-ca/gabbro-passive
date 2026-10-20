@@ -103,7 +103,7 @@ when stderr is redirected.
 | `whiten=` | bool | false | reduce every spectrum to its phase, bin by bin, before the CSDM |
 | `stack=` | bool | false | one CSDM over every window, beamed once, instead of one per window |
 | `est=` | enum | bartlett | the estimator: bartlett (autos excluded, pair normalised) or capon |
-| `load=` | float | 0.01 | capon's diagonal loading, as a fraction of the matrix's mean diagonal |
+| `load=` | float | 0.01 | capon's diagonal loading, as a fraction of the matrix's mean diagonal; where a band bin has no energy across the subarray the loaded matrix is singular, and that beam is written as zeros and counted on stderr apart, naming the failed factor |
 | `dmax=` | float | 0 | only receiver pairs closer than this, metres, enter the Bartlett beam; 0 for every pair |
 | `refs=` | string | `-` | reference points: float, n1 = 2 (x, y in metres), n2 = points; the centroid when omitted |
 | `radius=` | float | 0 | each reference point's subarray is the receivers within this, metres; 0 for every receiver |

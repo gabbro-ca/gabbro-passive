@@ -99,10 +99,10 @@ jobs:
           build-venv/bin/python -m pip install --quiet --disable-pip-version-check 'reuse[charset-normalizer]==6.2.0'
           echo "$PWD/build-venv/bin" >> "$GITHUB_PATH"
 
-      ## seven of the core's gates (ADR 0014: a sibling cannot run
-      ## stale gates): six through the core script's --root (c03), and
-      ## the licence gate on this tree's pyproject.toml; then reuse
-      ## lint, the eighth gate.
+      ## eight of the core's gates (ADR 0014: a sibling cannot run
+      ## stale gates): seven through the core script's --root (c03),
+      ## and the licence gate on this tree's pyproject.toml; then reuse
+      ## lint, the ninth gate.
       - name: SPDX and provenance headers, the core's gate
         run: python3 build-core/scripts/check_provenance.py --root .
 
@@ -120,6 +120,9 @@ jobs:
 
       - name: vendored code matches its manifests, the core's gate
         run: python3 build-core/scripts/check_third_party.py --root .
+
+      - name: header, tool.toml and PROVENANCE.md cite the same sources, the core's gate
+        run: python3 build-core/scripts/check_citations.py --root .
 
       ## the core's gate 3 (the 2026-10-10 review, G19): no GPL-family
       ## package in the dependency tree pyproject.toml declares. the
@@ -187,6 +190,12 @@ jobs:
 
       - name: build, warnings as errors
         run: make WERROR=1
+
+      ## the core's tools linked beside this build before the anchors,
+      ## so B1 holds arraybeam to the core's gbbeamsteer here rather
+      ## than skipping it (the 2026-10-15 review, M1).
+      - name: the core's tools, for the B1 cross-check
+        run: make core-tools
 
       ## the anchors of docs/specs/xcorr-v1.md, A1 through A6 and the
       ## ellipticity consumer's E1 and E2, against numpy references.

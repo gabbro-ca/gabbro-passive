@@ -182,7 +182,7 @@ doc  = "the estimator: bartlett (autos excluded, pair normalised) or capon"
 name = "load"
 type = "float"
 default = "0.01"
-doc  = "capon's diagonal loading, as a fraction of the matrix's mean diagonal"
+doc  = "capon's diagonal loading, as a fraction of the matrix's mean diagonal; where a band bin has no energy across the subarray the loaded matrix is singular, and that beam is written as zeros and counted on stderr apart, naming the failed factor"
 
 [[param]]
 name = "dmax"

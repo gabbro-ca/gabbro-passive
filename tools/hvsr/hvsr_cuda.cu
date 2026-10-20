@@ -121,7 +121,7 @@ extern "C" int hvsr_cuda_run(const hvsr_plan *p, const double *tapers, float *ou
     cufftDoubleComplex *dspec = NULL;
     double             *hhov = NULL, *hov = NULL;
     cufftHandle   plan = 0;
-    int           have_plan = 0, nb, nbatch, ir, b, w, comp, it, i, rc = 0;
+    int           have_plan = 0, nb, nbatch, ir, b, w, comp, i, rc = 0;
     size_t        per_in, per_prod, per_spec, per_hov, per_bytes;
 
     /* receivers per batch: the input, the taper products, the spectra,
@@ -156,7 +156,6 @@ extern "C" int hvsr_cuda_run(const hvsr_plan *p, const double *tapers, float *ou
         CF(cufftPlanMany(&plan, 1, n, NULL, 1, n1, NULL, 1, nf, CUFFT_D2Z, nb * nbatch));
         have_plan = 1;
     }
-    (void)it; (void)comp;
 
     for (ir = 0; ir < n2; ir += nb) {
         int cur = (ir + nb <= n2) ? nb : n2 - ir;

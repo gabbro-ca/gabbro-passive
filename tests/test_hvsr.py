@@ -635,6 +635,23 @@ def refusals(h):
         p = h.run(args, expect_fail=True)
         check(f'refuses {why}', p.returncode != 0 and not (h.work / o).exists(),
               p.stderr.decode()[-120:])
+    ## the horizontals hold the vertical's n2, n3 and d1 too, not only
+    ## its size and n1 (spec sect. 2; the 2026-10-15 review, M3): the
+    ## receivers and windows swapped, or another sample interval, are
+    ## refused by name before any output exists
+    swap = h.write('rswap.rsf', z.reshape(1, 6, 128), d1=0.01)
+    slow = h.write('rslow.rsf', z, d1=0.02)
+    for key, path, said, why in (
+        ('h1', swap, b'h1= has n2=6', 'the receivers and windows swapped'),
+        ('h2', slow, b'h2= has d1=0.02', 'another d1')):
+        o    = h.out()
+        args = {'h1': hp, 'h2': hp}
+        args[key] = path
+        p = h.run([zp, f'h1={args["h1"]}', f'h2={args["h2"]}', f'out={o}'],
+                  expect_fail=True)
+        check(f'refuses a horizontal with {why}, by name',
+              p.returncode != 0 and said in p.stderr and
+              not (h.work / o).exists(), p.stderr.decode()[-160:])
     o = h.out()
     r = subprocess.run([h.bin, f'h1={hp}', f'h2={hp}', f'out={o}',
                         'device=cpu'], input=overflowing(zp),
@@ -666,6 +683,20 @@ def refusals(h):
                                h.read(f'kb{h.n}.rsf').array))
         check(f'{tag} saturates to the window, bit for bit', same,
               (ra.stderr + rb.stderr).decode()[-200:])
+        if tag.startswith('sta='):
+            check('sta=1e300 lta=inf: stderr says the sta is held one '
+                  'below the lta', b'using sta 127 and lta 128' in ra.stderr
+                  and b'sta= and lta=' not in rb.stderr,
+                  (ra.stderr + rb.stderr).decode()[-200:])
+    ## an ordinary pair that truncates to equal counts is adjusted too,
+    ## and says so (the 2026-10-15 review, N11): 1.275 s and 1.279 s
+    ## are 127 samples each at 0.01 s, used as 127 and 128
+    r = h.run([zs, f'h1={zs}', f'h2={zs}', f'out={h.out()}', 'fmin=1',
+               'nmin=1', 'sta=1.275', 'lta=1.279'], expect_fail=True)
+    check('an adjusted sta and lta are announced on stderr',
+          r.returncode == 0 and b'sta= and lta= come to 127 and 127 '
+          b'samples; using sta 127 and lta 128' in r.stderr,
+          r.stderr.decode()[-200:])
     r = h.run([zs, f'h1={zs}', f'h2={zs}', f'out={h.out()}', 'fmin=1e300',
                'fmax=inf'], expect_fail=True)
     check('fmin=1e300 finds no bin and is refused', r.returncode != 0 and

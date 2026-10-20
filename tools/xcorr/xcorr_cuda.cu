@@ -320,7 +320,19 @@ static int device_count(const xcorr_plan *p, int *ndev,
         return -1;
     }
     *ndev = p->ngpu == 0 ? nvis : p->ngpu;
-    if (*ndev > MAX_DEV) *ndev = MAX_DEV;
+    /* the cap is said once per run, not once per master batch (the
+     * 2026-10-15 review, N12) */
+    if (*ndev > MAX_DEV) {
+        static int said = 0;
+
+        if (!said)
+            fprintf(stderr, "xcorr: %d cuda devices %s; using the first "
+                    "%d, the most the cuda backend drives\n", *ndev,
+                    p->ngpu == 0 ? "are visible" : "asked for by ngpu=",
+                    MAX_DEV);
+        said  = 1;
+        *ndev = MAX_DEV;
+    }
     if (*ndev > p->nm)   *ndev = p->nm;
     return 0;
 }
