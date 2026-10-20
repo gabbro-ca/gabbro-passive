@@ -337,14 +337,7 @@ int hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
 {
     const int n1 = p->n1, n2 = p->n2, n3 = p->n3, nfreq = p->nfreq, ilo = p->ilo;
     const int nout = p->nout, off = p->olo - p->ilo;
-#ifdef GB_HVSR_FAULT_FINISH
-    /* a build with this flag fails the finish's first allocation, to
-     * prove the failure reaches main and is never a kept of zero (the
-     * review of 2026-10-10, G6); never set in a build that is used */
-    double *csum = NULL;
-#else
     double *csum = malloc(((size_t)n1 + 1) * sizeof *csum);
-#endif
     double *h1v  = calloc((size_t)nfreq, sizeof *h1v);
     double *h2v  = calloc((size_t)nfreq, sizeof *h2v);
     double *work = malloc((size_t)3 * (size_t)nfreq * sizeof *work);
