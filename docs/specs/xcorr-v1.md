@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-10-13 08:22 MDT
+Updated 2026-10-20 11:13 MDT
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -148,9 +148,9 @@ Parameters, beyond the generated `device=`:
 | `eps` | float | `1e-4` | decon water level, dimensionless (sect. 3); from 2026-09-23 the whitening water level too, same meaning |
 | `sym` | bool | `y` | exploit Hermitian symmetry where exact (sect. 4) |
 | `domain` | string | `freq` | `freq`: native $C(\omega)$; `time`: inverse FFT to lags |
-| `maxlag` | float | full | `domain=time`: keep lags in $[-\tau, +\tau]$ seconds; past the lags the window holds it is capped, and from 2026-09-26 stderr says so with the value used; the lag count is decided in double, so a `maxlag=` past what an int holds (`1e300`, `inf`) saturates to the full axis on every architecture |
+| `maxlag` | float | full | `domain=time`: keep lags in $[-\tau, +\tau]$ seconds; past the lags the window holds it is capped, and from 2026-09-26 stderr says so with the value used; the lag count is decided in double, so a `maxlag=` past what an int holds (`1e300`, `inf`) saturates to the full axis on every architecture; from 2026-10-20 11:13 MDT a given negative or `nan` value is refused by name rather than read as the full axis an omitted one gives (the 2026-10-15 review, N12) |
 | `rms` | bool | `n` | also write the RMS convergence curve to `rmsout=` |
-| `ngpu` | int | `0` | cuda backend: devices to use, 0 = all visible |
+| `ngpu` | int | `0` | cuda backend: devices to use, 0 = all visible; at most 64, the most the backend drives, and from 2026-10-20 11:13 MDT stderr says once when more are visible or asked for (the 2026-10-15 review, N12) |
 
 (`opt=` was drafted here and dropped by correction 1.)
 

@@ -505,6 +505,14 @@ int gb_tool_xcorr(int argc, char **argv)
         dt   = 1.0 / (ntime * ax1.d);
         lmax = (ntime - 1) / 2;
         maxlag = gbcli_float(&a, "maxlag", -1.0);
+        /* omitted is the full axis; a given one that is negative or
+         * nan names no lag range and is refused, not read as the full
+         * axis (the 2026-10-15 review, N12) */
+        if (gbcli_has(&a, "maxlag") && !(maxlag >= 0.0)) {
+            rc = fail_msg("maxlag= must be zero or more seconds; omit it "
+                          "for the full lag axis");
+            goto done;
+        }
         /* the lag count is decided in double and converted only when
          * it is below lmax, so a maxlag= past what an int holds
          * saturates to the full axis on every architecture */

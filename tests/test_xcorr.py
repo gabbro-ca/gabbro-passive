@@ -413,6 +413,17 @@ def body(h):
               ax.o == -4.0)
     check('A1 maxlag=1e300 is the full axis, bit for bit', ok,
           f'rc {r.returncode}')
+    ## a given maxlag= that is negative or nan names no lag range (spec
+    ## sect. 2, lags in [-maxlag, +maxlag]); it is refused rather than
+    ## read as the full axis an omitted one gives (the 2026-10-15
+    ## review, N12)
+    for ml in ('-1', '-0.5', 'nan'):
+        o = h.out()
+        r = h.run([p, f'out={o}', 'domain=time', f'maxlag={ml}'],
+                  expect_fail=True)
+        check(f'A1 maxlag={ml} is refused by name',
+              r.returncode != 0 and b'maxlag=' in r.stderr and
+              not (h.work / o).exists(), r.stderr.decode()[-160:])
 
     ## an odd transform length: the half spectrum cannot tell 2k from
     ## 2k + 1, so the lag axis comes from fft1_n, and without it the
