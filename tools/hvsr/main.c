@@ -134,7 +134,7 @@ int gb_tool_hvsr(int argc, char **argv)
     gb_axis     ax1, ax2, ax3, oax;
     const char *p1, *p2, *comb, *kpath, *tpath;
     double      fmin, fmax, sta, lta, df, blo, bhi;
-    int         nf, ihi, k, rc = 0;
+    int         nf, ihi, k, sta_n, lta_n, rc = 0;
     int64_t     total, budget, need;
     int         shp[3];
     char        msg[256];
@@ -270,12 +270,21 @@ int gb_tool_hvsr(int argc, char **argv)
         rc = 1;
         goto done;
     }
-    p.sta_n = count_of(sta / p.d1, p.n1);
-    p.lta_n = count_of(lta / p.d1, p.n1);
+    sta_n   = count_of(sta / p.d1, p.n1);
+    lta_n   = count_of(lta / p.d1, p.n1);
+    p.sta_n = sta_n;
+    p.lta_n = lta_n;
     if (p.sta_n < 1) p.sta_n = 1;
     if (p.lta_n <= p.sta_n) p.lta_n = p.sta_n + 1;
     if (p.lta_n > p.n1) p.lta_n = p.n1;
     if (p.sta_n >= p.lta_n) p.sta_n = p.lta_n - 1;   /* short windows */
+    /* past the saturation the spec states, an adjustment is said out
+     * loud (the 2026-10-15 review, N11) */
+    if (p.sta_n != sta_n || p.lta_n != lta_n)
+        fprintf(stderr, "hvsr: sta= and lta= come to %d and %d samples; "
+                "using sta %d and lta %d (the sta at least one sample and "
+                "below the lta, the lta at most the window's %d)\n",
+                sta_n, lta_n, p.sta_n, p.lta_n, p.n1);
 
     nf     = p.n1 / 2 + 1;
     df     = 1.0 / ((double)p.n1 * p.d1);

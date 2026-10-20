@@ -683,6 +683,20 @@ def refusals(h):
                                h.read(f'kb{h.n}.rsf').array))
         check(f'{tag} saturates to the window, bit for bit', same,
               (ra.stderr + rb.stderr).decode()[-200:])
+        if tag.startswith('sta='):
+            check('sta=1e300 lta=inf: stderr says the sta is held one '
+                  'below the lta', b'using sta 127 and lta 128' in ra.stderr
+                  and b'sta= and lta=' not in rb.stderr,
+                  (ra.stderr + rb.stderr).decode()[-200:])
+    ## an ordinary pair that truncates to equal counts is adjusted too,
+    ## and says so (the 2026-10-15 review, N11): 1.275 s and 1.279 s
+    ## are 127 samples each at 0.01 s, used as 127 and 128
+    r = h.run([zs, f'h1={zs}', f'h2={zs}', f'out={h.out()}', 'fmin=1',
+               'nmin=1', 'sta=1.275', 'lta=1.279'], expect_fail=True)
+    check('an adjusted sta and lta are announced on stderr',
+          r.returncode == 0 and b'sta= and lta= come to 127 and 127 '
+          b'samples; using sta 127 and lta 128' in r.stderr,
+          r.stderr.decode()[-200:])
     r = h.run([zs, f'h1={zs}', f'h2={zs}', f'out={h.out()}', 'fmin=1e300',
                'fmax=inf'], expect_fail=True)
     check('fmin=1e300 finds no bin and is refused', r.returncode != 0 and
