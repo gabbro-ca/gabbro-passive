@@ -58,15 +58,19 @@ class harness:
         self.work  = Path(work)
         self.env   = dict(os.environ, GB_DATAPATH=str(self.work / 'datapath'))
         (self.work / 'datapath').mkdir(parents=True, exist_ok=True)
-        sys.path.insert(0, str(Path(core) / 'python'))
+        core       = Path(core).resolve()
+        sys.path.insert(0, str(core / 'python'))
         from gabbro.io import rsf
         self.rsf = rsf
         self.n = 0
         ## the core's beamsteer, when built: beside this build (make
-        ## core-tools links it there) or in the core's own build
+        ## core-tools links it there) or in the core's own build. the
+        ## core path is resolved above: the tool runs with cwd in the
+        ## work directory, where a relative CORE= names nothing (the
+        ## 2026-10-15 review, M1)
         self.beamsteer = None
         for c in (self.build / 'gbbeamsteer',
-                  Path(core) / 'build-make' / 'gbbeamsteer'):
+                  core / 'build-make' / 'gbbeamsteer'):
             if c.exists():
                 self.beamsteer = str(c)
                 break

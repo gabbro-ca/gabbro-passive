@@ -188,6 +188,12 @@ jobs:
       - name: build, warnings as errors
         run: make WERROR=1
 
+      ## the core's tools linked beside this build before the anchors,
+      ## so B1 holds arraybeam to the core's gbbeamsteer here rather
+      ## than skipping it (the 2026-10-15 review, M1).
+      - name: the core's tools, for the B1 cross-check
+        run: make core-tools
+
       ## the anchors of docs/specs/xcorr-v1.md, A1 through A6 and the
       ## ellipticity consumer's E1 and E2, against numpy references.
       - name: the anchors hold
