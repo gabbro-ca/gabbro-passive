@@ -618,6 +618,34 @@ def b7_pair_limit(h):
     check('B7 no pair: stderr', b'written as zeros' in r.stderr, r.stderr.decode())
 
 
+def capon_factor(h):
+    '''a capon factor failure is its own cause, never the nmin one (the
+    2026-10-15 review, M4): constant traces are live but have no energy
+    in a band above zero frequency, so the loaded matrix is zero there
+    and its factor fails, on the panel and on the source map alike.
+    both are written as zeros, the peak row keeps the live count, and
+    stderr names the factor; on each device the build can run.'''
+    rng  = np.random.default_rng(12)
+    xy   = irregular(rng, 6, 1000.0)
+    rec  = h.xy('cf_recs.rsf', xy)
+    din  = h.write('cf_flat.rsf', np.ones((1, 6, 64)), 0.01)
+    devs = ['cpu'] + (['cuda'] if h.cuda_built and h.card else [])
+    for dev in devs:
+        o, pk, so = h.out(), h.out('pk'), h.out('src')
+        r = h.run([din, f'recs={rec}', 'pmax=2e-3', 'np=11', 'fmin=2',
+                   'fmax=10', 'est=capon', f'peakout={pk}', f'out={o}',
+                   'snx=3', 'sny=3', 'sox=-100', 'soy=-100', 'sdx=100',
+                   'sdy=100', 'vel=800', f'srcout={so}', f'device={dev}'])
+        err = r.stderr.decode()
+        check(f'capon factor failure: zeros, live count kept ({dev})',
+              not h.read(o).any() and not h.read(so).any() and
+              np.array_equal(h.read(pk)[0, 0], [0, 0, 0, 0, 0, 6]),
+              f'{h.read(pk)[0, 0]}')
+        check(f'capon factor failure: stderr names the factor ({dev})',
+              "2 beams written as zeros, capon's factor failed" in err and
+              'fewer than nmin' not in err, err)
+
+
 def b8_agreement(h):
     '''B8: the cuda backend against the cpu on the B2, B3 and B4
     shapes (whitened and not, stacked and per window, bartlett and
@@ -736,6 +764,7 @@ def body(h):
     b5_local_beams(h)
     b6_hazard(h)
     b7_pair_limit(h)
+    capon_factor(h)
     b8_agreement(h)
     refusals(h)
     header(h)

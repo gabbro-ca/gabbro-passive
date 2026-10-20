@@ -1,6 +1,6 @@
 # Array beams from the cross-spectral matrix: spec, v1
 
-Updated 2026-10-15 12:40 MDT
+Updated 2026-10-20 11:09 MDT
 
 **Status: spec, written 2026-10-15 00:40 MDT, before any code
 here**, per the spec-before-code rule, with real data holding the
@@ -132,6 +132,14 @@ excluded (the inverse needs the diagonal) and `dmax=` does not
 apply (a masked matrix is not positive definite); `est=capon` with
 `dmax=` is refused by name. The panel is the mean over bins.
 
+**Added 2026-10-20 11:09 MDT** (the 2026-10-15 review, M4): at a
+bin where no receiver of the subarray has energy,
+$\operatorname{tr} C = 0$, the loading adds nothing, and $C_L$ is
+singular, so its factor fails. That beam (a panel, or a group's
+source map) is written as zeros, its peak row kept as sect. 2.5
+says, and stderr counts these beams apart, naming the failed
+factor, never as the `nmin=` zeros of sect. 2.5.
+
 ### 2.4 The relationship to `beamsteer`
 
 `beamsteer`'s panel over one window is
@@ -157,8 +165,11 @@ $n_1 = 2$, $n_2$ = reference points, metres, the layout of
 within `radius=` of it, or the `knear=` nearest (one of the two,
 not both; neither means every receiver). A subarray with fewer than
 `nmin=` receivers live somewhere in the group, or with no entering
-pair, writes a zero panel and a zero peak row, and stderr counts
-them once.
+pair, writes a zero panel and a peak row of zeros but for its
+$n_\text{live}$ (sect. 2.6), which keeps the subarray's live count
+as a diagnostic, and stderr counts them once (**corrected
+2026-10-20 11:09 MDT**, the 2026-10-15 review, N12: the tool has
+always kept the count, and B5 holds it to numpy).
 
 The point-source beam uses the whole array (every receiver, `dmax=`
 honoured under Bartlett) and one map per group.

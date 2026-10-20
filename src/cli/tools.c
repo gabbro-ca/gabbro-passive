@@ -64,7 +64,9 @@ static const gb_param params_arraybeam[] = {
       "capon", NULL },
     { "load",    "float",  "0.01",
       "capon's diagonal loading, as a fraction of the matrix's mean "
-      "diagonal", NULL },
+      "diagonal; where a band bin has no energy across the subarray "
+      "the loaded matrix is singular, and that beam is written as "
+      "zeros and counted on stderr apart, naming the failed factor", NULL },
     { "dmax",    "float",  "0",
       "only receiver pairs closer than this, metres, enter the "
       "Bartlett beam; 0 for every pair", NULL },
