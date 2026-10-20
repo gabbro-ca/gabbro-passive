@@ -99,10 +99,10 @@ jobs:
           build-venv/bin/python -m pip install --quiet --disable-pip-version-check 'reuse[charset-normalizer]==6.2.0'
           echo "$PWD/build-venv/bin" >> "$GITHUB_PATH"
 
-      ## seven of the core's gates (ADR 0014: a sibling cannot run
-      ## stale gates): six through the core script's --root (c03), and
-      ## the licence gate on this tree's pyproject.toml; then reuse
-      ## lint, the eighth gate.
+      ## eight of the core's gates (ADR 0014: a sibling cannot run
+      ## stale gates): seven through the core script's --root (c03),
+      ## and the licence gate on this tree's pyproject.toml; then reuse
+      ## lint, the ninth gate.
       - name: SPDX and provenance headers, the core's gate
         run: python3 build-core/scripts/check_provenance.py --root .
 
@@ -120,6 +120,9 @@ jobs:
 
       - name: vendored code matches its manifests, the core's gate
         run: python3 build-core/scripts/check_third_party.py --root .
+
+      - name: header, tool.toml and PROVENANCE.md cite the same sources, the core's gate
+        run: python3 build-core/scripts/check_citations.py --root .
 
       ## the core's gate 3 (the 2026-10-10 review, G19): no GPL-family
       ## package in the dependency tree pyproject.toml declares. the

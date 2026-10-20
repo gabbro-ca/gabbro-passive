@@ -1,6 +1,6 @@
 # Provenance log, gabbro-passive
 
-Updated 2026-10-15 01:10 MDT
+Updated 2026-10-20 13:32 MDT
 
 Running record of every external source consulted, per module, for
 this repository. Updated in the same PR as the code that consulted
@@ -336,3 +336,24 @@ confirms them or adds what the record does not show.
 - copied?:   no. original work; the complex cholesky and the
              bin-recurrence of the steering phasors are textbook
              forms written out here.
+
+## The outside review of 2026-10-15
+
+### every tool, one line each
+
+Added 2026-10-20 13:32 MDT, after the core's list of the same name (the core's
+`PROVENANCE.md`; its review of 2026-10-15, N9). Each line quotes the
+tool's own header, its `Provenance:` claim and its `Algorithm:` line
+word for word, and names the references its tool.toml cites by
+first author and year, so the list states what the tree records and
+no more; the full citations are in the tool.toml, which the manual
+prints. Two papers with one first author and year take a and b in
+their tool.toml's order: Girard and Shragge (2020a) is the paper on
+automated processing, (2020b) the one on direct migration. The
+core's `scripts/check_citations.py --root .` holds header, tool.toml
+and this list to each other in ci.
+
+- `tools/arraybeam/`: its header reads `Provenance: original work` and `Algorithm: Bartlett beam after Lacoss, Kelly and Toksoz (1969), Geophysics 34:21-38, and Rost and Thomas (2002), Rev. Geophys. 40:1008; Capon (1969), Proc. IEEE 57:1408-1418; matched field after Bucker (1976), JASA 59:368-373, and Corciulo and others (2012), Geophysics 77:KS33-KS41; slowness convention of the core's ADR 0056; docs/specs/array-beams-v1.md.`; its tool.toml cites Lacoss et al. (1969); Capon (1969); Rost and Thomas (2002); Bucker (1976); Baggeroer et al. (1993); Corciulo et al. (2012); Gal et al. (2014); Cole (1995).
+- `tools/ellipticity/`: its header reads `Provenance: original work` and `Algorithm: Girard (2019), UWA PhD thesis, doi:10.26182/5d1ad35f77f01; Girard and Shragge (2020), Geophysical Prospecting 68(1):293-312, doi:10.1111/1365-2478.12794; Girard and Shragge (2020), Direct migration of ambient seismic data, Geophysical Prospecting 68(1):270-292, doi:10.1111/1365-2478.12792; Girard, Shragge and Olofsson (2023), Geophysics 88(1):B21-B32, doi:10.1190/geo2021-0732.1; after Issa, Lumley and Pevzner (2017), GJI 209:1622.`; its tool.toml cites Girard (2019); Girard and Shragge (2020a); Girard and Shragge (2020b); Girard et al. (2023); Issa et al. (2017); Haney et al. (2012); Lin et al. (2014).
+- `tools/hvsr/`: its header reads `Provenance: derived from O'Connell (2026) through the maintainer's hvsr_DRHO, CC-BY-4.0, see third_party/hvsr/MANIFEST.toml` and `Algorithm: Thomson (1982), Proc. IEEE 70(9):1055-1096; Percival and Walden (1993), sect. 7.1; Nakamura (1989), QR RTRI 30(1):25-33; Allen (1978), BSSA 68(5):1521-1532; Withers and others (1998), BSSA 88(1):95-106; Konno and Ohmachi (1998), BSSA 88(1):228-241; O'Connell and Girard (2026), Seismica 5(2), doi:10.26443/seismica.v5i2.3013. Read in full, the maintainer's own programs (core audit rule 4, 2026-09-25; docs/specs/hvsr-v1.md): Mhvsr.c, Mhvsr_gpu.c and Mhvsr_env.c of hvsr_DRHO, github.com/aaronjgirard/hvsr_DRHO, with its README and the tool page beside it.`; its tool.toml cites Thomson (1982); Nakamura (1989); Allen (1978); Withers et al. (1998); Percival and Walden (1993); Konno and Ohmachi (1998); O'Connell (2026); O'Connell and Girard (2026).
+- `tools/xcorr/`: its header reads `Provenance: original work` and `Algorithm: Girard (2019), UWA PhD thesis, doi:10.26182/5d1ad35f77f01; Girard and Shragge (2020), Geophysical Prospecting 68(1):293-312, doi:10.1111/1365-2478.12794; Girard and Shragge (2020), Direct migration of ambient seismic data, Geophysical Prospecting 68(1):270-292, doi:10.1111/1365-2478.12792; Girard, Shragge and Olofsson (2023), Geophysics 88(1):B21-B32, doi:10.1190/geo2021-0732.1; after Issa, Lumley and Pevzner (2017), GJI 209:1622.`; its tool.toml cites Shapiro and Campillo (2004); Girard (2019); Girard and Shragge (2020a); Girard and Shragge (2020b); Girard et al. (2023); Issa et al. (2017); Prieto et al. (2009); Bensen et al. (2007).
