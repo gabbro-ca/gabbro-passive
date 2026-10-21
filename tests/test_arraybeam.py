@@ -650,7 +650,8 @@ def zero_map(h):
     '''a group's source map with fewer than nmin= live receivers is
     written as zeros and counted on stderr on a line of its own, apart
     from the reference points (the 2026-10-15 review's response, sect.
-    6); on each device the build can run.'''
+    6), and a zeroed beam counts toward the progress total; on each
+    device the build can run.'''
     rng  = np.random.default_rng(13)
     xy   = irregular(rng, 6, 1000.0)
     rec  = h.xy('zm_recs.rsf', xy)
@@ -661,13 +662,15 @@ def zero_map(h):
         r = h.run([din, f'recs={rec}', 'pmax=2e-3', 'np=11', 'fmin=2',
                    'fmax=10', 'nmin=7', f'out={o}', 'snx=3', 'sny=3',
                    'sox=-100', 'soy=-100', 'sdx=100', 'sdy=100',
-                   'vel=800', f'srcout={so}', f'device={dev}'])
+                   'vel=800', f'srcout={so}', f'device={dev}', 'verbose=y'])
         err = r.stderr.decode()
         check(f'source map below nmin: zeros ({dev})',
               not h.read(o).any() and not h.read(so).any())
         check(f'source map below nmin: its own stderr line ({dev})',
               '1 source map written as zeros, fewer than nmin=7' in err and
               '1 reference point written as zeros' in err, err)
+        check(f'zeroed beams reach the progress total ({dev})',
+              'arraybeam: 2 of 2 beams' in err, err)
 
 
 def b8_agreement(h):

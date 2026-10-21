@@ -542,6 +542,7 @@ int arraybeam_cpu_run(const arraybeam_plan *p, float *panel, float *peaks,
                 memset(pan, 0, (size_t)p->np * (size_t)p->np * sizeof *pan);
                 if (npair == -1) (*nfact)++;
                 else             (*nzero)++;
+                arraybeam_progress(p, (double)++done, total);
                 continue;
             }
             for (iy = 0; iy < p->np; iy++) {
@@ -572,6 +573,7 @@ int arraybeam_cpu_run(const arraybeam_plan *p, float *panel, float *peaks,
                 memset(map, 0, (size_t)p->sny * (size_t)p->snx * sizeof *map);
                 if (npair == -1) (*nfact)++;
                 else             (*nzmap)++;
+                arraybeam_progress(p, (double)++done, total);
                 continue;
             }
             for (sy = 0; sy < p->sny; sy++)

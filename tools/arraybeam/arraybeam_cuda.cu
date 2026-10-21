@@ -412,6 +412,7 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
                 memset(pan, 0, (size_t)np * np * sizeof *pan);
                 if (npair == -1) (*nfact)++;
                 else             (*nzero)++;
+                arraybeam_progress(p, (double)++done, total);
                 continue;
             }
             for (a = 0; a < ns; a++) {
@@ -456,6 +457,7 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
                 memset(map, 0, (size_t)nsrc * sizeof *map);
                 if (npair == -1) (*nfact)++;
                 else             (*nzmap)++;
+                arraybeam_progress(p, (double)++done, total);
                 continue;
             }
             for (s = 0; s < nsrc; s++) {
