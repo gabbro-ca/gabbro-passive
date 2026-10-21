@@ -128,7 +128,7 @@ int gb_tool_arraybeam(int argc, char **argv)
     const char    *rpath, *refpath, *vpath, *est, *ppath, *spath;
     double         fmin, fmax, vel, blo, bhi;
     int            nf, kmax, nref = 0, nv = 0, ng, k, rc = 0;
-    int64_t        total, budget, need, nzero = 0, nfact = 0;
+    int64_t        total, budget, need, nzero = 0, nzmap = 0, nfact = 0;
     int            shp[3];
     char           msg[256];
 
@@ -398,10 +398,10 @@ int gb_tool_arraybeam(int argc, char **argv)
 
 #ifdef GB_WITH_CUDA
     if (dev == GB_DEVICE_CUDA)
-        k = arraybeam_cuda_run(&p, panel, peaks, srcmap, &nzero, &nfact, msg, sizeof msg);
+        k = arraybeam_cuda_run(&p, panel, peaks, srcmap, &nzero, &nzmap, &nfact, msg, sizeof msg);
     else
 #endif
-        k = arraybeam_cpu_run(&p, panel, peaks, srcmap, &nzero, &nfact, msg, sizeof msg);
+        k = arraybeam_cpu_run(&p, panel, peaks, srcmap, &nzero, &nzmap, &nfact, msg, sizeof msg);
     (void)dev;
     if (k != 0) {
         rc = fail_msg(msg);
@@ -411,6 +411,10 @@ int gb_tool_arraybeam(int argc, char **argv)
         fprintf(stderr, "arraybeam: %lld reference point%s written as zeros, "
                 "fewer than nmin=%d live receivers or no entering pair\n",
                 (long long)nzero, nzero == 1 ? "" : "s", p.nmin);
+    if (nzmap > 0)
+        fprintf(stderr, "arraybeam: %lld source map%s written as zeros, "
+                "fewer than nmin=%d live receivers or no entering pair\n",
+                (long long)nzmap, nzmap == 1 ? "" : "s", p.nmin);
     /* a numerical failure is its own cause, never the nmin one (the
      * 2026-10-15 review, M4) */
     if (nfact > 0)

@@ -275,8 +275,8 @@ __global__ void beam_kernel(const double *__restrict__ m, const double *__restri
 }
 
 extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *peaks,
-                                  float *srcmap, int64_t *nzero, int64_t *nfact,
-                                  char *msg, size_t msgn)
+                                  float *srcmap, int64_t *nzero, int64_t *nzmap,
+                                  int64_t *nfact, char *msg, size_t msgn)
 {
     const int n1 = p->n1, n2 = p->n2, nk = p->nk, np = p->np;
     const int nf = n1 / 2 + 1, ng = arraybeam_ngroups(p);
@@ -300,6 +300,7 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
     int64_t             total = (int64_t)ng * (p->nref + (srcmap != NULL)), done = 0;
 
     *nzero = 0;
+    *nzmap = 0;
     *nfact = 0;
     arraybeam_progress(p, 0.0, total);
     csdm = (double *)malloc(nkm * 2 * sizeof *csdm);
@@ -411,6 +412,7 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
                 memset(pan, 0, (size_t)np * np * sizeof *pan);
                 if (npair == -1) (*nfact)++;
                 else             (*nzero)++;
+                arraybeam_progress(p, (double)++done, total);
                 continue;
             }
             for (a = 0; a < ns; a++) {
@@ -454,6 +456,8 @@ extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *
             if (ns < p->nmin || npair < 1) {
                 memset(map, 0, (size_t)nsrc * sizeof *map);
                 if (npair == -1) (*nfact)++;
+                else             (*nzmap)++;
+                arraybeam_progress(p, (double)++done, total);
                 continue;
             }
             for (s = 0; s < nsrc; s++) {

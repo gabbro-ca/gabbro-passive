@@ -108,7 +108,7 @@ when stderr is redirected.
 | `refs=` | string | `-` | reference points: float, n1 = 2 (x, y in metres), n2 = points; the centroid when omitted |
 | `radius=` | float | 0 | each reference point's subarray is the receivers within this, metres; 0 for every receiver |
 | `knear=` | int | 0 | each reference point's subarray is the k nearest receivers; 0 for every receiver |
-| `nmin=` | int | 3 | a subarray with fewer live receivers is written as zeros |
+| `nmin=` | int | 3 | a subarray with fewer live receivers is written as zeros, and so is a group's source map; stderr counts each |
 | `peakout=` | string | `-` | where to write the peaks: float, n1 = 6 (px, py, vapp, baz, power, nlive), n2 = reference points, n3 = windows |
 | `snx=` | int | 0 | source grid points along x; 0 for no point-source beam |
 | `sny=` | int | 0 | source grid points along y |
