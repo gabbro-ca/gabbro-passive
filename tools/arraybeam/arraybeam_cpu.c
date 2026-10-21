@@ -498,8 +498,8 @@ static void steer_point(const arraybeam_plan *p, scratch *s, int ns,
 }
 
 int arraybeam_cpu_run(const arraybeam_plan *p, float *panel, float *peaks,
-                      float *srcmap, int64_t *nzero, int64_t *nfact,
-                      char *msg, size_t msgn)
+                      float *srcmap, int64_t *nzero, int64_t *nzmap,
+                      int64_t *nfact, char *msg, size_t msgn)
 {
     scratch s;
     int     ng = arraybeam_ngroups(p), g, r, ix, iy, rc = 0;
@@ -508,6 +508,7 @@ int arraybeam_cpu_run(const arraybeam_plan *p, float *panel, float *peaks,
     int64_t total = (int64_t)ng * (p->nref + (srcmap != NULL)), done = 0;
 
     *nzero = 0;
+    *nzmap = 0;
     *nfact = 0;
     arraybeam_progress(p, 0.0, total);
     if (scratch_alloc(p, &s) != 0) {
@@ -570,6 +571,7 @@ int arraybeam_cpu_run(const arraybeam_plan *p, float *panel, float *peaks,
             if (ns < p->nmin || npair < 1) {
                 memset(map, 0, (size_t)p->sny * (size_t)p->snx * sizeof *map);
                 if (npair == -1) (*nfact)++;
+                else             (*nzmap)++;
                 continue;
             }
             for (sy = 0; sy < p->sny; sy++)

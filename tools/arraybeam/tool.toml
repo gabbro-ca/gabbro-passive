@@ -211,7 +211,7 @@ doc  = "each reference point's subarray is the k nearest receivers; 0 for every 
 name = "nmin"
 type = "int"
 default = "3"
-doc  = "a subarray with fewer live receivers is written as zeros"
+doc  = "a subarray with fewer live receivers is written as zeros, and so is a group's source map; stderr counts each"
 
 [[param]]
 name = "peakout"

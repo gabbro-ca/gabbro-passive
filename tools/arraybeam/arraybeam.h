@@ -109,21 +109,22 @@ void arraybeam_peak(const arraybeam_plan *p, const float *pan, float *pk);
  * fastest; peaks is [ngroups][nref][ARRAYBEAM_PEAK_N]; srcmap is
  * [ngroups][sny][snx] or NULL when the plan has no source grid.
  * nzero counts the (reference point, group) pairs written as zeros
- * for too few live receivers or no entering pair; nfact counts the
+ * for too few live receivers or no entering pair, and nzmap the
+ * groups' source maps written as zeros for the same; nfact counts the
  * beams (panels and source maps) written as zeros because capon's
  * factor failed, a cause of its own (the 2026-10-15 review, M4). 0
  * on success, else msg says why */
 int arraybeam_cpu_run(const arraybeam_plan *p, float *panel, float *peaks,
-                      float *srcmap, int64_t *nzero, int64_t *nfact,
-                      char *msg, size_t msgn);
+                      float *srcmap, int64_t *nzero, int64_t *nzmap,
+                      int64_t *nfact, char *msg, size_t msgn);
 
 #ifdef GB_WITH_CUDA
 /* the same on the device: the spectra (cuFFT D2Z), the CSDM
  * accumulation and the steering sums are the card's; the matrix,
  * the subarrays and the peaks are the shared host core above */
 int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *peaks,
-                       float *srcmap, int64_t *nzero, int64_t *nfact,
-                       char *msg, size_t msgn);
+                       float *srcmap, int64_t *nzero, int64_t *nzmap,
+                       int64_t *nfact, char *msg, size_t msgn);
 #endif
 
 #ifdef __cplusplus

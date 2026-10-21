@@ -80,7 +80,8 @@ static const gb_param params_arraybeam[] = {
       "each reference point's subarray is the k nearest receivers; "
       "0 for every receiver", NULL },
     { "nmin",    "int",    "3",
-      "a subarray with fewer live receivers is written as zeros", NULL },
+      "a subarray with fewer live receivers is written as zeros, "
+      "and so is a group's source map; stderr counts each", NULL },
     { "peakout", "string", NULL,
       "where to write the peaks: float, n1 = 6 (px, py, vapp, baz, "
       "power, nlive), n2 = reference points, n3 = windows", NULL },

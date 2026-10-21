@@ -1,6 +1,6 @@
 # Array beams from the cross-spectral matrix: spec, v1
 
-Updated 2026-10-20 11:09 MDT
+Updated 2026-10-20 19:31 MDT
 
 **Status: spec, written 2026-10-15 00:40 MDT, before any code
 here**, per the spec-before-code rule, with real data holding the
@@ -172,7 +172,11 @@ as a diagnostic, and stderr counts them once (**corrected
 always kept the count, and B5 holds it to numpy).
 
 The point-source beam uses the whole array (every receiver, `dmax=`
-honoured under Bartlett) and one map per group.
+honoured under Bartlett) and one map per group. A group with fewer
+than `nmin=` receivers live in it, or with no entering pair, writes
+a map of zeros, and stderr counts these maps on a line of their own
+(**added 2026-10-20 19:31 MDT**, the 2026-10-15 review's response, sect. 6: the
+zero map was written with no word).
 
 ### 2.6 Peaks and the 180-degree hazard
 

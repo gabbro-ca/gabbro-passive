@@ -646,6 +646,30 @@ def capon_factor(h):
               'fewer than nmin' not in err, err)
 
 
+def zero_map(h):
+    '''a group's source map with fewer than nmin= live receivers is
+    written as zeros and counted on stderr on a line of its own, apart
+    from the reference points (the 2026-10-15 review's response, sect.
+    6); on each device the build can run.'''
+    rng  = np.random.default_rng(13)
+    xy   = irregular(rng, 6, 1000.0)
+    rec  = h.xy('zm_recs.rsf', xy)
+    din  = h.write('zm_in.rsf', rng.standard_normal((1, 6, 64)), 0.01)
+    devs = ['cpu'] + (['cuda'] if h.cuda_built and h.card else [])
+    for dev in devs:
+        o, so = h.out(), h.out('src')
+        r = h.run([din, f'recs={rec}', 'pmax=2e-3', 'np=11', 'fmin=2',
+                   'fmax=10', 'nmin=7', f'out={o}', 'snx=3', 'sny=3',
+                   'sox=-100', 'soy=-100', 'sdx=100', 'sdy=100',
+                   'vel=800', f'srcout={so}', f'device={dev}'])
+        err = r.stderr.decode()
+        check(f'source map below nmin: zeros ({dev})',
+              not h.read(o).any() and not h.read(so).any())
+        check(f'source map below nmin: its own stderr line ({dev})',
+              '1 source map written as zeros, fewer than nmin=7' in err and
+              '1 reference point written as zeros' in err, err)
+
+
 def b8_agreement(h):
     '''B8: the cuda backend against the cpu on the B2, B3 and B4
     shapes (whitened and not, stacked and per window, bartlett and
@@ -765,6 +789,7 @@ def body(h):
     b6_hazard(h)
     b7_pair_limit(h)
     capon_factor(h)
+    zero_map(h)
     b8_agreement(h)
     refusals(h)
     header(h)
