@@ -1,6 +1,6 @@
 # Contributing to gabbro-passive
 
-Updated 2026-10-10 16:30 MDT
+Updated 2026-11-05 22:35 MST
 
 Everything in the core's `CONTRIBUTING.md` and `CLEANROOM.md`
 applies here unchanged; this file only states what is specific to
@@ -39,6 +39,9 @@ the sibling.
   before the commit, as it must in every ci job. `pyproject.toml`'s
   `gabbro` dependency takes the same sha (a tag can move, a sha
   cannot), and `tests/test_ci.py` holds the two files to each other.
+  The build takes the core as a checkout, `CORE=<path to gabbro>`
+  (the `core-tools` and `examples` targets need it); core sources
+  are never vendored here.
 - **Spec before code.** A kernel lands after its spec: the analytic
   or reference case, the tolerance, and the cpu/gpu agreement gate,
   written first. A tool without an executable example does not
