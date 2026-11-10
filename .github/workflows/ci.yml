@@ -37,10 +37,11 @@
 ## the fallback below from CORE_READ_TOKEN to github.token reads the
 ## core only once the core is public too. ubuntu-latest carries cc,
 ## make, git and python3, all the jobs here assume of a runner. the
-## agreement job needs the card, so it stays self-hosted and has no
-## github-hosted leg; once the repository is public it is skipped for
-## a pull request from a fork, so a stranger's code never runs on
-## agirard-gpu (the job's if: line has the rule).
+## agreement job needs the card, which github's free runners lack,
+## so it runs here only while the repository is private; once public,
+## scripts/gpu_nightly.sh runs the same gate nightly on agirard-gpu
+## and posts it on main as the commit status "gpu agreement" (the
+## job's comment below has why).
 ##
 ## the self-hosted jobs name ubuntu24, agirard-gpu's label. on the
 ## unpinned [self-hosted, Linux] pool a job could land on wendian, a
@@ -230,17 +231,14 @@ jobs:
   ## on the runner's card and fails if it would skip. pinned to
   ## ubuntu24, the runner with the card and nvcc on its path; wendian
   ## is a login node without a card, and the cluster is not a runner.
-  ## it runs on a push, on any pull request while the repository is
-  ## private, and once public only on a pull request whose branch is
-  ## in this repository, which only a maintainer can push. a fork's
-  ## pull request skips it, and a maintainer runs the gate on a branch
-  ## here before merging one.
+  ## it runs only while the repository is private (the maintainer's
+  ## ruling of 2026-11-10): on a public repository a fork's pull
+  ## request can bring a workflow of its own to any runner attached,
+  ## so once public the gate runs from scripts/gpu_nightly.sh, which
+  ## cron starts on agirard-gpu, on main alone.
   agreement:
     name: cpu/gpu agreement at the core pin
-    if: >-
-      github.event_name != 'pull_request'
-      || github.event.repository.private
-      || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.repository.private
     runs-on: [self-hosted, Linux, ubuntu24]
     steps:
       - uses: actions/checkout@v5

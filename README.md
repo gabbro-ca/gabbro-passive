@@ -55,6 +55,10 @@ every manual's examples (building the core's own tools first),
 gate. The cuda build (`make GB_WITH_CUDA=1 CORE=...`, into
 `build-cuda/`) needs g++ (or another C++ compiler) beside nvcc,
 for nvcc's host side. The Makefile's header lists every target.
+Once the repository is public, `scripts/gpu_nightly.sh` runs the
+agreement gate each night on the maintainer's machine with a card
+and posts the result on main as the commit status "gpu agreement";
+its header has the one-time setup.
 
 The python package (`pip install -e .`, python 3.11 or newer) is a
 stub: it carries the version and nothing else, and its binaries
