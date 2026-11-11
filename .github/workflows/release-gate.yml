@@ -20,7 +20,9 @@
 ## repo is private; it is not project documentation and must not
 ## ship. see the banner at the top of the file itself.
 ##
-## on ubuntu24, as ci.yml's jobs are, to stay off wendian's login node.
+## on ubuntu24 while the repository is private, as ci.yml's jobs are,
+## to stay off wendian's login node; on github's ubuntu-latest once it
+## is public.
 
 name: release gate
 
@@ -31,7 +33,7 @@ on:
 jobs:
   no-temporary-files:
     name: no temporary files in a tagged release
-    runs-on: [self-hosted, Linux, ubuntu24]
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","Linux","ubuntu24"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v5
 

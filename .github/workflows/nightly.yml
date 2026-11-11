@@ -28,8 +28,10 @@
 ## project name: the core's name gate allows ci.yml by its path, and
 ## not this one.
 ##
-## the job names ubuntu24, as ci.yml's jobs do, to stay off wendian's
-## login node.
+## the job runs where ci.yml's jobs do (its header has the rule): on
+## ubuntu24 while the repository is private, to stay off wendian's
+## login node, and on github's ubuntu-latest once it is public or
+## when run by hand with "hosted" ticked.
 
 name: nightly
 
@@ -37,6 +39,11 @@ on:
   schedule:
     - cron: '43 9 * * *'
   workflow_dispatch:
+    inputs:
+      hosted:
+        description: the job on github's runners, as once public
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -45,7 +52,7 @@ concurrency:
 jobs:
   example-flows:
     name: example flows at the core pin
-    runs-on: [self-hosted, Linux, ubuntu24]
+    runs-on: ${{ (inputs.hosted || !github.event.repository.private) && 'ubuntu-latest' || fromJSON('["self-hosted","Linux","ubuntu24"]') }}
     steps:
       - uses: actions/checkout@v5
 
