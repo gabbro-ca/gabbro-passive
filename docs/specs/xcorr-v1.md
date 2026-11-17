@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-10-20 11:13 MDT
+Updated 2026-11-17 16:30 MST
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -38,6 +38,18 @@ what is built is per-window spectral whitening, not Prieto and
 others' coherency (sect. 3, the amendment; sect. 8; sect. 11,
 item 5). The old name is refused by name, and `norm=prieto` is
 reserved for the ensemble estimator, not built.
+**2026-11-17 16:30 MST: the transverse turns clockwise from the radial**, by the
+maintainer's ruling of that day: $\hat T = \hat R \times \hat Z$
+with $\hat Z$ up, the convention of SAC, ObsPy and Aki and Richards
+(right-handed with $z$ down), and of gabbro's SPECFEM3D bridge. The
+counterclockwise transverse pinned on 2026-09-26 was gabbro's alone:
+the WA DNR reference and the Kilauea prototype both take T clockwise,
+and the comparison against them found every block with one T index
+of the other sign. The header records it as
+`xcorr_transverse=clockwise` under `rotate=y`; a rotated volume
+without the key predates this and has the counterclockwise T (negate
+RT, TR, TZ, ZT, and TP, PT, to convert it). Sect. 3 and anchor A3
+are amended in place.
 
 **Corrections of 2026-09-14, from building the cpu backend the
 same day.** Recorded inline at their sections, dated, in the
@@ -232,12 +244,12 @@ direct circular correlation at even and odd $n$.
 **Rotation.** The pair azimuth is
 $\theta(m, r) = \operatorname{atan2}(y_r - y_m,\ x_r - x_m) + d\theta$, measured counterclockwise from east. Radial points
 from master to receiver; transverse is radial rotated $90°$
-counterclockwise seen from above, so (R, T, Z-up) is
-right-handed:
+clockwise seen from above, so (R, T, Z-down) is right-handed
+(amended 2026-11-17 16:30 MST; counterclockwise before):
 
 $$
 R = E\cos\theta + N\sin\theta, \qquad
-T = -E\sin\theta + N\cos\theta
+T = E\sin\theta - N\cos\theta
 $$
 
 **Both stations rotate with the same pair azimuth**, which is
@@ -247,24 +259,27 @@ $\theta$ by $180°$, so $R \to -R$ and $T \to -T$ while $Z$ and
 $P$ are unchanged.
 
 **The handedness, pinned** (added 2026-09-26, 08:07 MDT; the 2026-09-25
-external review, 3.12). With $\hat Z$ up,
+external review, 3.12; amended 2026-11-17 16:30 MST). With $\hat Z$ up,
 
 $$
-\hat T \;=\; \hat Z \times \hat R, \qquad
-\hat R \times \hat T \;=\; \hat Z,
+\hat T \;=\; \hat R \times \hat Z, \qquad
+\hat R \times \hat T \;=\; -\hat Z,
 $$
 
-which is the transverse of the two equations above. The reason:
-(E, N, Z-up) is right-handed, and with $\hat T = \hat Z \times \hat R$
-the map from (E, N) to (R, T) is a rotation by $\theta$, determinant
-$+1$, so $\theta = 0$ leaves the horizontals as they are ($R = E$,
-$T = N$) and no azimuth reflects them. The other choice,
-$\hat T = \hat R \times \hat Z$, composes that rotation with a
-reflection: a volume built with it has every block with one $T$
-index negated (RT, TR, TZ, ZT, and TP, PT with four components) and
-RR, TT, ZZ unchanged, which is the difference a comparison against a
-product of that convention shows. Anchor A3 holds the convention
-with $\hat T$ from a cross product, independently of the formula.
+which is the transverse of the two equations above: $\hat T$ points
+$90°$ clockwise from $\hat R$ seen from above, and (R, T, Z) is
+right-handed with Z down. It is the seismological convention (SAC's
+rotation, ObsPy's `rotate_ne_rt`, Aki and Richards's frame with $z$
+down), the one the WA DNR reference and the Kilauea prototype use,
+and the one of gabbro's SPECFEM3D bridge. The map from (E, N) to
+(R, T) is then a rotation composed with a reflection (determinant
+$-1$): $\theta = 0$ gives $R = E$, $T = -N$. The other choice,
+$\hat T = \hat Z \times \hat R$, which this spec took from
+2026-09-26 to 2026-11-17 16:30 MST, differs by the sign of every block with one $T$
+index (RT, TR, TZ, ZT, and TP, PT with four components), RR, TT, ZZ
+unchanged. Anchor A3 holds the convention with $\hat T$ from a cross
+product, independently of the formula, and the header records it
+(`xcorr_transverse=clockwise`).
 
 **Receivers at one point** (added 2026-09-26, 08:03 MDT; the 2026-09-26
 internal review, 4.1). Two distinct receivers at one coordinate
@@ -488,7 +503,7 @@ Anchors, each a fixture-scale test in ci:
   Added 2026-09-26: motion along one fixed horizontal direction $u$ in
   phase with the vertical gives block $ij$ at pair $(m, r)$ equal to
   $(u \cdot \hat\imath)(u \cdot \hat\jmath) \sum_w |s|^2$ with
-  $\hat T = \hat Z \times \hat R$ from numpy's cross product, at
+  $\hat T = \hat R \times \hat Z$ (amended 2026-11-17 16:30 MST; $\hat Z \times \hat R$ before) from numpy's cross product, at
   `rtol=1e-6` under `sym=y` and `sym=n`; a flipped transverse fails
   it where A1, A3's radial motion, and A4 pass.
   Added 2026-09-26: under `rotate=y` a `recs=` with two (or three)

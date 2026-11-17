@@ -2,7 +2,7 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
- * Updated October 2026.
+ * Updated November 2026.
  *
  * Copyright 2026 The gabbro authors
  *
@@ -742,6 +742,7 @@ int gb_tool_xcorr(int argc, char **argv)
         gb_axis_set(out, 4, axb, &e) != 0 ||
         gb_put_string(out, "xcorr_blocks", blocks, &e) != 0 ||
         gb_put_int(out, "xcorr_rotate", rotate, &e) != 0 ||
+        (rotate && gb_put_string(out, "xcorr_transverse", "clockwise", &e) != 0) ||
         gb_put_float(out, "xcorr_dtheta", dth * 180.0 / PI, &e) != 0 ||
         gb_put_int(out, "xcorr_decon", decon, &e) != 0 ||
         gb_put_float(out, "xcorr_eps", eps, &e) != 0 ||
