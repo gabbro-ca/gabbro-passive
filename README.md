@@ -1,13 +1,13 @@
 # gabbro-passive
 
-Updated 2026-10-15 11:20 MDT
+Updated 2026-11-16 20:38 MST
 
 The device-capable tools of gabbro's passive-seismic suite: the
 sibling package that holds what needs a card, with a cpu backend as
 each card's reference. The CPU passive programs of the chain (the
 QC chain, dispersion, picking, beam steering, tomography) are core
 registry tools in [gabbro](https://github.com/gabbro-ca/gabbro);
-this repository holds four tools, each with a generated manual
+this repository holds five tools, each with a generated manual
 under [`docs/tools/`](docs/tools/index.md) and a spec under
 `docs/specs/`:
 
@@ -22,9 +22,15 @@ under [`docs/tools/`](docs/tools/index.md) and a spec under
   cross-spectral matrix, Bartlett and Capon, whole-array and local
   over subarrays, with a pair-distance limit (cpu and cuda;
   `docs/specs/array-beams-v1.md`; the core's ADR 0068 on why
-  it is a sibling of `gbbeamsteer` rather than a change to it).
+  it is a sibling of `gbbeamsteer` rather than a change to it);
+- `fjdisp`, frequency-Bessel dispersion panels per master on a
+  scattered receiver cloud, damped or Cauchy-sparse, with the
+  steering products of a component tensor and the array's alias and
+  aperture limits: a translation of Jeffrey Shragge's fjdisp
+  (MIT; `third_party/fjdisp/`) (cpu and cuda;
+  `docs/specs/fjdisp-v1.md`).
 
-Three reproducible flows under [`examples/`](examples/README.md)
+Four reproducible flows under [`examples/`](examples/README.md)
 run them end to end on synthetic data of known answer, the WA DNR
 nine-component chain among them. The layout is ADR 0014 (the
 three-sibling layout), ADR 0015 (the passive-first phase split), and
@@ -43,7 +49,7 @@ read -r tag sha < meta/CORE_PIN                 # the pin's tag and its sha
 git clone https://github.com/gabbro-ca/gabbro.git ../gabbro
 git -C ../gabbro checkout "$tag"                # the core at the pin
 make core-pin CORE=../gabbro                    # the checkout is at the pin's sha
-make CORE=../gabbro WERROR=1                    # gbxcorr, gbhvsr, gbellipticity, gbarraybeam in build/
+make CORE=../gabbro WERROR=1                    # gbxcorr, gbhvsr, gbellipticity, gbarraybeam, gbfjdisp in build/
 make test CORE=../gabbro                        # the anchors and the ci contract
 ```
 

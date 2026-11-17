@@ -1,0 +1,75 @@
+# the attribution record for the fjdisp translation: the upstream it derives from, under what licence, and the one file carried.
+#
+# Written by Aaron Girard, Center for Wave Phenomena,
+# Colorado School of Mines, November 2026.
+#
+# Copyright 2026 The gabbro authors
+#
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 The gabbro authors
+# Provenance: original work.
+
+## this manifest is ours. the only upstream file carried is the MIT
+## licence text, byte for byte the LICENSE of the upstream at the
+## commit below; the code that derives from fjdisp is a translation,
+## in tools/fjdisp, of its two sources (fjdisp_core.c and the driver
+## Mfjdisp.cu, both read in full) into the passive sibling's c and
+## cuda, and every file there carries the "derived from" Provenance
+## form of the core's CLEANROOM.md sect. 3 pointing here. no fjdisp
+## file is vendored, so an adaptation edits nothing listed below.
+##
+## the upstream is a program written against the madagascar api. its
+## own source files were read; no madagascar file (library, header,
+## build framework, selfdoc) was opened, and every madagascar call of
+## the upstream (parameter, header, read, write, fft, blas and lapack
+## through rsf.h) is replaced by the core's libgb, gbcli and
+## pocketfft and by loops of our own (docs/specs/fjdisp-v1.md sect. 5).
+##
+## OPEN, for the maintainer and the author before merge (the core's
+## CLEANROOM.md sect. 6): at the commit below the repository's
+## LICENSE is MIT, copyright Jeffrey Shragge, but the header of
+## src/fjdisp_core.c still carries a GPL-2.0-or-later notice and a
+## Colorado School of Mines copyright line, and src/Mfjdisp.cu the
+## same copyright line without a licence. the author's agreement to
+## this port was relayed by the maintainer on 2026-11-16; what this
+## record still needs is the author's word that the MIT grant covers
+## both files (and the holder), or the two headers corrected upstream.
+## docs/specs/fjdisp-v1.md sect. 6 item 1.
+
+[upstream]
+name         = "fjdisp"
+description  = "tensor frequency-Bessel and group-sparse Cauchy-IRLS dispersion panels on a scattered receiver cloud, v0.2.4; translated here as tools/fjdisp"
+url          = "https://github.com/jshragge/fjdisp (private at the commit below)"
+commit       = "d3e5e62d6efa78c38024d58de5b7294adfedc6ca (v0.2.4, 2026-10-04)"
+license      = "MIT"
+license_file = "LICENSE.txt"
+copyright    = "2026 Jeffrey Shragge, Center for Wave Phenomena, Colorado School of Mines"
+author       = "Jeffrey Shragge"
+fetched      = "2026-11-16, read from the maintainer's clone ~/fjdisp at the commit above"
+by           = "aaronjgirard, through an agentic session"
+modified     = true
+
+why = """
+docs/specs/fjdisp-v1.md sect. 1. the frequency-Bessel transform and
+the damped least-squares solve are published (Wang, Wu and Chen
+2019; Forbriger 2003), but what the kilauea chain ran is fjdisp
+itself: its unit-column normalisation, its group-sparse Cauchy
+reweighting and stopping rule, its alias and aperture limits from
+the receiver positions, its steering products and its panel
+normalisation are the program's own choices, not the papers', so a
+reimplementation "from the papers" would misdescribe a translation
+(the core's ADR 0043, the seislib precedent). the author agreed to
+the port (relayed by the maintainer, 2026-11-16), and MIT asks only
+that its notice travel, which every source header of tools/fjdisp,
+REUSE.toml and NOTICE carry. what changed in translation is listed
+in the spec's sect. 5: the blas and lapack calls replaced by loops
+of our own, the polarization vector (pol=) and the thread=, gpu= and
+gpuid= switches not carried, the cuda path re-expressed as the
+device story's backend (the operator and its gram products on the
+card, the solve on the host's shared core).
+"""
+
+[[file]]
+path   = "LICENSE.txt"
+sha256 = "1b4ee7168d252b09f1bd354e63de41bb1cb593a3a7521055467244c9a0cf2a36"
+role   = "the upstream's LICENSE at the commit above, byte for byte: the MIT notice every tools/fjdisp header points to"

@@ -2,7 +2,7 @@
 ##
 ## Written by Aaron Girard, Center for Wave Phenomena,
 ## Colorado School of Mines, September 2026.
-## Updated October 2026.
+## Updated November 2026.
 ##
 ## Copyright 2026 The gabbro authors
 ##
@@ -93,6 +93,17 @@ endif
 
 CFLAGS += $(CSTD) $(OPT) $(WARN)
 LDLIBS += -lm
+
+## openmp when the compiler has it (gcc; clang with libomp), as the
+## core's Makefile decides it: fjdisp's cpu backend runs its
+## frequencies over threads, the same bytes at any count (its anchor
+## F7). OPENMP=n turns it off; apple's clang has none, so the mac
+## build is single threaded.
+OPENMP ?= $(shell $(CC) -fopenmp -x c -c /dev/null -o /dev/null 2>/dev/null && echo y)
+ifeq ($(OPENMP),y)
+CFLAGS += -fopenmp
+LDLIBS += -fopenmp
+endif
 
 ifeq ($(GB_WITH_CUDA),1)
 CUDA_HOME ?= $(shell dirname $$(dirname $$(command -v $(NVCC))))
@@ -210,7 +221,8 @@ core-pin:
 ## the anchors of docs/specs/xcorr-v1.md, against numpy references:
 ## the correlator's A1 to A7, then the ellipticity consumer's E1, E2,
 ## then the hvsr port's H1 to H4 (docs/specs/hvsr-v1.md), then the
-## array beams' B1 to B7 (docs/specs/array-beams-v1.md); then the ci
+## array beams' B1 to B7 (docs/specs/array-beams-v1.md), then the
+## frequency-Bessel panels' F1 to F7 (docs/specs/fjdisp-v1.md); then the ci
 ## contract (tests/test_ci.py): the core pin, the venv per job, and the
 ## sign-off check. a CORE off the pin is warned about first, not
 ## refused (the 2026-10-10 review, G10): the anchors are allowed to
@@ -223,12 +235,13 @@ test: all
 	@$(PYTHON) -B tests/test_ellipticity.py --build $(BUILD) --core $(CORE)
 	@$(PYTHON) -B tests/test_hvsr.py --build $(BUILD) --core $(CORE)
 	@$(PYTHON) -B tests/test_arraybeam.py --build $(BUILD) --core $(CORE)
+	@$(PYTHON) -B tests/test_fjdisp.py --build $(BUILD) --core $(CORE)
 	@$(PYTHON) -B tests/test_ci.py --core $(CORE)
 
-## A7, H5 and B8, the cpu/gpu agreement gates (xcorr spec sect. 6,
-## hvsr spec sect. 3, array-beams spec sect. 4): the cuda build, then
-## the three suites against it, which run the gate when a card is
-## present and say out loud when they skip.
+## A7, H5, B8 and F8, the cpu/gpu agreement gates (xcorr spec sect.
+## 6, hvsr spec sect. 3, array-beams spec sect. 4, fjdisp spec sect.
+## 4): the cuda build, then the four suites against it, which run the
+## gate when a card is present and say out loud when they skip.
 agreement:
 	@$(MAKE) CORE=$(CORE) GB_WITH_CUDA=1 BUILD=build-cuda all
 	@$(PYTHON) -B tests/test_xcorr.py --build build-cuda --core $(CORE) \
@@ -236,6 +249,8 @@ agreement:
 	@$(PYTHON) -B tests/test_hvsr.py --build build-cuda --core $(CORE) \
 	    --require-cuda
 	@$(PYTHON) -B tests/test_arraybeam.py --build build-cuda --core $(CORE) \
+	    --require-cuda
+	@$(PYTHON) -B tests/test_fjdisp.py --build build-cuda --core $(CORE) \
 	    --require-cuda
 
 ## the core's own tools, built in the core checkout and linked here so

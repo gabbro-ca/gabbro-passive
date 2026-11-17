@@ -2,7 +2,7 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, August 2026.
- * Updated October 2026.
+ * Updated November 2026.
  *
  * Copyright 2026 The gabbro authors
  *
@@ -17,6 +17,7 @@
 
 int gb_tool_arraybeam  (int argc, char **argv);
 int gb_tool_ellipticity(int argc, char **argv);
+int gb_tool_fjdisp     (int argc, char **argv);
 int gb_tool_hvsr       (int argc, char **argv);
 int gb_tool_xcorr      (int argc, char **argv);
 
