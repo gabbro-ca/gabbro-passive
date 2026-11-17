@@ -1091,14 +1091,14 @@ void fjdisp_progress(const fjdisp_plan *p, int64_t done, int64_t total)
     if (done < total && last >= 0.0 && now - last < 1.0) return;
     last = now;
     if (done >= total) {
-        fprintf(stderr, "%sfjdisp: %lld of %lld frequencies, done in %.1f s%s\n",
+        fprintf(stderr, "%s" "fjdisp: %lld of %lld frequencies, done in %.1f s%s\n",
                 p->progress == 2 ? "\r" : "", (long long)done, (long long)total,
                 now - t0, p->progress == 2 ? "      " : "");
         fflush(stderr);
         return;
     }
     left = done > 0 ? (now - t0) * (double)(total - done) / (double)done : 0.0;
-    fprintf(stderr, "%sfjdisp: %lld of %lld frequencies, %.0f s elapsed, about %.0f s left%s",
+    fprintf(stderr, "%s" "fjdisp: %lld of %lld frequencies, %.0f s elapsed, about %.0f s left%s",
             p->progress == 2 ? "\r" : "", (long long)done, (long long)total,
             now - t0, left, p->progress == 2 ? "      " : "\n");
     fflush(stderr);
