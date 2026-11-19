@@ -3,7 +3,7 @@
 #
 # Written by Aaron Girard, Center for Wave Phenomena,
 # Colorado School of Mines, September 2026.
-# Updated October 2026.
+# Updated November 2026.
 #
 # Copyright 2026 The gabbro authors
 #
@@ -83,12 +83,12 @@ def agree(name, cuda, cpu, rtol=AGREE):
 
 def rotated(X, c, theta, rotate):
     '''component c of a station's spectra under the pair rotation:
-    R = E cos + N sin, T = -E sin + N cos; Z and P pass through.'''
+    R = E cos + N sin, T = E sin - N cos; Z and P pass through.'''
     if not rotate or c >= 2:
         return X[c]
     if c == 0:
         return X[1] * np.cos(theta) + X[0] * np.sin(theta)
-    return X[0] * np.cos(theta) - X[1] * np.sin(theta)
+    return X[1] * np.sin(theta) - X[0] * np.cos(theta)
 
 
 def per_window(v, den):
@@ -526,7 +526,7 @@ def body(h):
     close('A3 ZZ ignores dtheta', h.read(o2)[8], C[8])
 
     ## the transverse handedness, independently of the rotation formula:
-    ## T = Z x R with Z up (spec sect. 3). every station moves along one
+    ## T = R x Z with Z up, R turned clockwise (spec sect. 3). every station moves along one
     ## fixed horizontal direction u in phase with its vertical, the same
     ## signal everywhere, so block ij at pair (m, r) is
     ## (u . i-hat)(u . j-hat) sum_w |s|^2 with R-hat along the pair and
@@ -550,7 +550,7 @@ def body(h):
         for r in range(nrh):
             th   = np.arctan2(recs[1, r] - recs[1, m], recs[0, r] - recs[0, m])
             rhat = np.array([np.cos(th), np.sin(th), 0.0])
-            that = np.cross(zhat, rhat)
+            that = np.cross(rhat, zhat)
             a    = [u @ rhat, u @ that, 1.0]
             for i in range(3):
                 for j in range(3):
@@ -558,7 +558,14 @@ def body(h):
     for sym in ('y', 'n'):
         o = h.out()
         h.run(ph + [f'out={o}', 'rotate=y', f'recs={rpath}', f'sym={sym}'])
-        close(f'A3 the transverse is Z x R, sym={sym}', h.read(o), want)
+        close(f'A3 the transverse is R x Z, sym={sym}', h.read(o), want)
+        hdr = h.rsf.RsfFile(h.work / o).header
+        check(f'A3 the header records the clockwise transverse, sym={sym}',
+              hdr.get('xcorr_transverse', '').strip('"') == 'clockwise', str(hdr))
+    o = h.out()
+    h.run([p3[2], f'out={o}'])
+    check('A3 no transverse key without rotate=y',
+          'xcorr_transverse' not in h.rsf.RsfFile(h.work / o).header, '')
 
     ## two distinct receivers at one point have no pair azimuth
     ## (atan2 of zero gives east), and swapping them turns nothing, so

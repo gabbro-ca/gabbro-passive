@@ -2,7 +2,7 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
- * Updated October 2026.
+ * Updated November 2026.
  *
  * Copyright 2026 The gabbro authors
  *
@@ -36,9 +36,9 @@
 #include "xcorr.h"
 
 /* rotated component c of station s at pair angle theta, from the raw
- * spectra of that station: R = E cos + N sin, T = -E sin + N cos
+ * spectra of that station: R = E cos + N sin, T = E sin - N cos
  * (radial points master to receiver, transverse 90 degrees
- * counterclockwise from above), Z and P untouched. with rotate=n the
+ * clockwise from above), Z and P untouched. with rotate=n the
  * raw component passes through. raw[c] points at the station's
  * spectrum for component c. */
 static double complex comp_at(const gb_complex **raw, int64_t at,
@@ -54,7 +54,7 @@ static double complex comp_at(const gb_complex **raw, int64_t at,
     n = raw[0][at].re + raw[0][at].im * I;
     e = raw[1][at].re + raw[1][at].im * I;
     return (c == 0) ? e * cth + n * sth
-                    : n * cth - e * sth;
+                    : e * sth - n * cth;
 }
 
 int xcorr_cpu_capacity(const xcorr_plan *p, char *msg, size_t msgn)

@@ -189,19 +189,19 @@ __global__ void stack_kernel(const float2 *__restrict__ win, int nb,
                 xr[c] = base[c * slab + (size_t)r * nfreq + f];
             }
             if (rotate && NC >= 3) {
-                /* R = E cos + N sin, T = N cos - E sin, both stations
+                /* R = E cos + N sin, T = E sin - N cos, both stations
                  * with the same pair angle (spec sect. 3). */
                 const float2 n = xm[0], e = xm[1];
                 const float2 nn = xr[0], ee = xr[1];
 
                 xm[0] = make_float2(e.x * cth + n.x * sth,
                                     e.y * cth + n.y * sth);
-                xm[1] = make_float2(n.x * cth - e.x * sth,
-                                    n.y * cth - e.y * sth);
+                xm[1] = make_float2(e.x * sth - n.x * cth,
+                                    e.y * sth - n.y * cth);
                 xr[0] = make_float2(ee.x * cth + nn.x * sth,
                                     ee.y * cth + nn.y * sth);
-                xr[1] = make_float2(nn.x * cth - ee.x * sth,
-                                    nn.y * cth - ee.y * sth);
+                xr[1] = make_float2(ee.x * sth - nn.x * cth,
+                                    ee.y * sth - nn.y * cth);
             }
             for (i = 0; i < NC; i++) {
                 float den = 1.0f;
