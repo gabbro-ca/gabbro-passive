@@ -288,6 +288,220 @@ static const char *const refs_ellipticity[] = {
     "Lin, F.-C., Tsai, V. C., and Schmandt, B., 2014, 3-D crustal structure of the western United States: application of Rayleigh-wave ellipticity extracted from noise cross-correlations: Geophysical Journal International, 198, 656-670, doi:10.1093/gji/ggu160.",
 };
 
+static const gb_param params_fjdisp[] = {
+    { "recs",      "string", NULL,
+      "receiver positions: float, n1 >= 2 (x east, y north, "
+      "metres), n2 = the input's receivers; must be given", NULL },
+    { "fmin",      "float",  "0.05",
+      "the lowest frequency inverted, Hz", NULL },
+    { "fmax",      "float",  "4",
+      "the highest frequency inverted, Hz", NULL },
+    { "fstep",     "int",    "1",
+      "invert every fstep-th bin of the transform; the output's d2 "
+      "is fstep times the bin spacing", NULL },
+    { "nfft",      "int",    "0",
+      "the transform length; 0 for the power of two at or above n1", NULL },
+    { "taper",     "float",  "10",
+      "a cosine taper this long, seconds, at the far end of the lag "
+      "window", NULL },
+    { "vmin",      "float",  "200",
+      "the lowest trial phase velocity, m/s", NULL },
+    { "vmax",      "float",  "4000",
+      "the highest trial phase velocity, m/s", NULL },
+    { "dv",        "float",  "10",
+      "the trial phase-velocity step, m/s", NULL },
+    { "kernel",    "enum",   "bessel",
+      "bessel: J0 for a two-sided series, H0 of the second kind for "
+      "one side; plane: cos k r and exp(-i k r)", "bessel,plane" },
+    { "side",      "enum",   "sym",
+      "sym keeps both lags (the real kernel); causal the positive "
+      "lags; acausal the negative ones, time-reversed", "sym,causal,acausal" },
+    { "method",    "enum",   "irls",
+      "irls: damped least squares (niter=0) or the Cauchy-sparse "
+      "solution; adj: the unit-column adjoint, the frequency-Bessel "
+      "panel of the raw cloud", "irls,adj" },
+    { "niter",     "int",    "16",
+      "reweighted iterations after the damped least-squares start; "
+      "0 for damped least squares", NULL },
+    { "tol",       "float",  "0.001",
+      "stop the iterations once the relative model change falls "
+      "below this", NULL },
+    { "lam_frac",  "float",  "0.5",
+      "the damping on the unit-column system, whose columns have "
+      "unit energy", NULL },
+    { "sig_frac",  "float",  "3",
+      "the Cauchy scale, as a multiple of the root mean group "
+      "energy of the least-squares start; larger is less sparse", NULL },
+    { "group",     "bool",   "true",
+      "one Cauchy weight per velocity shared over the components "
+      "and the azimuth basis; n weights each component on its own", NULL },
+    { "space",     "enum",   "auto",
+      "solve the normal equations over the model columns or over "
+      "the receivers; auto takes model space when the live columns "
+      "are no more than the rows", "auto,model,data" },
+    { "azim",      "enum",   "none",
+      "the azimuth basis: none (one), sector (independent sectors) "
+      "or joint (even harmonics, nharm=)", "none,sector,joint" },
+    { "ntheta",    "int",    "12",
+      "azimuth sectors: the model grid under azim=sector, the "
+      "output grid under azim=joint, and fold=", NULL },
+    { "nharm",     "int",    "2",
+      "the even harmonics 2, 4, ... 2 nharm of azim=joint", NULL },
+    { "odd",       "bool",   "false",
+      "add the first harmonic (cos, sin of the azimuth) under "
+      "azim=joint; needs azfold=n", NULL },
+    { "azfold",    "enum",   "auto",
+      "fold azimuths modulo 180 degrees (y), as a two-sided series "
+      "is symmetric, or not (n); auto folds under side=sym only", "auto,y,n" },
+    { "unitcol",   "bool",   "true",
+      "write the unit-column coefficients |L_k| m_k (y) or the "
+      "physical m_k (n), which lean ridges to low velocity at low "
+      "frequency", NULL },
+    { "norm",      "enum",   "col",
+      "col: each component's column scaled to its maximum; glob: "
+      "each component over the whole panel; none", "col,none,glob" },
+    { "cnorm",     "float",  "0",
+      "under norm=col, take the column maximum over velocities at "
+      "or below this, m/s, so a fast arrival does not blank the "
+      "slow part; 0 for all", NULL },
+    { "amodel",    "bool",   "false",
+      "leave the model points beyond the alias limit out of the "
+      "solve; n inverts the whole grid and marks the zone through "
+      "amask=", NULL },
+    { "amargin",   "float",  "1",
+      "the fraction of the alias limit amodel=y uses", NULL },
+    { "lobe_frac", "float",  "0.3",
+      "a grating lobe is a local maximum of the sampling function "
+      "above this fraction of the main lobe", NULL },
+    { "naz",       "int",    "360",
+      "azimuths of the alias and aperture tables of fal=", NULL },
+    { "rmin",      "float",  "1",
+      "drop receivers nearer the master than this, metres (the "
+      "master itself)", NULL },
+    { "rmax",      "float",  "0",
+      "drop receivers farther than this, metres; 0 for no limit", NULL },
+    { "dedup",     "bool",   "true",
+      "average receivers within dtol= of one another into one row", NULL },
+    { "dtol",      "float",  "1",
+      "the coincidence distance of dedup=, metres", NULL },
+    { "comps",     "string", NULL,
+      "the components on axes 4 and 5 in file order, letters from "
+      "P, Z, R, T; default Z, ZR, ZRT or PZRT by count", NULL },
+    { "master",    "string", NULL,
+      "the receiver index of each master slab, comma separated, n3 "
+      "of them; default o3 + i d3 of the input", NULL },
+    { "wts",       "string", NULL,
+      "a data weight per receiver: float, n = the receivers; merged "
+      "receivers take their mean", NULL },
+    { "ss",        "string", NULL,
+      "where to write the principal singular value of the P, Z, R "
+      "block: velocity, frequency, azimuth, master", NULL },
+    { "sl",        "string", NULL,
+      "where to write the rms of the sagittal-transverse cross "
+      "terms, on the axes of ss=", NULL },
+    { "ll",        "string", NULL,
+      "where to write the T-T amplitude, on the axes of ss=", NULL },
+    { "coh",       "string", NULL,
+      "where to write the share of the tensor's energy in its "
+      "principal component, on the axes of ss=", NULL },
+    { "amask",     "string", NULL,
+      "where to write the alias mask, 1 inside the alias limit and "
+      "0 beyond, on the axes of ss=", NULL },
+    { "fal",       "string", NULL,
+      "where to write the wavenumber limits: azimuth (naz), then "
+      "the alias and the aperture limit, then master; rad/m", NULL },
+    { "diag",      "string", NULL,
+      "where to write the solve's diagnostics: iters, dm, resid, "
+      "cond, lam, sigma, then frequency, then master", NULL },
+    { "fold",      "string", NULL,
+      "where to write the receivers per sector: ntheta, then master", NULL },
+    { "geom",      "string", NULL,
+      "where to write the geometry per receiver: row (-1 when "
+      "dropped), distance in m and azimuth in degrees, then "
+      "receiver, then master", NULL },
+    { "mem",       "float",  "70 percent of the memory limit",
+      "gigabytes of host memory the tool may hold for one master: "
+      "its slabs, spectra and outputs, and a workspace per thread; "
+      "the need is stated and refused when it exceeds mem=", NULL },
+    { "device",    "string", "auto",
+      "backend: auto runs the gpu when one is usable, else the cpu "
+      "with a stderr notice; cuda requires the gpu or refuses; cpu "
+      "forces the cpu path", NULL },
+};
+static const char desc_fjdisp[] =
+    "A dispersion panel per master from the correlations of one master\n"
+    "with every receiver of an irregular array: Jeffrey Shragge's fjdisp\n"
+    "(v0.2.4, MIT), translated with a cpu backend as the reference and a\n"
+    "cuda backend beside it (docs/specs/fjdisp-v1.md; the worked example\n"
+    "is examples/fjdisp_modes/). Per frequency the spectra d_j are\n"
+    "modelled as d = L m, L_jk = K(omega r_j / c_k) B(az_j) w_j: K the\n"
+    "frequency-Bessel kernel (J0 for both lags, H0 of the second kind\n"
+    "for one side; cos or exp(-i k r) under kernel=plane), r_j and az_j\n"
+    "the distance and azimuth from the master, c_k the trial velocity, B\n"
+    "an azimuth basis, w_j a weight. method=adj writes the adjoint on\n"
+    "unit columns, the panel of the raw cloud; method=irls the damped\n"
+    "least squares on unit columns (niter=0) or, with niter above 0, the\n"
+    "Cauchy-sparse solution, one weight per velocity shared over the\n"
+    "components (group=y) so the phases between them survive. Model and\n"
+    "data space (space=) give the same answer.\n"
+    "\n"
+    "The input: lags on axis 1 (o1 negative), receivers on axis 2 (in\n"
+    "recs= order), masters on axis 3 (receiver o3 + i d3, or master=),\n"
+    "and a square tensor on axes 4 and 5 (a fastest, n4 = n5 in 1 to 4)\n"
+    "named by comps= from P, Z, R, T. recs= is float, n1 >= 2 (x east,\n"
+    "y north, metres), n2 the receivers. Receivers nearer the master\n"
+    "than rmin= or past rmax= drop out; receivers within dtol= of one\n"
+    "another are averaged (dedup=y).\n"
+    "\n"
+    "The output: |m| on phase velocity (m/s), frequency (Hz), azimuth\n"
+    "(degrees; one under azim=none), the two component axes, and the\n"
+    "masters. norm=col scales each component's column to its maximum\n"
+    "below cnorm=. With two components or more, ss= sl= ll= coh= write\n"
+    "the steering products of the P, Z, R, T tensor: ss the principal\n"
+    "singular value of the P, Z, R block (Rayleigh), ll the T-T\n"
+    "amplitude (Love), sl the rms of their cross terms, coh the share of\n"
+    "the energy in the principal component. fal= writes the alias limit\n"
+    "(row 0) and the aperture limit (row 1) against azimuth, rad/m, from\n"
+    "the positions alone; a ridge is placed by the data between\n"
+    "c = 2 pi f / k_alias and c = 2 pi f / (4 k_ap). amask= marks the\n"
+    "velocities inside the alias limit; amodel=y leaves the rest out of\n"
+    "the solve. diag= writes per frequency the iterations, the last\n"
+    "relative change, the relative residual, a condition proxy, the\n"
+    "damping and the Cauchy scale; fold= the receivers per sector; geom=\n"
+    "each receiver's row (-1 when dropped), distance and azimuth.\n"
+    "\n"
+    "One master at a time is held, with a workspace per thread; the need\n"
+    "is stated against mem= first. Several masters need an input file,\n"
+    "not a pipe. The cpu loop runs frequencies over OMP_NUM_THREADS\n"
+    "threads, the same bytes at any count. The cuda backend builds the\n"
+    "operator and its gram products on the card and solves on the host;\n"
+    "the agreement gate holds it to the cpu at 1e-4. Float data only.\n"
+    "Progress: an updating stderr line on a terminal with the total\n"
+    "runtime at the end, lines under verbose=y with each master's\n"
+    "geometry and limits, nothing when stderr is redirected.\n";
+static const char *const usage_fjdisp[] = {
+    "" GB_CLI_PREFIX "fjdisp recs=recs.rsf [fmin=0.05] [fmax=4] [fstep=1] [vmin=200] [vmax=4000] [dv=10] [method=irls] [niter=16] [sig_frac=3] [comps=] [master=] [ss= sl= ll= coh= amask= fal= diag= fold= geom=] [device=auto] in.rsf out.rsf",
+    "" GB_CLI_PREFIX "fjdisp recs=recs.rsf fmin=0.1 fmax=3 fstep=2 method=irls niter=0 fal=fal.rsf < gather.rsf > panel.rsf",
+};
+static const gb_input inputs_fjdisp[] = {
+    { "in.rsf", "one", "float",
+      "the correlations: lags on axis 1 (o1 negative), receivers on axis 2, masters on axis 3, the component tensor on axes 4 and 5 (n4 = n5); stdin when no file is named" },
+};
+static const gb_example examples_fjdisp[] = {
+    { "The tensor must be square",
+      "" GB_CLI_PREFIX "spike n1=2 n2=5 nsp=4 k1=1,2,1,2 k2=2,3,4,5 mag=100,200,-300,-400 > recs.rsf; " GB_CLI_PREFIX "spike n1=101 n2=5 n4=2 n5=3 o1=-5 d1=0.1 k1=51 | " GB_CLI_PREFIX "fjdisp recs=recs.rsf",
+      "fjdisp: the input must be a square component tensor, n4 = n5 in 1 to 4; it has n4=2 n5=3", 1 },
+    { "A spike at lag zero on every trace is flat in wavenumber: the damped panel of four receivers at 100 to 400 m peaks at the fastest trial velocity",
+      "" GB_CLI_PREFIX "spike n1=2 n2=5 nsp=4 k1=1,2,1,2 k2=2,3,4,5 mag=100,200,-300,-400 > recs.rsf; " GB_CLI_PREFIX "spike n1=101 n2=5 o1=-5 d1=0.1 k1=51 | " GB_CLI_PREFIX "fjdisp recs=recs.rsf fmin=0.46 fmax=0.47 vmin=500 vmax=1000 dv=250 niter=0 | " GB_CLI_PREFIX "disfil",
+      "0:    0.35222903   0.85698456            1", 0 },
+};
+static const char *const refs_fjdisp[] = {
+    "Wang, J., Wu, G., and Chen, X., 2019, Frequency-Bessel transform method for effective imaging of higher-mode Rayleigh dispersion curves from ambient seismic noise data: Journal of Geophysical Research: Solid Earth, 124, 3708-3723, doi:10.1029/2018JB016595.",
+    "Forbriger, T., 2003, Inversion of shallow-seismic wavefields: I. Wavefield transformation: Geophysical Journal International, 153, 719-734, doi:10.1046/j.1365-246X.2003.01929.x.",
+    "Sacchi, M. D., and Ulrych, T. J., 1995, High-resolution velocity gathers and offset space reconstruction: Geophysics, 60, 1169-1177, doi:10.1190/1.1443845.",
+    "Shragge, J., 2026, fjdisp: tensor frequency-Bessel and group-sparse Cauchy-IRLS dispersion panels on a scattered receiver cloud, version 0.2.4: unpublished software, Center for Wave Phenomena, Colorado School of Mines, MIT licence.",
+};
+
 static const gb_param params_hvsr[] = {
     { "h1",       "string", NULL,
       "the first horizontal component, the vertical's shape; must "
@@ -588,6 +802,12 @@ const gb_tool gb_tools[] = {
       inputs_ellipticity, NP(inputs_ellipticity),
       examples_ellipticity, NP(examples_ellipticity),
       refs_ellipticity, NP(refs_ellipticity), 0, gb_tool_ellipticity, NULL },
+    { "fjdisp",     "Frequency-Bessel dispersion panels per master on a scattered receiver cloud, damped or Cauchy-sparse.",
+      desc_fjdisp, usage_fjdisp, NP(usage_fjdisp),
+      params_fjdisp, NP(params_fjdisp),
+      inputs_fjdisp, NP(inputs_fjdisp),
+      examples_fjdisp, NP(examples_fjdisp),
+      refs_fjdisp, NP(refs_fjdisp), 0, gb_tool_fjdisp, "cpu,cuda" },
     { "hvsr",       "Multitaper H/V spectral ratio per receiver from three windowed components.",
       desc_hvsr, usage_hvsr, NP(usage_hvsr),
       params_hvsr, NP(params_hvsr),

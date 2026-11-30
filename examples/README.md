@@ -1,6 +1,6 @@
 # Reproducible examples
 
-Updated 2026-10-15 23:40 MDT
+Updated 2026-11-16 20:40 MST
 
 Each directory here is a flow that makes its own synthetic data and
 carries a `check.py` that holds its outputs to a known answer: a
@@ -16,6 +16,7 @@ core's examples.
 | [hvsr_peak](hvsr_peak/README.md) | the H/V ratio of a synthetic site with a known resonance, read back to the bin, and the STA/LTA gate dropping the one window a transient spoils | math, noise, spike, convolve, add, hvsr | a passive tool as a `('hvsr', {...})` stage, inputs a parameter names, a side output (`keptout=`), a python action drawing a png |
 | [xcorr_lag](xcorr_lag/README.md) | two stations one delay apart: where their correlation peaks, which sign the lag takes, and how much of the two records is common | math, noise, spike, convolve, cat, fft1, xcorr | a two-stage pipeline (`cat`, `fft1`), a python action drawing a png |
 | [wa_dnr](wa_dnr/README.md) | the nine-component ambient-noise chain of the WA DNR Phase I deliverable on a synthetic of known dispersion, raw cubes to a velocity map | window, bandpass, put, detrend, transp, winselect, scale, fft1, psd, xcorr, offgather, reverse, add, dispersion, convert, pickpanel, pickdisp, raytomo | a json configuration, python actions making the synthetic, per-task resources, side outputs through seven parameters |
+| [fjdisp_modes](fjdisp_modes/README.md) | two Rayleigh modes of known dispersion recovered from one master's correlations on a scattered cloud: the adjoint, damped least-squares and Cauchy-sparse frequency-Bessel panels, with the array's aperture curve | fjdisp | a passive tool as a `('fjdisp', {...})` stage, python actions making the gather and drawing a png, side outputs (`fal=`, `diag=`) read through a parameter |
 | [kilauea_beams](kilauea_beams/README.md) | array beams per four-hour frame of a hourly cube with a quality mask, two bands: the whole-array slowness peak, the point-source map and the local arrows, on a synthetic with a planted plane wave and point source | window, transp, winselect, put, cat, taper, arraybeam | a json configuration with a par file outside the tree for the real run, python actions for the tables, the drop list, the reference grid and the gathering, a gpu per beam task under slurm |
 
 Each example's README states what it shows, the command to run it,

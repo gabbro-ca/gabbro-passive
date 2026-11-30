@@ -1,6 +1,6 @@
 # Provenance log, gabbro-passive
 
-Updated 2026-10-20 13:32 MDT
+Updated 2026-11-16 20:38 MST
 
 Running record of every external source consulted, per module, for
 this repository. Updated in the same PR as the code that consulted
@@ -337,6 +337,52 @@ confirms them or adds what the record does not show.
              bin-recurrence of the steering phasors are textbook
              forms written out here.
 
+## Frequency-Bessel panels (fjdisp)
+
+### docs/specs/fjdisp-v1.md, tools/fjdisp/, tests/test_fjdisp.py, third_party/fjdisp/, examples/fjdisp_modes/
+- source:    fjdisp v0.2.4 by Jeffrey Shragge, github.com/jshragge/fjdisp
+             at commit d3e5e62 (2026-10-04), MIT (its LICENSE,
+             copyright 2026 Jeffrey Shragge), from the maintainer's
+             clone ~/fjdisp, read in full: src/fjdisp_core.c,
+             src/Mfjdisp.cu, src/SConstruct, README.md, CHANGELOG.md,
+             Makefile, link.sh, build_mac.sh (the maintainer's own
+             build helper) and the tutorial's refs.bib (bibliographic
+             data); the author's agreement to the port, relayed by the
+             maintainer on 2026-11-16. For the parameters the Kilauea
+             runs used, the maintainer's chains:
+             Kilauea_ambient/fjdisp_kilauea/README.md and its
+             SConstruct, REV2/c13_fjdisp/SUMMARY.md and run_c13.sbatch,
+             and the method section of the part 2 paper. The Crossref
+             records of doi:10.1029/2018JB016595,
+             10.1046/j.1365-246X.2003.01929.x and 10.1190/1.1443845,
+             read through the public API for the bibliographic data.
+             The original binary as a black box: the Mac build of
+             2026-10-05 and the Wendian build, run on synthetic data
+             of our own for the parity of spec sect. 4.
+- consulted: 2026-11-16, 20:06 MST to 20:38 MST
+- by:        aaronjgirard, through an agentic session
+- what:      the operator, the unit-column adjoint, the damped and
+             group-sparse Cauchy solves in model and data space with
+             their weights, stopping rule and diagnostics, the lag
+             placement, the alias and aperture limits, the steering
+             products and the normalisations, as spec sect. 2 states
+             them; the parameter names and defaults.
+- copied?:   translated, not copied: tools/fjdisp follows the two
+             upstream sources in structure and arithmetic, under the
+             "derived from" form and the MIT notice in every header
+             (the core's ADR 0043). The upstream's calls into the
+             madagascar api, blas and lapack are replaced by the core's
+             libgb, gbcli and pocketfft and by loops written here;
+             the cuda backend's gram kernels are our own. No
+             madagascar file (library, header, build framework,
+             selfdoc, wiki) was opened, and no file under ~/CWP_CTEAM.
+             The upstream LICENSE is carried byte for byte as
+             third_party/fjdisp/LICENSE.txt. Flagged for the
+             maintainer and the author before merge: the GPL-2.0
+             notice and the Colorado School of Mines copyright line
+             still in the upstream's source headers (spec sect. 6
+             item 1, the manifest).
+
 ## The outside review of 2026-10-15
 
 ### every tool, one line each
@@ -355,5 +401,6 @@ and this list to each other in ci.
 
 - `tools/arraybeam/`: its header reads `Provenance: original work` and `Algorithm: Bartlett beam after Lacoss, Kelly and Toksoz (1969), Geophysics 34:21-38, and Rost and Thomas (2002), Rev. Geophys. 40:1008; Capon (1969), Proc. IEEE 57:1408-1418; matched field after Bucker (1976), JASA 59:368-373, and Corciulo and others (2012), Geophysics 77:KS33-KS41; slowness convention of the core's ADR 0056; docs/specs/array-beams-v1.md.`; its tool.toml cites Lacoss et al. (1969); Capon (1969); Rost and Thomas (2002); Bucker (1976); Baggeroer et al. (1993); Corciulo et al. (2012); Gal et al. (2014); Cole (1995).
 - `tools/ellipticity/`: its header reads `Provenance: original work` and `Algorithm: Girard (2019), UWA PhD thesis, doi:10.26182/5d1ad35f77f01; Girard and Shragge (2020), Geophysical Prospecting 68(1):293-312, doi:10.1111/1365-2478.12794; Girard and Shragge (2020), Direct migration of ambient seismic data, Geophysical Prospecting 68(1):270-292, doi:10.1111/1365-2478.12792; Girard, Shragge and Olofsson (2023), Geophysics 88(1):B21-B32, doi:10.1190/geo2021-0732.1; after Issa, Lumley and Pevzner (2017), GJI 209:1622.`; its tool.toml cites Girard (2019); Girard and Shragge (2020a); Girard and Shragge (2020b); Girard et al. (2023); Issa et al. (2017); Haney et al. (2012); Lin et al. (2014).
+- `tools/fjdisp/`: its header reads `Provenance: derived from fjdisp (Jeffrey Shragge), MIT, see third_party/fjdisp/MANIFEST.toml` and `Algorithm: frequency-Bessel transform after Wang, Wu and Chen (2019), JGR Solid Earth 124(4):3708-3723, and Forbriger (2003), GJI 153(3):719-734; Cauchy-sparse IRLS after Sacchi and Ulrych (1995), Geophysics 60(4):1169-1177; translated from Shragge (2026), fjdisp v0.2.4, unpublished; docs/specs/fjdisp-v1.md.`; its tool.toml cites Wang et al. (2019); Forbriger (2003); Sacchi and Ulrych (1995); Shragge (2026).
 - `tools/hvsr/`: its header reads `Provenance: derived from O'Connell (2026) through the maintainer's hvsr_DRHO, CC-BY-4.0, see third_party/hvsr/MANIFEST.toml` and `Algorithm: Thomson (1982), Proc. IEEE 70(9):1055-1096; Percival and Walden (1993), sect. 7.1; Nakamura (1989), QR RTRI 30(1):25-33; Allen (1978), BSSA 68(5):1521-1532; Withers and others (1998), BSSA 88(1):95-106; Konno and Ohmachi (1998), BSSA 88(1):228-241; O'Connell and Girard (2026), Seismica 5(2), doi:10.26443/seismica.v5i2.3013. Read in full, the maintainer's own programs (core audit rule 4, 2026-09-25; docs/specs/hvsr-v1.md): Mhvsr.c, Mhvsr_gpu.c and Mhvsr_env.c of hvsr_DRHO, github.com/aaronjgirard/hvsr_DRHO, with its README and the tool page beside it.`; its tool.toml cites Thomson (1982); Nakamura (1989); Allen (1978); Withers et al. (1998); Percival and Walden (1993); Konno and Ohmachi (1998); O'Connell (2026); O'Connell and Girard (2026).
 - `tools/xcorr/`: its header reads `Provenance: original work` and `Algorithm: Girard (2019), UWA PhD thesis, doi:10.26182/5d1ad35f77f01; Girard and Shragge (2020), Geophysical Prospecting 68(1):293-312, doi:10.1111/1365-2478.12794; Girard and Shragge (2020), Direct migration of ambient seismic data, Geophysical Prospecting 68(1):270-292, doi:10.1111/1365-2478.12792; Girard, Shragge and Olofsson (2023), Geophysics 88(1):B21-B32, doi:10.1190/geo2021-0732.1; after Issa, Lumley and Pevzner (2017), GJI 209:1622.`; its tool.toml cites Shapiro and Campillo (2004); Girard (2019); Girard and Shragge (2020a); Girard and Shragge (2020b); Girard et al. (2023); Issa et al. (2017); Prieto et al. (2009); Bensen et al. (2007).

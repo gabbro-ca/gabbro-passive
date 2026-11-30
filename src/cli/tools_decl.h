@@ -17,6 +17,7 @@
 
 int gb_tool_arraybeam  (int argc, char **argv);
 int gb_tool_ellipticity(int argc, char **argv);
+int gb_tool_fjdisp     (int argc, char **argv);
 int gb_tool_hvsr       (int argc, char **argv);
 int gb_tool_xcorr      (int argc, char **argv);
 

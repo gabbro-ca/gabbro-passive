@@ -29,6 +29,19 @@ Third-party attributions:
     carried; the attribution is also in every source header of
     tools/hvsr, and third_party/hvsr/MANIFEST.toml records it.
 
+  fjdisp (Jeffrey Shragge) (tools/fjdisp/, third_party/fjdisp/)
+    Copyright (c) 2026 Jeffrey Shragge, Center for Wave Phenomena,
+    Colorado School of Mines, MIT License; the full text is
+    third_party/fjdisp/LICENSE.txt. tools/fjdisp is a translation of
+    fjdisp version 0.2.4 (github.com/jshragge/fjdisp, commit d3e5e62)
+    into this repository's C and CUDA: the frequency-Bessel operator,
+    the damped and group-sparse Cauchy solves, the alias and aperture
+    limits and the steering products are the upstream's; the linear
+    algebra, the input and output and the cuda backend's kernels are
+    written anew. Only the licence text is carried, and the notice is
+    also in every source header of tools/fjdisp;
+    third_party/fjdisp/MANIFEST.toml records it.
+
   PocketFFT (the core's third_party/pocketfft/, compiled into the
   binaries built here)
     Copyright (C) 2010-2019 Max-Planck-Society
