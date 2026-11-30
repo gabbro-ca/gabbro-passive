@@ -1,6 +1,6 @@
 # The H/V ratio of a site with a known resonance
 
-Updated 2026-09-26 15:36 MDT
+Updated 2026-11-30 12:17 MST
 
 We give three components of synthetic ambient noise a site response we
 know exactly, take them through `hvsr` to each receiver's
@@ -37,7 +37,7 @@ times the noise's standard deviation, which `add` puts on the noise.
 Each horizontal is its own seeded white noise of unit variance,
 convolved with the impulse response of a damped oscillator of natural
 frequency $f_0 = 2$ Hz and damping ratio $\zeta = 0.1$,
-$h(t) = (\omega_0^2 / \omega_d)\, e^{-\zeta \omega_0 t} \sin(\omega_d t)$
+$h(t) = (\omega_0^2 / \omega_d)\thinspace e^{-\zeta \omega_0 t} \sin(\omega_d t)$
 with $\omega_0 = 2 \pi f_0$ and $\omega_d = \omega_0 \sqrt{1 - \zeta^2}$,
 made by `math` over 4 s and scaled by the sample interval. Its
 amplitude response is
@@ -48,7 +48,7 @@ one at zero frequency and $1 / (2 \zeta \sqrt{1 - \zeta^2}) = 5.03$ at
 its peak, $f_0 \sqrt{1 - 2 \zeta^2} = 1.98$ Hz. The horizontals and
 the vertical have the same noise level, so each horizontal's H/V
 should be $|G(f)|$ and the combined ratio, `combine=nakamura`, the
-vector sum $\sqrt{2}\,|G(f)|$.
+vector sum $\sqrt{2}\thinspace|G(f)|$.
 
 `hvsr` runs from 0.5 to 10 Hz with its defaults (five Slepian tapers
 at time-bandwidth 3, `sta=1`, `lta=10`, Konno-Ohmachi `kob=40`) except
@@ -100,7 +100,7 @@ ok   receiver 3 peak: 1.9531 Hz, 6.81; known 1.9531 Hz, 6.54; +0 bins, at most 1
 ok   the mean ratio on the known curve: worst +6.6% at 9.912 Hz, median +3.0% over 194 bins from 0.537 to 9.961 Hz, within 10%
 ```
 
-The known curve is $\sqrt{2}\,|G(f)|$ on every bin of the window's
+The known curve is $\sqrt{2}\thinspace|G(f)|$ on every bin of the window's
 spectrum, smoothed with the Konno-Ohmachi window as `hvsr` smooths
 (`docs/specs/hvsr-v1.md` sect. 1 item 5: over every bin above zero
 frequency, cut to the band after), computed in `flow.py` with numpy.
@@ -125,7 +125,7 @@ Hz to 6.54 at 1.953 Hz, either side of the analog 1.98 Hz.
   the smoothed rows (`tools/hvsr/tool.toml`); the rows are float32, so
   the identity holds to rounding, and the tolerance is $10^{-5}$.
 - **Each receiver's peak is the site's.** The combined ratio of every
-  receiver peaks within one bin, $1/(n\,\Delta t) = 0.049$ Hz, of the
+  receiver peaks within one bin, $1/(n\thinspace\Delta t) = 0.049$ Hz, of the
   known curve's peak. A receiver's ratio is a log-mean over 20
   windows and five tapers, and its noise moves the peak by a bin
   either way: over the six other seed sets below, 24 receivers peaked
@@ -142,7 +142,7 @@ Hz to 6.54 at 1.953 Hz, either side of the analog 1.98 Hz.
   the band; the curve we hold the flow to is the analog one. The rest
   is the multitaper estimator's on a spectrum that is not flat, and
   it can be computed exactly. Each taper sees $|G|^2$ through its own
-  spectral window, of half-width $W = NW/(n\,\Delta t) = 0.146$ Hz and
+  spectral window, of half-width $W = NW/(n\thinspace\Delta t) = 0.146$ Hz and
   wider with the taper's order, and the fifth taper at $NW = 3$ keeps
   only 94.6% of its energy inside $\pm W$ (Thomson 1982; Percival and
   Walden 1993, ch. 7). The log of a ratio of two complex Gaussian bins
@@ -158,7 +158,7 @@ Hz to 6.54 at 1.953 Hz, either side of the analog 1.98 Hz.
   leaks the resonance, 41 dB up, into the band (8.0% on that taper at
   9.9 Hz, 1.9% on the average). Smoothing the exponential of a
   log-mean over 100 taper-windows adds $e^{\sigma^2/2} - 1 = 0.41\%$,
-  $\sigma^2 = 2\,(\pi^2/24)/100$ the variance of that log-mean: the
+  $\sigma^2 = 2\thinspace(\pi^2/24)/100$ the variance of that log-mean: the
   gap the flat test shows. Over the 28 receivers of the seven seed
   sets the mean ratio sits a median 2.7% above the analog curve and
   0.2% below this expectation, its worst bin 2.2% off against a
