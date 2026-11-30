@@ -1,6 +1,6 @@
 # Array beams from the cross-spectral matrix: spec, v1
 
-Updated 2026-11-30 12:17 MST
+Updated 2026-11-30 12:28 MST
 
 **Status: spec, written 2026-10-15 00:40 MDT, before any code
 here**, per the spec-before-code rule, with real data holding the
@@ -121,7 +121,7 @@ on the subarray's full matrix with diagonal loading
 $\varepsilon$ = `load=`:
 
 $$C_L = C + \varepsilon\thinspace \frac{\operatorname{tr} C}{n}\thinspace I, \qquad
-P(\vec p, f) = \frac{n}{\operatorname{tr} C_L}\;\frac{1}{e^H C_L^{-1} e},$$
+P(\vec p, f) = \frac{n}{\operatorname{tr} C_L}\mkern5mu\frac{1}{e^H C_L^{-1} e},$$
 
 $n$ the subarray's receivers with $N_{jj} > 0$ (a receiver dead over
 the whole group is removed from the matrix). The scaling makes $P$

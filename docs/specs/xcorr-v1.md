@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-11-30 12:17 MST
+Updated 2026-11-30 12:28 MST
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -195,7 +195,7 @@ rotation, and the naming carries no component letter.
 $i$, receiver component $j$, window $w$, spectra $X$:
 
 $$
-C_{ij}(m, r;\ \omega) \;=\; \sum_{w} X_{i,m,w}(\omega)\thinspace
+C_{ij}(m, r;\ \omega) \mkern5mu=\mkern5mu \sum_{w} X_{i,m,w}(\omega)\thinspace
 \overline{X_{j,r,w}(\omega)}
 $$
 
@@ -221,7 +221,7 @@ samples, so under `norm=none` the lag-domain stack is the circular
 correlation
 
 $$
-c_{ij}(m, r;\ l) \;=\; \sum_{w} \sum_{t=0}^{n-1}
+c_{ij}(m, r;\ l) \mkern5mu=\mkern5mu \sum_{w} \sum_{t=0}^{n-1}
 x_{i,m,w}\big((t + l) \bmod n\big)\thinspace x_{j,r,w}(t),
 $$
 
@@ -262,8 +262,8 @@ $P$ are unchanged.
 external review, 3.12; amended 2026-11-17 16:30 MST). With $\hat Z$ up,
 
 $$
-\hat T \;=\; \hat R \times \hat Z, \qquad
-\hat R \times \hat T \;=\; -\hat Z,
+\hat T \mkern5mu=\mkern5mu \hat R \times \hat Z, \qquad
+\hat R \times \hat T \mkern5mu=\mkern5mu -\hat Z,
 $$
 
 which is the transverse of the two equations above: $\hat T$ points
@@ -295,10 +295,10 @@ the self-pair rule (radial east turned by `dtheta`, sect. 8).
 **Deconvolution.** `decon=y` makes the master a virtual source:
 
 $$
-C^{dec}_{ij}(m, r;\ \omega) \;=\; \sum_{w}
+C^{dec}_{ij}(m, r;\ \omega) \mkern5mu=\mkern5mu \sum_{w}
 \frac{X_{i,m,w}(\omega)\thinspace \overline{X_{j,r,w}(\omega)}}
-{\;|X_{i,m,w}(\omega)|^2 \;+\; \varepsilon\thinspace
-P_i(\omega)\;}
+{\mkern5mu|X_{i,m,w}(\omega)|^2 \mkern5mu+\mkern5mu \varepsilon\thinspace
+P_i(\omega)\mkern5mu}
 $$
 
 with the water-level reference
@@ -316,11 +316,11 @@ amplitude spectra: the spectral whitening of Bensen and others
 per trace upstream:
 
 $$
-C^{wh}_{ij}(m, r;\ \omega) \;=\; \sum_{w}
+C^{wh}_{ij}(m, r;\ \omega) \mkern5mu=\mkern5mu \sum_{w}
 \frac{X_{i,m,w}(\omega)\thinspace \overline{X_{j,r,w}(\omega)}}
-{\;|X_{i,m,w}(\omega)|\thinspace|X_{j,r,w}(\omega)| \;+\; \varepsilon\thinspace
-A_{ij}(\omega)\;}, \qquad
-A_{ij}(\omega) \;=\; \sqrt{P_i(\omega)\thinspace P_j(\omega)}
+{\mkern5mu|X_{i,m,w}(\omega)|\thinspace|X_{j,r,w}(\omega)| \mkern5mu+\mkern5mu \varepsilon\thinspace
+A_{ij}(\omega)\mkern5mu}, \qquad
+A_{ij}(\omega) \mkern5mu=\mkern5mu \sqrt{P_i(\omega)\thinspace P_j(\omega)}
 $$
 
 with $P_i(\omega)$ the per-frequency mean master power of the
@@ -380,7 +380,7 @@ nothing to the stack at that bin, which is the rule `ellipticity`
 applies where its own denominator vanishes (sect. 8, $\alpha = 0$):
 
 $$
-C^{dec}_{ij}, \; C^{wh}_{ij} \;=\; \sum_{w:\ D_w(\omega) > 0}
+C^{dec}_{ij}, \mkern5mu C^{wh}_{ij} \mkern5mu=\mkern5mu \sum_{w:\ D_w(\omega) > 0}
 \frac{X_{i,m,w}(\omega)\thinspace \overline{X_{j,r,w}(\omega)}}{D_w(\omega)}
 $$
 
@@ -399,7 +399,7 @@ the implementation contract.
 The raw correlation obeys the involution
 
 $$
-C_{ij}(A, B) \;=\; (-1)^{h}\ \overline{C_{ji}(B, A)}, \qquad
+C_{ij}(A, B) \mkern5mu=\mkern5mu (-1)^{h}\ \overline{C_{ji}(B, A)}, \qquad
 h = \#\lbrace\text{horizontal components in } (i, j)\rbrace
 $$
 
@@ -449,7 +449,7 @@ stacked correlation as a function of how many windows entered
 the stack:
 
 $$
-C(N_W) \;=\; \frac{1}{N_W}\ \sqrt{\ \sum_{m,r,\omega}
+C(N_W) \mkern5mu=\mkern5mu \frac{1}{N_W}\ \sqrt{\ \sum_{m,r,\omega}
 \Big|\ \sum_{w \le N_W} X_{m,w}(\omega)\thinspace
 \overline{X_{r,w}(\omega)}\ \Big|^2\ }
 $$
@@ -737,12 +737,12 @@ lines; it is a consumer, not a correlator variant). **Sharpened
 one-side ruling of sect. 11, item 4):
 
 $$
-\alpha(\omega; m, r) \;=\; \frac{1}{2}\thinspace
-\frac{\big(-i\thinspace C_{ZR} \;+\; i\thinspace C_{RZ}\big)\thinspace
+\alpha(\omega; m, r) \mkern5mu=\mkern5mu \frac{1}{2}\thinspace
+\frac{\big(-i\thinspace C_{ZR} \mkern5mu+\mkern5mu i\thinspace C_{RZ}\big)\thinspace
 \overline{C_{ZZ}}}
-{\;|C_{ZZ}|^2 \;+\; \varepsilon\thinspace Q(\omega)\;},
+{\mkern5mu|C_{ZZ}|^2 \mkern5mu+\mkern5mu \varepsilon\thinspace Q(\omega)\mkern5mu},
 \qquad
-Q(\omega) \;=\; \operatorname{mean}_{m,r}\thinspace
+Q(\omega) \mkern5mu=\mkern5mu \operatorname{mean}_{m,r}\thinspace
 |C_{ZZ}(m, r;\ \omega)|^2
 $$
 
@@ -766,7 +766,7 @@ $\theta$ the pair azimuth of sect. 3. $C_{ZR}$ carries the
 receiver's $\eta$, $C_{RZ}$ the master's, and
 
 $$
-\alpha \;=\; -\tfrac{1}{2}\thinspace(\eta_m + \eta_r)\thinspace
+\alpha \mkern5mu=\mkern5mu -\tfrac{1}{2}\thinspace(\eta_m + \eta_r)\thinspace
 \cos(\psi - \theta)
 $$
 
@@ -804,7 +804,7 @@ transform; $Q$ and the ratio then run on the windowed blocks. The
 causal window is
 
 $$
-w_+(l) \;=\; \begin{cases}
+w_+(l) \mkern5mu=\mkern5mu \begin{cases}
 1 & 0 < l < n/2 \cr
 \tfrac12 & l = 0, \text{ and } l = n/2 \text{ for even } n \cr
 0 & \text{otherwise}
