@@ -1,6 +1,6 @@
 # Kilauea 2023 array beams with gbarraybeam: the inputs, the runs and the comparison
 
-Updated 2026-10-16 03:45 MDT
+Updated 2026-11-30 23:41 MST
 
 Stage 1 of the maintainer's prompt of 2026-10-15 12:45 MDT (pasted
 into the session, not yet in the tree): what the data, the
@@ -220,8 +220,8 @@ of both movies is frame 30.
 
 **Conventions to hold the comparison to.** The prototype's slowness
 points along propagation, backazimuth is $\mathrm{atan2}(-p_x, -p_y)$
-clockwise from north, and the arrows point toward the source ($-\vec
-p$): the same reading as ADR 0056 and the tool's peak row, so a
+clockwise from north, and the arrows point toward the source
+($-\vec p$): the same reading as ADR 0056 and the tool's peak row, so a
 sign difference in stage 4 is a coordinate fault, not a convention
 one. The panel is drawn as $-\vec p$ (flipped on both axes) so that
 a bright spot toward N means energy from the north; the tool's
