@@ -3,7 +3,7 @@
 #
 # Written by Aaron Girard, Center for Wave Phenomena,
 # Colorado School of Mines, September 2026.
-# Updated November 2026.
+# Updated December 2026.
 #
 # Copyright 2026 The gabbro authors
 #
@@ -23,6 +23,9 @@ agreement gate: it runs when the build carries the cuda backend and
 a card is visible, and says out loud when it skips, so the suite
 passes on a cpu-only machine. A8 (the published figure) is a
 maintainer-run check on real data and never sits in ci.
+
+a run that fails after its output exists leaves none behind
+(gabbro-ca/gabbro#175), the checks after A11.
 
 every anchor but A7 runs the tool with device=cpu explicitly, so a
 cuda build on a card machine still measures the reference path.
@@ -826,6 +829,9 @@ def body(h):
     ## ---- A11: zero power -----------------------------------------
     a11_zero_power(h, rng, df, ntime)
 
+    ## ---- a failed run leaves no output ----------------------------
+    discards(h, rng, df, ntime)
+
     ## ---- refusals and the device story ----------------------------
     p = h.write('ref.rsf', X[0], d1=df)
     r = h.run([p, f'out={h.out()}', 'rotate=y'], expect_fail=True)
@@ -1003,6 +1009,45 @@ def a11_zero_power(h, rng, df, ntime):
         cell(f'subnormal {norm} time', [p],
              [f'norm={norm}', f'eps={eps}', 'domain=time'],
              reference_time(want, ntime, (ntime - 1) // 2))
+
+
+def discards(h, rng, df, ntime):
+    '''a run that fails after its output exists leaves none behind
+    (gabbro-ca/gabbro#175): rmsout= cannot be created once the stack is
+    written, with the product held in memory and with it placed in the
+    output by seek, and a piped input ends before the stack does.
+    neither the header nor its binary under GB_DATAPATH is left; a run
+    that succeeds still writes the stack and the curve.'''
+    def gone(name):
+        return not (h.work / name).exists() and \
+               not list((h.work / 'datapath').rglob(name + '@'))
+
+    X   = fixture(rng, 1, nwin=6, nr=3, ntime=ntime)
+    p   = h.write('dis.rsf', X[0], d1=df, keys={'fft1_n': ntime})
+    bad = str(h.work / 'absent' / 'rms.rsf')
+    for argv, tag in (([], 'held in memory'),
+                      (['mem=1e-7'], 'placed by seek')):
+        o = h.out()
+        r = h.run([p, f'out={o}', 'rms=y', f'rmsout={bad}'] + argv,
+                  expect_fail=True)
+        check(f'a failed rmsout= leaves no output, the product {tag}',
+              r.returncode != 0 and b'absent' in r.stderr and
+              (b'batches' in r.stderr) == bool(argv) and gone(o),
+              f'rc {r.returncode}: {r.stderr.decode()}')
+    pk = open(p, 'rb').read()
+    o  = h.out()
+    r  = subprocess.run([h.bin, '-', f'out={o}', 'device=cpu'],
+                        input=pk[:-16], capture_output=True, env=h.env,
+                        cwd=h.work)
+    check('an input that ends early leaves no output',
+          r.returncode != 0 and b'ended early' in r.stderr and gone(o),
+          f'rc {r.returncode}: {r.stderr.decode()}')
+    o = h.out()
+    h.run([p, f'out={o}', 'rms=y', 'rmsout=dis_rms.rsf'])
+    close('a run that succeeds still writes the stack', h.read(o),
+          reference(X))
+    close('a run that succeeds still writes the curve',
+          h.read('dis_rms.rsf'), reference_rms(X))
 
 
 def agreement(h, rng, ntime, df, rpath):

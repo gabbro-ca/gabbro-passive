@@ -2,7 +2,7 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
- * Updated November 2026.
+ * Updated December 2026.
  *
  * Copyright 2026 The gabbro authors
  *
@@ -860,6 +860,7 @@ done:
     for (c = 0; c < 4; c++) gb_close(in[c], &e);
     gb_close(rf, &e);
     gb_close(mf, &e);
+    if (rc != 0) { gb_discard(out); gb_discard(rout); }
     gb_close(rout, &e);
     if (gb_close(out, &e) != 0 && rc == 0) rc = gbcli_fail("xcorr", &e);
     gbcli_free(&a);

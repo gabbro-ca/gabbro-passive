@@ -3,6 +3,7 @@
 #
 # Written by Aaron Girard, Center for Wave Phenomena,
 # Colorado School of Mines, October 2026.
+# Updated December 2026.
 #
 # Copyright 2026 The gabbro authors
 #
@@ -21,7 +22,9 @@ when one is built beside the tests, and skips out loud otherwise.
 B8 is the cpu/gpu agreement gate, run when the build carries the
 cuda backend and a card is visible, skipped out loud otherwise
 (--require-cuda makes the skip a failure, the agreement target's
-setting). Every anchor but B8 runs the tool with device=cpu.
+setting). Every anchor but B8 runs the tool with device=cpu. A run
+that fails after its output exists leaves none behind
+(gabbro-ca/gabbro#175).
 
     tests/test_arraybeam.py --build build --core <core checkout>
 '''
@@ -768,6 +771,46 @@ def refusals(h):
               r.returncode != 0 and want in r.stderr, r.stderr.decode())
 
 
+def discards(h):
+    '''a run that fails after its output exists leaves none behind
+    (gabbro-ca/gabbro#175): peakout= cannot be created once the panels
+    are written, then srcout= once peakout= is written too. neither a
+    header nor its binary under GB_DATAPATH is left; a run that
+    succeeds still writes all three.'''
+    def gone(name):
+        return not (h.work / name).exists() and \
+               not list((h.work / 'datapath').rglob(name + '@'))
+
+    rng  = np.random.default_rng(14)
+    xy   = irregular(rng, 6, 1000.0)
+    rec  = h.xy('dc_recs.rsf', xy)
+    data = rng.standard_normal((2, 6, 64))
+    din  = h.write('dc_in.rsf', data, 0.01)
+    bad  = str(h.work / 'absent' / 'side.rsf')
+    base = [din, f'recs={rec}', 'pmax=2e-3', 'np=5', 'fmin=2', 'fmax=10']
+    grid = ['snx=3', 'sny=3', 'sox=-100', 'soy=-100', 'sdx=100', 'sdy=100',
+            'vel=800']
+    o = h.out()
+    r = h.run(base + [f'out={o}', f'peakout={bad}'], expect_fail=True)
+    check('a failed peakout= leaves no output',
+          r.returncode != 0 and b'absent' in r.stderr and gone(o),
+          f'rc {r.returncode}: {r.stderr.decode()}')
+    o, pk = h.out(), h.out('pk')
+    r = h.run(base + grid + [f'out={o}', f'peakout={pk}', f'srcout={bad}'],
+              expect_fail=True)
+    check('a failed srcout= leaves no output and no peakout=',
+          r.returncode != 0 and b'absent' in r.stderr and gone(o) and
+          gone(pk), f'rc {r.returncode}: {r.stderr.decode()}')
+    o, pk, so = h.out(), h.out('pk'), h.out('src')
+    h.run(base + grid + [f'out={o}', f'peakout={pk}', f'srcout={so}'])
+    ref, rpk, _ = reference(data, xy, 0.01, 2e-3, 5, 2.0, 10.0)
+    check('a run that succeeds still writes its three outputs',
+          np.allclose(h.read(o), ref, atol=TOL) and
+          np.allclose(h.read(pk), rpk, atol=1e-4) and
+          h.read(so).shape == (2, 3, 3),
+          f'max diff {np.abs(h.read(o) - ref).max()}')
+
+
 def header(h):
     rng  = np.random.default_rng(9)
     xy   = irregular(rng, 6, 1000.0)
@@ -795,6 +838,7 @@ def body(h):
     zero_map(h)
     b8_agreement(h)
     refusals(h)
+    discards(h)
     header(h)
     print(f'test_arraybeam: {checks} checks, {len(fails)} failed', file=sys.stderr)
     return 1 if fails else 0

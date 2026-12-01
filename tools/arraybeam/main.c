@@ -2,6 +2,7 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, October 2026.
+ * Updated December 2026.
  *
  * Copyright 2026 The gabbro authors
  *
@@ -501,6 +502,7 @@ done:
     free(vtab);
     free(cf);
     gb_close(in, &e);
+    if (rc != 0) { gb_discard(out); gb_discard(pf); gb_discard(sf); }
     gb_close(pf, &e);
     gb_close(sf, &e);
     if (gb_close(out, &e) != 0 && rc == 0) rc = gbcli_fail("arraybeam", &e);

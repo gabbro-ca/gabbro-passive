@@ -2,7 +2,7 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
- * Updated October 2026.
+ * Updated December 2026.
  *
  * Copyright 2026 The gabbro authors
  *
@@ -450,6 +450,7 @@ done:
     gb_close(fz, &e);
     gb_close(f1, &e);
     gb_close(f2, &e);
+    if (rc != 0) { gb_discard(out); gb_discard(kf); gb_discard(tf); }
     gb_close(kf, &e);
     gb_close(tf, &e);
     if (gb_close(out, &e) != 0 && rc == 0) rc = gbcli_fail("hvsr", &e);

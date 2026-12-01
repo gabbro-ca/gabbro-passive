@@ -3,7 +3,7 @@
 #
 # Written by Aaron Girard, Center for Wave Phenomena,
 # Colorado School of Mines, September 2026.
-# Updated October 2026.
+# Updated December 2026.
 #
 # Copyright 2026 The gabbro authors
 #
@@ -23,9 +23,10 @@ H4 holds the Konno-Ohmachi smoothing to numpy. H5 is the cpu/gpu
 agreement gate, run when the build carries the cuda backend and a
 card is visible, skipped out loud otherwise (--require-cuda makes the
 skip a failure, the agreement target's setting). Then the refusals,
-and the citation of the companion paper in the tool's sources and
-documents. Every anchor but H5 runs the tool with device=cpu
-explicitly.
+a run that fails after its output exists, which leaves none behind
+(gabbro-ca/gabbro#175), and the citation of the companion paper in
+the tool's sources and documents. Every anchor but H5 runs the tool
+with device=cpu explicitly.
 
     tests/test_hvsr.py --build build --core <core checkout>
 '''
@@ -730,6 +731,45 @@ def refusals(h):
               p.stderr.decode()[-160:])
 
 
+def discards(h):
+    '''a run that fails after its output exists leaves none behind
+    (gabbro-ca/gabbro#175): keptout= cannot be created once the ratios
+    are written, then taperout= once keptout= is written too. neither
+    a header nor its binary under GB_DATAPATH is left; a run that
+    succeeds still writes all three.'''
+    def gone(name):
+        return not (h.work / name).exists() and \
+               not list((h.work / 'datapath').rglob(name + '@'))
+
+    n3, n2 = 6, 2
+    z    = np.random.default_rng(6).standard_normal((n3, n2, 128))
+    zp   = h.write('dz.rsf', z, d1=0.01)
+    p1   = h.write('dh1.rsf', 2 * z, d1=0.01)
+    p2   = h.write('dh2.rsf', 3 * z, d1=0.01)
+    bad  = str(h.work / 'absent' / 'side.rsf')
+    base = [zp, f'h1={p1}', f'h2={p2}', 'fmin=1', 'fmax=40', 'sthr=1e9']
+    o = h.out()
+    r = h.run(base + [f'out={o}', f'keptout={bad}'], expect_fail=True)
+    check('a failed keptout= leaves no output',
+          r.returncode != 0 and b'absent' in r.stderr and gone(o),
+          f'rc {r.returncode}: {r.stderr.decode()[-160:]}')
+    o = h.out()
+    r = h.run(base + [f'out={o}', 'keptout=dkept.rsf', f'taperout={bad}'],
+              expect_fail=True)
+    check('a failed taperout= leaves no output and no keptout=',
+          r.returncode != 0 and b'absent' in r.stderr and gone(o) and
+          gone('dkept.rsf'), f'rc {r.returncode}: {r.stderr.decode()[-160:]}')
+    o = h.out()
+    h.run(base + [f'out={o}', 'keptout=dkept.rsf', 'taperout=dtap.rsf'])
+    got = np.array(h.read(o).array, dtype='=f8')
+    check('a run that succeeds still writes its three outputs',
+          np.allclose(got[1], 2.0, rtol=RTOL) and
+          np.allclose(got[2], 3.0, rtol=RTOL) and
+          np.array_equal(np.array(h.read('dkept.rsf').array), [n3] * n2) and
+          h.read('dtap.rsf').shape == (5, 128),
+          f'{got[1].min()} {got[1].max()} {got[2].min()} {got[2].max()}')
+
+
 def citations():
     '''every source and document of the tool that cites O'Connell and
     Girard (2026) cites it as published, as the core's
@@ -762,6 +802,7 @@ def body(h):
     h4_lnstd(h)
     h5_agreement(h)
     refusals(h)
+    discards(h)
     citations()
     print(f'test_hvsr: {checks} checks, {len(fails)} failed', file=sys.stderr)
     return 1 if fails else 0

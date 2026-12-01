@@ -3,7 +3,7 @@
 #
 # Written by Aaron Girard, Center for Wave Phenomena,
 # Colorado School of Mines, September 2026.
-# Updated October 2026.
+# Updated December 2026.
 #
 # Copyright 2026 The gabbro authors
 #
@@ -20,7 +20,9 @@ its prograde twin, and a balanced two-sided field under side=causal
 and side=acausal. E2 holds the tool to a numpy evaluation of the
 formula on random blocks at rtol 1e-6, block order permuted, nine and
 sixteen blocks, eps across decades, every side= at an even and an odd
-fft1_n; then every refusal, each before the output exists.
+fft1_n; then every refusal, each before the output exists, and a run
+that fails after it exists, which leaves none behind
+(gabbro-ca/gabbro#175).
 
     tests/test_ellipticity.py --build build --core <core checkout>
 '''
@@ -233,6 +235,7 @@ def body(h):
     e1_twosided(h, rng)
     e2_exactness(h, rng)
     refusals(h, rng)
+    discards(h, rng)
     print(f'ellipticity anchors: {checks} checks, {len(fails)} failed')
     return 1 if fails else 0
 
@@ -461,6 +464,27 @@ def refusals(h, rng):
     check('refused: a pipe declaring more elements than int64 counts',
           r.returncode != 0 and b'int64' in r.stderr and
           not (h.work / o).exists(), r.stderr.decode())
+
+
+def discards(h, rng):
+    '''a run that fails after its output exists leaves none behind
+    (gabbro-ca/gabbro#175). the tool has one output and has read its
+    input before opening it, so the failure is the output's own:
+    binary=beside puts the binary next to the header, and a directory
+    already at that name cannot be opened for it. a run that succeeds
+    still writes the output.'''
+    p, V, order = blocks_volume(h, rng, 'dgood.rsf', NINE)
+    o = h.out()
+    (h.work / (o + '@')).mkdir()
+    r = h.run([p, f'out={o}', 'binary=beside'], expect_fail=True)
+    check('a binary that cannot be created leaves no output',
+          r.returncode != 0 and b'cannot create binary' in r.stderr and
+          not (h.work / o).exists(),
+          f'rc {r.returncode}: {r.stderr.decode()}')
+    o = h.out()
+    h.run([p, f'out={o}'])
+    close('a run that succeeds still writes the output', h.read(o).array,
+          reference(V, order))
 
 
 if __name__ == '__main__':
