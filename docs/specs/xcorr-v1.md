@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-11-17 16:30 MST
+Updated 2026-11-30 12:28 MST
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -87,7 +87,7 @@ synthetic:
 5. *The factor of one half*: the surveyed numerator sums the
    receiver-side (ZR) and master-side (RZ) estimates, which agree
    in sign, so the ratio as first written returned twice $H/V$.
-6. *The water level*: $C_{ZZ} + \varepsilon\,\mathrm{mean}|C_{ZZ}|$
+6. *The water level*: $C_{ZZ} + \varepsilon\thinspace\mathrm{mean}|C_{ZZ}|$
    shifts a complex denominator along the real axis and can place
    a zero rather than prevent one. The regularized form is the
    correlator's own, $\overline{C_{ZZ}}$ over
@@ -139,7 +139,7 @@ tool never windows, tapers, or whitens a trace. The input contract:
 - positional inputs (correction 1): complex float32 cubes,
   `n1` = frequency (Hz axis, as `fft1` writes it), `n2` =
   receivers, `n3` = windows. All inputs congruent in shape and
-  axes. Component count $n \in \{1, 3, 4\}$ is inferred from the
+  axes. Component count $n \in \lbrace 1, 3, 4\rbrace$ is inferred from the
   input count; the component order is pinned as N, E, Z (three)
   and N, E, Z, P (four). The output is `out=`, `-o`, or stdout,
   never a positional, the core's grammar for variable-input
@@ -195,7 +195,7 @@ rotation, and the naming carries no component letter.
 $i$, receiver component $j$, window $w$, spectra $X$:
 
 $$
-C_{ij}(m, r;\ \omega) \;=\; \sum_{w} X_{i,m,w}(\omega)\,
+C_{ij}(m, r;\ \omega) \mkern5mu=\mkern5mu \sum_{w} X_{i,m,w}(\omega)\thinspace
 \overline{X_{j,r,w}(\omega)}
 $$
 
@@ -205,7 +205,7 @@ no separate stacking pass.
 
 **Fourier convention.** The input spectra are what `fft1`
 produces: forward transform with the negative exponent,
-$X[f] = \sum_t x[t]\, e^{-2\pi i f t/n}$, numpy's convention.
+$X[f] = \sum_t x[t]\thinspace e^{-2\pi i f t/n}$, numpy's convention.
 `domain=time` applies the matching inverse transform per block.
 With that convention, if the master's record is the receiver's
 delayed by $\Delta$ (${x_m(t) = x_r(t-\Delta)}$), the correlation
@@ -221,8 +221,8 @@ samples, so under `norm=none` the lag-domain stack is the circular
 correlation
 
 $$
-c_{ij}(m, r;\ l) \;=\; \sum_{w} \sum_{t=0}^{n-1}
-x_{i,m,w}\big((t + l) \bmod n\big)\, x_{j,r,w}(t),
+c_{ij}(m, r;\ l) \mkern5mu=\mkern5mu \sum_{w} \sum_{t=0}^{n-1}
+x_{i,m,w}\big((t + l) \bmod n\big)\thinspace x_{j,r,w}(t),
 $$
 
 and energy at a lag beyond $n/2$ in magnitude wraps onto the other
@@ -231,7 +231,7 @@ zero-pads each window to $N$ before the transform, and then every
 lag with $|l| \le N - n$ is the linear correlation, unwrapped; $N$
 at least the window plus `maxlag=` in samples keeps the lags
 `xcorr` writes clean, and $N \ge 2n$ keeps every lag clean. The
-lags written are $l = -L, \dots, L$ of $\Delta t = 1/(n\, d_1)$ with
+lags written are $l = -L, \dots, L$ of $\Delta t = 1/(n\thinspace d_1)$ with
 $L = \lfloor (n - 1)/2 \rfloor$, or `maxlag=` rounded to samples when
 that is fewer (sect. 2). For even $n$ the lag $n/2$ is not written:
 on the circle it is $+n/2$ and $-n/2$ at once, the one sample that
@@ -262,8 +262,8 @@ $P$ are unchanged.
 external review, 3.12; amended 2026-11-17 16:30 MST). With $\hat Z$ up,
 
 $$
-\hat T \;=\; \hat R \times \hat Z, \qquad
-\hat R \times \hat T \;=\; -\hat Z,
+\hat T \mkern5mu=\mkern5mu \hat R \times \hat Z, \qquad
+\hat R \times \hat T \mkern5mu=\mkern5mu -\hat Z,
 $$
 
 which is the transverse of the two equations above: $\hat T$ points
@@ -295,10 +295,10 @@ the self-pair rule (radial east turned by `dtheta`, sect. 8).
 **Deconvolution.** `decon=y` makes the master a virtual source:
 
 $$
-C^{dec}_{ij}(m, r;\ \omega) \;=\; \sum_{w}
-\frac{X_{i,m,w}(\omega)\, \overline{X_{j,r,w}(\omega)}}
-{\;|X_{i,m,w}(\omega)|^2 \;+\; \varepsilon\,
-P_i(\omega)\;}
+C^{dec}_{ij}(m, r;\ \omega) \mkern5mu=\mkern5mu \sum_{w}
+\frac{X_{i,m,w}(\omega)\thinspace \overline{X_{j,r,w}(\omega)}}
+{\mkern5mu|X_{i,m,w}(\omega)|^2 \mkern5mu+\mkern5mu \varepsilon\thinspace
+P_i(\omega)\mkern5mu}
 $$
 
 with the water-level reference
@@ -316,11 +316,11 @@ amplitude spectra: the spectral whitening of Bensen and others
 per trace upstream:
 
 $$
-C^{wh}_{ij}(m, r;\ \omega) \;=\; \sum_{w}
-\frac{X_{i,m,w}(\omega)\, \overline{X_{j,r,w}(\omega)}}
-{\;|X_{i,m,w}(\omega)|\,|X_{j,r,w}(\omega)| \;+\; \varepsilon\,
-A_{ij}(\omega)\;}, \qquad
-A_{ij}(\omega) \;=\; \sqrt{P_i(\omega)\, P_j(\omega)}
+C^{wh}_{ij}(m, r;\ \omega) \mkern5mu=\mkern5mu \sum_{w}
+\frac{X_{i,m,w}(\omega)\thinspace \overline{X_{j,r,w}(\omega)}}
+{\mkern5mu|X_{i,m,w}(\omega)|\thinspace|X_{j,r,w}(\omega)| \mkern5mu+\mkern5mu \varepsilon\thinspace
+A_{ij}(\omega)\mkern5mu}, \qquad
+A_{ij}(\omega) \mkern5mu=\mkern5mu \sqrt{P_i(\omega)\thinspace P_j(\omega)}
 $$
 
 with $P_i(\omega)$ the per-frequency mean master power of the
@@ -337,7 +337,7 @@ counts how consistently the pair's phase repeats across windows.
 An average over windows would put $1/N_W$ in front; here the stack
 stays a sum like the other two modes, and the count enters through
 the RMS curve's $1/N_W$ (sect. 5). The denominator
-is symmetric in the pair: $|X_m|\,|X_r|$ and $\sqrt{P_i P_j}$ do
+is symmetric in the pair: $|X_m|\thinspace|X_r|$ and $\sqrt{P_i P_j}$ do
 not depend on which station is the master, and the station swap's
 rotation by $180°$ changes signs and not magnitudes, so the
 involution of sect. 4 holds under whitening and the shortcut stays
@@ -373,15 +373,15 @@ until it is, it is refused as any unknown `norm=` is.
 review, 3.5). A window's denominator can vanish at a bin: under
 `norm=decon` it is zero exactly when $|X_{i,m,w}(\omega)| = 0$ and
 $P_i(\omega) = 0$, under `norm=whiten` exactly when
-$|X_{i,m,w}(\omega)|\,|X_{j,r,w}(\omega)| = 0$ and
+$|X_{i,m,w}(\omega)|\thinspace|X_{j,r,w}(\omega)| = 0$ and
 $A_{ij}(\omega) = 0$, and in both cases the numerator
 $X_{i,m,w}\overline{X_{j,r,w}}$ is zero with it. Such a window adds
 nothing to the stack at that bin, which is the rule `ellipticity`
 applies where its own denominator vanishes (sect. 8, $\alpha = 0$):
 
 $$
-C^{dec}_{ij}, \; C^{wh}_{ij} \;=\; \sum_{w:\ D_w(\omega) > 0}
-\frac{X_{i,m,w}(\omega)\, \overline{X_{j,r,w}(\omega)}}{D_w(\omega)}
+C^{dec}_{ij}, \mkern5mu C^{wh}_{ij} \mkern5mu=\mkern5mu \sum_{w:\ D_w(\omega) > 0}
+\frac{X_{i,m,w}(\omega)\thinspace \overline{X_{j,r,w}(\omega)}}{D_w(\omega)}
 $$
 
 with $D_w$ the mode's denominator. A master set dead in every window,
@@ -399,8 +399,8 @@ the implementation contract.
 The raw correlation obeys the involution
 
 $$
-C_{ij}(A, B) \;=\; (-1)^{h}\ \overline{C_{ji}(B, A)}, \qquad
-h = \#\{\text{horizontal components in } (i, j)\}
+C_{ij}(A, B) \mkern5mu=\mkern5mu (-1)^{h}\ \overline{C_{ji}(B, A)}, \qquad
+h = \#\lbrace\text{horizontal components in } (i, j)\rbrace
 $$
 
 where the $(-1)^h$ factor appears only under `rotate=y` (the
@@ -449,8 +449,8 @@ stacked correlation as a function of how many windows entered
 the stack:
 
 $$
-C(N_W) \;=\; \frac{1}{N_W}\ \sqrt{\ \sum_{m,r,\omega}
-\Big|\ \sum_{w \le N_W} X_{m,w}(\omega)\,
+C(N_W) \mkern5mu=\mkern5mu \frac{1}{N_W}\ \sqrt{\ \sum_{m,r,\omega}
+\Big|\ \sum_{w \le N_W} X_{m,w}(\omega)\thinspace
 \overline{X_{r,w}(\omega)}\ \Big|^2\ }
 $$
 
@@ -494,7 +494,7 @@ Anchors, each a fixture-scale test in ci:
   Added 2026-09-26: at `fft1_n` 7, 8, 9 and 10 the lag axis is
   $-L..L$ of $\Delta t$ with $L = \lfloor (n-1)/2 \rfloor$ and an
   exact zero, and every written lag equals the direct circular
-  correlation $\sum_t x_m((t + l) \bmod n)\, x_r(t)$ at `rtol=1e-6`;
+  correlation $\sum_t x_m((t + l) \bmod n)\thinspace x_r(t)$ at `rtol=1e-6`;
   the tool's description says the correlation is circular, gives the
   padding remedy, and states the lag set.
 - **A3, rotation**: purely radial synthetic motion gives energy
@@ -685,7 +685,7 @@ touches each output element once.
 **Memory, the addendum of 2026-09-17.** The WA DNR full run (144
 stations, 1200 windows, 45001 frequencies, three components) was
 cancelled on its first day: the cpu backend's host accumulator,
-$9\,n_m n_r n_\omega$ double complex, is 134 GB at that shape,
+$9\thinspace n_m n_r n_\omega$ double complex, is 134 GB at that shape,
 and the cuda backend widened every device's accumulator into the
 same buffer, against a 120 GB task. The maintainer ruled that
 unacceptable, and the design that replaces it follows the
@@ -694,10 +694,10 @@ multi-GPU notes of the surviving variant (`PROVENANCE.md`, the
 
 1. **The masters are the batch axis.** They are cut into
    contiguous batches sized to what the backend holds: on the cpu,
-   `mem=` less the driver's own buffers over $9\,n_r n_\omega$
+   `mem=` less the driver's own buffers over $9\thinspace n_r n_\omega$
    double complex per master; on cuda, each device's free memory
    less a fifth of headroom and the window buffers, over
-   $9\,n_r n_\omega$ float2 per master plus its pair and
+   $9\thinspace n_r n_\omega$ float2 per master plus its pair and
    rotation rows, summed over the devices. Within a batch the
    sect. 7 partition stands, capped by each device's share.
    **Each batch is one pass over every window**; the reader
@@ -737,12 +737,12 @@ lines; it is a consumer, not a correlator variant). **Sharpened
 one-side ruling of sect. 11, item 4):
 
 $$
-\alpha(\omega; m, r) \;=\; \frac{1}{2}\,
-\frac{\big(-i\, C_{ZR} \;+\; i\, C_{RZ}\big)\,
+\alpha(\omega; m, r) \mkern5mu=\mkern5mu \frac{1}{2}\thinspace
+\frac{\big(-i\thinspace C_{ZR} \mkern5mu+\mkern5mu i\thinspace C_{RZ}\big)\thinspace
 \overline{C_{ZZ}}}
-{\;|C_{ZZ}|^2 \;+\; \varepsilon\, Q(\omega)\;},
+{\mkern5mu|C_{ZZ}|^2 \mkern5mu+\mkern5mu \varepsilon\thinspace Q(\omega)\mkern5mu},
 \qquad
-Q(\omega) \;=\; \operatorname{mean}_{m,r}\,
+Q(\omega) \mkern5mu=\mkern5mu \operatorname{mean}_{m,r}\thinspace
 |C_{ZZ}(m, r;\ \omega)|^2
 $$
 
@@ -754,19 +754,19 @@ correlator's (sect. 3): a power plus `eps` times its per-frequency
 mean, here over every (master, receiver) slot of the volume, so
 `eps=` is dimensionless and independent of the input's amplitude.
 As $\varepsilon \to 0$ it is the plain ratio
-$(-i\,C_{ZR} + i\,C_{RZ}) / (2\,C_{ZZ})$. `eps=` must be above
+$(-i\thinspace C_{ZR} + i\thinspace C_{RZ}) / (2\thinspace C_{ZZ})$. `eps=` must be above
 zero; where $Q(\omega) = 0$ ($C_{ZZ}$ vanishes at every pair, as at
 a bin the input never filled) $\alpha$ is written as zero.
 
 **What it measures.** A Rayleigh wave with $H/V = \eta$ crossing
 the pair with propagation azimuth $\psi$ has, at positive
 frequency and for retrograde motion, radial spectrum
-$X_R = i\,\eta \cos(\psi - \theta)\, X_Z$ at each station, with
+$X_R = i\thinspace\eta \cos(\psi - \theta)\thinspace X_Z$ at each station, with
 $\theta$ the pair azimuth of sect. 3. $C_{ZR}$ carries the
 receiver's $\eta$, $C_{RZ}$ the master's, and
 
 $$
-\alpha \;=\; -\tfrac{1}{2}\,(\eta_m + \eta_r)\,
+\alpha \mkern5mu=\mkern5mu -\tfrac{1}{2}\thinspace(\eta_m + \eta_r)\thinspace
 \cos(\psi - \theta)
 $$
 
@@ -785,9 +785,9 @@ holds when the stack's energy at the pair travels one way along
 the pair axis: a directional source, or one side of the lag axis.
 With energy from both ends the two directions enter the numerator
 with opposite signs and do not separate at one frequency: a
-balanced two-sided field gives $\alpha = -i\,\eta \tan(kD)$ ($D$
+balanced two-sided field gives $\alpha = -i\thinspace\eta \tan(kD)$ ($D$
 the pair distance, $k$ the wavenumber), and an isotropic field
-the mixed-component ratio $\alpha = -i\,\eta\, J_1(kD)/J_0(kD)$
+the mixed-component ratio $\alpha = -i\thinspace\eta\thinspace J_1(kD)/J_0(kD)$
 (Haney and others 2012), neither of them $H/V$. Separating the
 causal side from the acausal is a lag-domain step, which `side=`
 provides; Lin, Tsai and Schmandt (2014) is the published use of
@@ -804,9 +804,9 @@ transform; $Q$ and the ratio then run on the windowed blocks. The
 causal window is
 
 $$
-w_+(l) \;=\; \begin{cases}
-1 & 0 < l < n/2 \\
-\tfrac12 & l = 0, \text{ and } l = n/2 \text{ for even } n \\
+w_+(l) \mkern5mu=\mkern5mu \begin{cases}
+1 & 0 < l < n/2 \cr
+\tfrac12 & l = 0, \text{ and } l = n/2 \text{ for even } n \cr
 0 & \text{otherwise}
 \end{cases}
 $$
@@ -856,7 +856,7 @@ exists:
   2026-09-26, 08:02 MDT (the 2026-09-26 internal review, S2), whose `o1` is
   not zero: a volume windowed in frequency starts past the zero bin,
   and the lag transform, which takes bin $k$ as frequency
-  $k/(n\,\Delta t)$, would move the wrong frequencies to lag.
+  $k/(n\thinspace\Delta t)$, would move the wrong frequencies to lag.
   `side=both` works bin by bin and takes any `o1`.
 
 **Output.** Complex $\alpha$, `n1` = frequency, `n2` = receivers,
@@ -992,7 +992,7 @@ Flagged for the maintainer before code:
    field**~~ **RULED 2026-09-15, the maintainer approved the
    one-side option**. Entirely in the frequency domain, energy
    crossing the pair from both ends cancels in the numerator: an
-   isotropic field returns $-i\,\eta\,J_1(kD)/J_0(kD)$, not
+   isotropic field returns $-i\thinspace\eta\thinspace J_1(kD)/J_0(kD)$, not
    $\eta$, and real ambient noise is rarely one-way. The tool
    therefore takes `side=causal` or `side=acausal`, which keeps one
    side of the lag axis before the ratio (sect. 8) and is one-way
@@ -1030,7 +1030,7 @@ Flagged for the maintainer before code:
    variance does not fall with window length. Raised 2026-09-24,
    not decided.** Both estimators of sect. 3 divide by a
    single-window quantity: `norm=decon` by
-   $|X_{m}|^2 + \varepsilon\,\overline{|X_{m}|^2}$, `norm=whiten`
+   $|X_{m}|^2 + \varepsilon\thinspace\overline{|X_{m}|^2}$, `norm=whiten`
    by the amplitude product on the same water level. For noise,
    $|X(f)|^2$ at each frequency is exponentially distributed, so
    its standard deviation equals its mean and **a longer window

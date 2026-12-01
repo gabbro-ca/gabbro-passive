@@ -1,6 +1,6 @@
 # The WA DNR chain as a flow
 
-Updated 2026-10-12 00:10 MDT
+Updated 2026-11-30 12:17 MST
 
 The nine-component ambient-noise chain of the WA DNR Phase I
 deliverable (core `docs/design/wa-dnr-reproduction.md`), written as
@@ -123,7 +123,7 @@ changes:
 - `root` is `raw`, a directory inside this one, and a `synthetic` block
   holds every number of `make_synthetic.py`'s input set: 192 windows
   of 3000 samples at 20 ms by 8 stations, seed 2026, the curve
-  $c(f) = 800 + 1200\, e^{-f/2}$ m/s. With the block present the flow
+  $c(f) = 800 + 1200\thinspace e^{-f/2}$ m/s. With the block present the flow
   writes the set itself, one python task per file (`syn_N`, `syn_E`,
   `syn_Z`, `syn_coords`, `syn_catalog`), and reads the cube's axes
   from the block rather than a file, so `gb repro` reruns the

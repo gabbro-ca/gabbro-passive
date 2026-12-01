@@ -1,6 +1,6 @@
 # Multitaper H/V spectral ratio: spec, v1
 
-Updated 2026-10-20 11:11 MDT
+Updated 2026-11-30 12:17 MST
 
 **Status: spec, written 2026-09-16, before any code here**, per the
 spec-before-code rule, with real data holding the veto. Sources:
@@ -85,7 +85,7 @@ does it:
    held at its length inside the samples present. Truncating the LTA
    to the samples before $i$ instead would hold the STA inside it, the
    ratio at most $i/n_{sta}$, so a spike in the first
-   $(s_{thr} - 1)\,n_{sta}$ samples could still never trip the gate.
+   $(s_{thr} - 1)\thinspace n_{sta}$ samples could still never trip the gate.
    **Amended 2026-09-26, 08:12 MDT** (the 2026-09-25 external review,
    4.7): a window holding a NaN or an Inf sample on any component is
    not a quiet window, and the gate rejects it; the NaN compared false
@@ -118,7 +118,7 @@ does it:
    share each weight, and for $|x| > 1$, $x = b(u_j - u_c)$, the
    pair's sine is the identity
    $\sin(bu_j)\cos(bu_c) - \cos(bu_j)\sin(bu_c)$, its rounding a few
-   ulp of $b\,|u|$ and small against $W \le x^{-4}$, while closer
+   ulp of $b\thinspace|u|$ and small against $W \le x^{-4}$, while closer
    pairs call $\sin x$ directly. No weight is dropped, so the error
    bound is rounding alone: against a direct double evaluation the
    smoothed values differ by at most $5 \times 10^{-15}$ relative at
@@ -193,7 +193,7 @@ count goes to `keptout=` (int, `n1` = receivers) when asked.
 Numpy constructions from sect. 1 at `rtol=1e-6` (float32 data,
 float64 accumulation), the tapers held tighter:
 
-- **H1, the tapers**: for $n_1 \in \{256, 1000\}$, `nw=3`,
+- **H1, the tapers**: for $n_1 \in \lbrace 256, 1000\rbrace$, `nw=3`,
   `ntaper=5`: orthonormal to $10^{-10}$; each an eigenvector of
   the Thomson tridiagonal matrix to $10^{-8}$ (residual norm);
   eigenvalues descending; concentration in the band
@@ -237,7 +237,7 @@ float64 accumulation), the tapers held tighter:
   Amended 2026-09-26: `kob=40` on a band equals numpy's direct
   Konno-Ohmachi of the `kob=0` log-means of the whole spectrum (a
   run from 0 Hz to Nyquist), cut to the band, at `rtol=1e-6`; the
-  review's n06, $H = G(f)\,V$ with $G$ linear, gives the band
+  review's n06, $H = G(f)\thinspace V$ with $G$ linear, gives the band
   5..45 Hz equal to the band 1..49 Hz cut, ends included.
 - **H5, cpu/gpu agreement**: the device story's gate, `rtol=1e-4`
   over elements above $10^{-6}$ of the maximum, on three fixtures

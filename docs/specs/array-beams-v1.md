@@ -1,6 +1,6 @@
 # Array beams from the cross-spectral matrix: spec, v1
 
-Updated 2026-10-20 19:31 MDT
+Updated 2026-11-30 12:28 MST
 
 **Status: spec, written 2026-10-15 00:40 MDT, before any code
 here**, per the spec-before-code rule, with real data holding the
@@ -58,7 +58,7 @@ plot layer's reading, the tool only subtracts them) records window
 $w$ as $s_{jw}(t)$, $n_1$ samples at $\Delta t$. Its spectrum is the
 window's own circular transform,
 
-$$S_{jw}(f) = \sum_t s_{jw}(t)\, e^{-2\pi i f t},$$
+$$S_{jw}(f) = \sum_t s_{jw}(t)\thinspace e^{-2\pi i f t},$$
 
 the forward sign of pocketfft and of `beamsteer`; taper first when
 wrap matters. Bins $k$ with $f_k = k/(n_1 \Delta t)$ between
@@ -77,7 +77,7 @@ magnitude staying zero; with `whiten=n` (the default) it is kept.
 Over a group of windows $G$ (every window under `stack=y`; one
 window under `stack=n`), the CSDM and the pair count are
 
-$$C_{jl}(f) = \frac{1}{N_{jl}} \sum_{w \in G} m_{jw} m_{lw}\, S_{jw}(f)\, S_{lw}^*(f), \qquad N_{jl} = \sum_{w \in G} m_{jw} m_{lw},$$
+$$C_{jl}(f) = \frac{1}{N_{jl}} \sum_{w \in G} m_{jw} m_{lw}\thinspace S_{jw}(f)\thinspace S_{lw}^*(f), \qquad N_{jl} = \sum_{w \in G} m_{jw} m_{lw},$$
 
 with $C_{jl} = 0$ where $N_{jl} = 0$. A pair **enters** a beam when
 $N_{jl} > 0$, both receivers are in the subarray (sect. 2.5), and,
@@ -89,10 +89,10 @@ entering pairs with $j \ne l$ is $\mathcal P$.
 A plane wave of slowness $\vec p$ reaches receiver $j$ at
 $t_0 + \vec p \cdot (\vec x_j - \vec x_0)$ (ADR 0056: $\vec p$
 points along propagation; $\vec x_0$ is the reference point), so
-its spectrum carries $e^{-2\pi i f\, \vec p \cdot (\vec x_j - \vec x_0)}$
+its spectrum carries $e^{-2\pi i f\thinspace \vec p \cdot (\vec x_j - \vec x_0)}$
 and the steering vector is
 
-$$e_j(\vec p, f) = e^{-2\pi i f\, \tau_j}, \qquad \tau_j = \vec p \cdot (\vec x_j - \vec x_0).$$
+$$e_j(\vec p, f) = e^{-2\pi i f\thinspace \tau_j}, \qquad \tau_j = \vec p \cdot (\vec x_j - \vec x_0).$$
 
 A point source at $\vec x_s$ under a phase-velocity law $c(f)$
 (cylindrical wavefronts, the phase-only matched field of Bucker
@@ -106,7 +106,7 @@ amplitude from the match.
 and Thomas 2002), autos excluded and normalised over the entering
 pairs:
 
-$$B(\vec p, f) = \frac{\operatorname{Re} \sum_{(j,l) \in \mathcal P} e_j^*\, C_{jl}\, e_l}{\sum_{(j,l) \in \mathcal P} \sqrt{C_{jj}\, C_{ll}}}.$$
+$$B(\vec p, f) = \frac{\operatorname{Re} \sum_{(j,l) \in \mathcal P} e_j^*\thinspace C_{jl}\thinspace e_l}{\sum_{(j,l) \in \mathcal P} \sqrt{C_{jj}\thinspace C_{ll}}}.$$
 
 Under `whiten=y` every $|C_{jl}| \le 1$ and the denominator is the
 pair count $|\mathcal P|$; under `whiten=n` it weights each pair by
@@ -120,8 +120,8 @@ bins.
 on the subarray's full matrix with diagonal loading
 $\varepsilon$ = `load=`:
 
-$$C_L = C + \varepsilon\, \frac{\operatorname{tr} C}{n}\, I, \qquad
-P(\vec p, f) = \frac{n}{\operatorname{tr} C_L}\;\frac{1}{e^H C_L^{-1} e},$$
+$$C_L = C + \varepsilon\thinspace \frac{\operatorname{tr} C}{n}\thinspace I, \qquad
+P(\vec p, f) = \frac{n}{\operatorname{tr} C_L}\mkern5mu\frac{1}{e^H C_L^{-1} e},$$
 
 $n$ the subarray's receivers with $N_{jj} > 0$ (a receiver dead over
 the whole group is removed from the matrix). The scaling makes $P$
@@ -149,7 +149,7 @@ the per-bin semblance weighted by each bin's trace energy (its
 every $|S_j(f_k)|$ is equal (a flat-spectrum synthetic), the autos
 are $n |S|^2$ and the cross terms are the Bartlett numerator, so
 
-$$\text{beamsteer} = \frac{1}{n} + \frac{n - 1}{n}\, \bar B,$$
+$$\text{beamsteer} = \frac{1}{n} + \frac{n - 1}{n}\thinspace \bar B,$$
 
 $\bar B$ the mean over bins, which is `arraybeam`'s panel. B1 holds
 the two tools to this identity on a delayed-delta synthetic (all
@@ -218,7 +218,7 @@ The header carries `arraybeam_est`, `arraybeam_whiten`,
 `arraybeam_dmax` and `arraybeam_peak` (the row's order).
 
 Memory: the input is held whole, and the CSDM of one group is
-$n_k\, n_2^2$ complex doubles; the need is stated against `mem=`
+$n_k\thinspace n_2^2$ complex doubles; the need is stated against `mem=`
 before any allocation. Float data only.
 
 ## 4. Verification, the plan this spec is
