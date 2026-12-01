@@ -101,7 +101,7 @@ when stderr is redirected.
 | `fmin=` | float | 0 | the lowest frequency in the band, Hz |
 | `fmax=` | float | nyquist | the highest frequency in the band, Hz |
 | `whiten=` | bool | false | reduce every spectrum to its phase, bin by bin, before the CSDM |
-| `stack=` | bool | false | one CSDM over every window, beamed once, instead of one per window |
+| `stack=` | bool | false | one CSDM over every window, beamed once, instead of one per window; the one sample on axis 3 of every output then starts at the input's o3, and its d3 is the input's d3 times its n3, the span the stack covers (per window, axis 3 is the input's: its o3, d3, label and unit) |
 | `est=` | enum | bartlett | the estimator: bartlett (autos excluded, pair normalised) or capon |
 | `load=` | float | 0.01 | capon's diagonal loading, as a fraction of the matrix's mean diagonal; where a band bin has no energy across the subarray the loaded matrix is singular, and that beam is written as zeros and counted on stderr apart, naming the failed factor |
 | `dmax=` | float | 0 | only receiver pairs closer than this, metres, enter the Bartlett beam; 0 for every pair |

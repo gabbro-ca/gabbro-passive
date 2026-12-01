@@ -2,6 +2,7 @@
 #
 # Written by Aaron Girard, Center for Wave Phenomena,
 # Colorado School of Mines, October 2026.
+# Updated December 2026.
 #
 # Copyright 2026 The gabbro authors
 #
@@ -144,6 +145,9 @@ def gather(inputs, output, params):
     names its pattern). Each file's window axis has length one under
     stack=y; the files are joined along it and it becomes the frame
     axis, spaced by the frame length, starting at the first frame.
+    The window axis is axis 3 of the panels, the peaks and the source
+    map alike, and is taken by its place: it carries the label of the
+    input's axis 3, Segment here.
 
     Args:
         inputs  (list): the per-frame outputs, in frame order
@@ -159,8 +163,7 @@ def gather(inputs, output, params):
         f    = rsf.RsfFile(fn)
         axes = axes or f.axes
         arrs.append(np.asarray(f.array).reshape([x.n for x in f.axes[::-1]]))
-    names = [x.label for x in axes]
-    wi    = names.index('Window')                        # the window axis, file order
+    wi    = 2                                            # the window axis, file order
     arr   = np.concatenate(arrs, axis=len(axes) - 1 - wi)
     k0    = params['frames'][0]
     hrs   = float(params['hours'])

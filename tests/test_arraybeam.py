@@ -24,7 +24,8 @@ cuda backend and a card is visible, skipped out loud otherwise
 (--require-cuda makes the skip a failure, the agreement target's
 setting). Every anchor but B8 runs the tool with device=cpu. A run
 that fails after its output exists leaves none behind
-(gabbro-ca/gabbro#175).
+(gabbro-ca/gabbro#175), and the window axis of every output is the
+input's (gabbro-ca/gabbro#176).
 
     tests/test_arraybeam.py --build build --core <core checkout>
 '''
@@ -91,12 +92,15 @@ class harness:
                           'device=cuda'], expect_fail=True)
             self.card = r.returncode == 0
 
-    def write(self, name, arr, d1=1.0):
-        '''arr in numpy order, the last axis the fast one.'''
+    def write(self, name, arr, d1=1.0, ax3=None):
+        '''arr in numpy order, the last axis the fast one; ax3 is what
+        follows n on axis 3: d, o and, when given, label and unit.'''
         path = self.work / name
         arr  = np.asarray(arr)
         axes = [(arr.shape[-1], d1, 0.0)] + \
                [(n, 1.0, 0.0) for n in arr.shape[-2::-1]]
+        if ax3 is not None:
+            axes[2] = (axes[2][0],) + tuple(ax3)
         with self.rsf.create(path, axes, dtype='float32', pack=True) as g:
             g[:] = arr.astype('=f4')
         return str(path)
@@ -811,6 +815,52 @@ def discards(h):
           f'max diff {np.abs(h.read(o) - ref).max()}')
 
 
+def window_axis(h):
+    '''the window axis of every output is the input's
+    (gabbro-ca/gabbro#176): its o3 and d3, and its label and unit when
+    it has them, on the panels, the peaks and the source map alike.
+    the label is Window where the input has none or a blank one, and a
+    blank unit is none. under stack=y the one sample starts at the
+    input's o3 and its d3 is the input's d3 times its n3, the product
+    free of its rounding. an input with no axis 3 keeps d3=1 and
+    o3=0.'''
+    rng  = np.random.default_rng(15)
+    xy   = irregular(rng, 6, 1000.0)
+    rec  = h.xy('wa_recs.rsf', xy)
+    data = rng.standard_normal((3, 6, 64))
+    base = [f'recs={rec}', 'pmax=2e-3', 'np=5', 'fmin=2', 'fmax=10',
+            'snx=3', 'sny=3', 'sox=-100', 'soy=-100', 'sdx=100', 'sdy=100',
+            'vel=800']
+    ## the input's axis 3 after n, then per window and under stack=y
+    ## the d, o, label and unit every output must carry
+    cases = [
+        ('o3 and d3',          (3600.0, 7200.0),
+         (3600.0, 7200.0, 'Window', None), (10800.0, 7200.0, 'Window', None)),
+        ('a label and a unit', (3600.0, 7200.0, 'Time', 's'),
+         (3600.0, 7200.0, 'Time', 's'),    (10800.0, 7200.0, 'Time', 's')),
+        ('a fractional d3',    (0.1, -0.25, 'Time', 'h'),
+         (0.1, -0.25, 'Time', 'h'),        (0.3, -0.25, 'Time', 'h')),
+        ('a blank label and unit', (3600.0, 7200.0, '', ''),
+         (3600.0, 7200.0, 'Window', None), (10800.0, 7200.0, 'Window', None)),
+        ('no axis 3',          None,
+         (1.0, 0.0, 'Window', None),       (1.0, 0.0, 'Window', None)),
+    ]
+    for i, (tag, ax3, per, stk) in enumerate(cases):
+        din = h.write(f'wa_in{i}.rsf', data if ax3 else data[0], 0.01, ax3=ax3)
+        for stack, want in (('n', per), ('y', stk)):
+            o, pk, so = h.out(), h.out('pk'), h.out('src')
+            h.run([din] + base + [f'stack={stack}', f'out={o}',
+                                  f'peakout={pk}', f'srcout={so}'])
+            n3  = 1 if stack == 'y' or ax3 is None else len(data)
+            bad = []
+            for what, f in (('panel', o), ('peaks', pk), ('map', so)):
+                ax = h.keys(f).axes[2]
+                if (ax.n, ax.d, ax.o, ax.label, ax.unit) != (n3,) + want:
+                    bad.append(f'{what} {ax}')
+            check(f'window axis, {tag}, stack={stack}', not bad,
+                  '; '.join(bad))
+
+
 def header(h):
     rng  = np.random.default_rng(9)
     xy   = irregular(rng, 6, 1000.0)
@@ -839,6 +889,7 @@ def body(h):
     b8_agreement(h)
     refusals(h)
     discards(h)
+    window_axis(h)
     header(h)
     print(f'test_arraybeam: {checks} checks, {len(fails)} failed', file=sys.stderr)
     return 1 if fails else 0

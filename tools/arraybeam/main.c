@@ -125,7 +125,7 @@ int gb_tool_arraybeam(int argc, char **argv)
     float         *data = NULL, *panel = NULL, *peaks = NULL, *srcmap = NULL;
     double        *xy = NULL, *refs = NULL, *vtab = NULL, *cf = NULL;
     arraybeam_plan p;
-    gb_axis        ax1, ax;
+    gb_axis        ax1, ax, axw;
     const char    *rpath, *refpath, *vpath, *est, *ppath, *spath;
     double         fmin, fmax, vel, blo, bhi;
     int            nf, kmax, nref = 0, nv = 0, ng, k, rc = 0;
@@ -424,6 +424,21 @@ int gb_tool_arraybeam(int argc, char **argv)
                 "bin with no energy across the subarray makes it\n",
                 (long long)nfact, nfact == 1 ? "" : "s");
 
+    /* the window axis of every output is the input's, so a beam keeps
+     * the place of its window; under stack= the one sample starts at
+     * the input's origin and spans its windows. an input with no axis
+     * 3 is one window at zero, and "Window" names an axis the input
+     * left unnamed. */
+    axw.n = ng; axw.d = 1.0; axw.o = 0.0; axw.label = "Window"; axw.unit = NULL;
+    if (gb_ndim(in) >= 3) {
+        const gb_axis ax3 = gb_axis_get(in, 3);
+
+        axw.o = ax3.o;
+        axw.d = (p.stack && p.n3 > 1) ? gb_snap(ax3.d * (double)p.n3) : ax3.d;
+        if (ax3.label != NULL && ax3.label[0] != '\0') axw.label = ax3.label;
+        if (ax3.unit  != NULL && ax3.unit[0]  != '\0') axw.unit  = ax3.unit;
+    }
+
     out = gbcli_open_output(&a, 1, &e);
     if (out == NULL) { rc = gbcli_fail("arraybeam", &e); goto done; }
     if (gbcli_stamp(out, gb_tool_find("arraybeam"), &a, 1, &e) != 0 ||
@@ -439,9 +454,8 @@ int gb_tool_arraybeam(int argc, char **argv)
         if (gb_axis_set(out, 1, ax, &e) != 0) { rc = gbcli_fail("arraybeam", &e); goto done; }
         ax.label = "py";
         if (gb_axis_set(out, 2, ax, &e) != 0) { rc = gbcli_fail("arraybeam", &e); goto done; }
-        ax.n = ng; ax.d = 1.0; ax.o = 0.0; ax.label = "Window"; ax.unit = NULL;
-        if (gb_axis_set(out, 3, ax, &e) != 0) { rc = gbcli_fail("arraybeam", &e); goto done; }
-        ax.n = nref; ax.label = "Reference";
+        if (gb_axis_set(out, 3, axw, &e) != 0) { rc = gbcli_fail("arraybeam", &e); goto done; }
+        ax.n = nref; ax.d = 1.0; ax.o = 0.0; ax.label = "Reference"; ax.unit = NULL;
         if (gb_axis_set(out, 4, ax, &e) != 0 ||
             gb_put_string(out, "arraybeam_est", est, &e) != 0 ||
             gb_put_int(out, "arraybeam_whiten", p.whiten, &e) != 0 ||
@@ -463,8 +477,7 @@ int gb_tool_arraybeam(int argc, char **argv)
         }
         ax.n = nref; ax.label = "Reference";
         if (gb_axis_set(pf, 2, ax, &e) != 0) { rc = gbcli_fail("arraybeam", &e); goto done; }
-        ax.n = ng; ax.label = "Window";
-        if (gb_axis_set(pf, 3, ax, &e) != 0 ||
+        if (gb_axis_set(pf, 3, axw, &e) != 0 ||
             gb_put_string(pf, "arraybeam_peak", "px,py,vapp,baz,power,nlive", &e) != 0 ||
             gb_write_floats(pf, peaks, (size_t)ng * (size_t)nref * ARRAYBEAM_PEAK_N, &e) < 0) {
             rc = gbcli_fail("arraybeam", &e);
@@ -483,8 +496,7 @@ int gb_tool_arraybeam(int argc, char **argv)
         }
         ax.n = p.sny; ax.d = gb_snap(p.sdy); ax.o = gb_snap(p.soy); ax.label = "y";
         if (gb_axis_set(sf, 2, ax, &e) != 0) { rc = gbcli_fail("arraybeam", &e); goto done; }
-        ax.n = ng; ax.d = 1.0; ax.o = 0.0; ax.label = "Window"; ax.unit = NULL;
-        if (gb_axis_set(sf, 3, ax, &e) != 0 ||
+        if (gb_axis_set(sf, 3, axw, &e) != 0 ||
             gb_put_string(sf, "arraybeam_est", est, &e) != 0 ||
             gb_write_floats(sf, srcmap, (size_t)p.snx * (size_t)p.sny * (size_t)ng, &e) < 0) {
             rc = gbcli_fail("arraybeam", &e);

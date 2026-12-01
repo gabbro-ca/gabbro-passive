@@ -58,7 +58,10 @@ static const gb_param params_arraybeam[] = {
       "CSDM", NULL },
     { "stack",   "bool",   "false",
       "one CSDM over every window, beamed once, instead of one per "
-      "window", NULL },
+      "window; the one sample on axis 3 of every output then starts "
+      "at the input's o3, and its d3 is the input's d3 times its "
+      "n3, the span the stack covers (per window, axis 3 is the "
+      "input's: its o3, d3, label and unit)", NULL },
     { "est",     "enum",   "bartlett",
       "the estimator: bartlett (autos excluded, pair normalised) or "
       "capon", NULL },
