@@ -1,6 +1,6 @@
 # The H/V ratio of a site with a known resonance
 
-Updated 2026-11-30 12:17 MST
+Updated 2026-11-30 23:41 MST
 
 We give three components of synthetic ambient noise a site response we
 know exactly, take them through `hvsr` to each receiver's
@@ -157,7 +157,7 @@ Hz to 6.54 at 1.953 Hz, either side of the analog 1.98 Hz.
   raise its flanks (3.8% at 2.49 Hz), and above 5 Hz the fifth taper
   leaks the resonance, 41 dB up, into the band (8.0% on that taper at
   9.9 Hz, 1.9% on the average). Smoothing the exponential of a
-  log-mean over 100 taper-windows adds $e^{\sigma^2/2} - 1 = 0.41\%$,
+  log-mean over 100 taper-windows adds $e^{\sigma^2/2} - 1 = 0.41$%,
   $\sigma^2 = 2\thinspace(\pi^2/24)/100$ the variance of that log-mean: the
   gap the flat test shows. Over the 28 receivers of the seven seed
   sets the mean ratio sits a median 2.7% above the analog curve and

@@ -1,6 +1,6 @@
 # The WA DNR chain as a flow
 
-Updated 2026-11-30 12:17 MST
+Updated 2026-11-30 23:41 MST
 
 The nine-component ambient-noise chain of the WA DNR Phase I
 deliverable (core `docs/design/wa-dnr-reproduction.md`), written as
@@ -243,27 +243,27 @@ all of which every claim held.
 - **The map.** At each of the 46 frequencies from 0.5 to 5 Hz the
   map's median over the cells rays cross is within 12% of $c(f)$, and
   the mean of those 46 medians is within 4%. The worst frequency on
-  the three seeds was $+2.8\%$ (3.4 Hz), $+3.9\%$ (1.9 Hz) and $+9.8\%$
-  (5 Hz), and the means $+1.4\%$, $+1.7\%$ and $+2.3\%$. At 0.5 Hz the
+  the three seeds was $+2.8$% (3.4 Hz), $+3.9$% (1.9 Hz) and $+9.8$%
+  (5 Hz), and the means $+1.4$%, $+1.7$% and $+2.3$%. At 0.5 Hz the
   wavelength, about 3.5 km, is longer than the 3 km box the stations
-  lie in, and the median there was $+2.1\%$, $-3.1\%$ and $-4.1\%$.
+  lie in, and the median there was $+2.1$%, $-3.1$% and $-4.1$%.
   The band reaches 5 Hz since 2026-09-27, when the flow took
   `pick.repick` and `pick.minlam` (the decisions page says which
   rulings). Before, the ridge's chain slipped a cycle
-  fast above 2 Hz, and the map there was $+12\%$, $+16\%$ and $+13\%$
-  at 3, 4 and 5 Hz on seed 2026 and up to $+36\%$ on the other two;
+  fast above 2 Hz, and the map there was $+12$%, $+16$% and $+13$%
+  at 3, 4 and 5 Hz on seed 2026 and up to $+36$% on the other two;
   `check.py` claimed 0.5 to 2 Hz only. The re-pick takes it to
-  $+2\%$, $+2\%$ and $0\%$, and the floor takes 0.5 Hz from $-6.8\%$,
+  $+2$%, $+2$% and $0$%, and the floor takes 0.5 Hz from $-6.8$%,
   where two pairs a tenth and a fifth of a wavelength long read about
-  40% low, to $+2.1\%$. The same `check.py` on 64 windows by 8
-  stations fails the per-frequency claim, $-12.6\%$ at 0.5 Hz, and
+  40% low, to $+2.1$%. The same `check.py` on 64 windows by 8
+  stations fails the per-frequency claim, $-12.6$% at 0.5 Hz, and
   holds the other two.
 
 ## What it does not yet get right
 
 - **The panel above about 6 Hz** is under its noise floor, and a
   reference picked there follows noise, not another branch: its
-  median error from 7 to 10 Hz is $-57\%$. The panel is
+  median error from 7 to 10 Hz is $-57$%. The panel is
   right (a numpy phase-shift sum over the same gather agrees with it
   to $3 \times 10^{-8}$) and `pickpanel` does what its description
   says; the panel is weak there. Its value at $c(f)$ falls from a

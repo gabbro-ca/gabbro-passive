@@ -1,6 +1,6 @@
 # The WA DNR flow: the decisions behind its conventions
 
-Updated 2026-10-12 00:10 MDT
+Updated 2026-11-30 23:41 MST
 
 The decision record for `examples/wa_dnr/`: where the flow departs
 from the WA DNR Phase I deliverable (the core's
@@ -49,11 +49,11 @@ follow. Each departure is a decision for the maintainer.
 The map's claims reach 5 Hz since 2026-09-27, when the flow took
 `pick.repick` and `pick.minlam` (two-station D8; rulings 33 and 34).
 Before, the ridge's chain slipped a cycle fast above 2 Hz, and the
-map there was $+12\%$, $+16\%$ and $+13\%$ at 3, 4 and 5 Hz on seed
-2026 and up to $+36\%$ on the other two; `check.py` claimed 0.5 to
-2 Hz only. The re-pick takes it to $+2\%$, $+2\%$ and $0\%$, and the
-floor takes 0.5 Hz from $-6.8\%$, where two pairs a tenth and a
-fifth of a wavelength long read about 40% low, to $+2.1\%$.
+map there was $+12$%, $+16$% and $+13$% at 3, 4 and 5 Hz on seed
+2026 and up to $+36$% on the other two; `check.py` claimed 0.5 to
+2 Hz only. The re-pick takes it to $+2$%, $+2$% and $0$%, and the
+floor takes 0.5 Hz from $-6.8$%, where two pairs a tenth and a
+fifth of a wavelength long read about 40% low, to $+2.1$%.
 
 ## The triage's size
 

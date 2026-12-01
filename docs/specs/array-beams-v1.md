@@ -1,6 +1,6 @@
 # Array beams from the cross-spectral matrix: spec, v1
 
-Updated 2026-11-30 12:28 MST
+Updated 2026-11-30 23:47 MST
 
 **Status: spec, written 2026-10-15 00:40 MDT, before any code
 here**, per the spec-before-code rule, with real data holding the
@@ -191,7 +191,7 @@ $$\beta = \operatorname{atan2}(-p_x, -p_y) \text{ in degrees, } [0, 360),$$
 clockwise from north of the direction the wave comes from ($\vec p$
 reversed, ADR 0056's conversion, with $x$ east and $y$ north), the
 peak value, and the subarray's live receivers. B6 closes the hazard
-by construction: a wave travelling south ($\vec p = (0, -|p|)$)
+by construction: a wave travelling south (${\vec p = (0, -|p|)}$)
 must give $\beta = 0$.
 
 ## 3. Interface

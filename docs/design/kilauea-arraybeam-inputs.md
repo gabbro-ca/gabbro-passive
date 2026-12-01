@@ -1,6 +1,6 @@
 # Kilauea 2023 array beams with gbarraybeam: the inputs, the runs and the comparison
 
-Updated 2026-10-16 03:45 MDT
+Updated 2026-11-30 23:47 MST
 
 Stage 1 of the maintainer's prompt of 2026-10-15 12:45 MDT (pasted
 into the session, not yet in the tree): what the data, the
@@ -220,8 +220,8 @@ of both movies is frame 30.
 
 **Conventions to hold the comparison to.** The prototype's slowness
 points along propagation, backazimuth is $\mathrm{atan2}(-p_x, -p_y)$
-clockwise from north, and the arrows point toward the source ($-\vec
-p$): the same reading as ADR 0056 and the tool's peak row, so a
+clockwise from north, and the arrows point toward the source
+($-\vec p$): the same reading as ADR 0056 and the tool's peak row, so a
 sign difference in stage 4 is a coordinate fault, not a convention
 one. The panel is drawn as $-\vec p$ (flipped on both axes) so that
 a bright spot toward N means energy from the north; the tool's
@@ -455,7 +455,7 @@ against the prototype on its 854-node subset.
   while the azimuth stays roughly right (the 16 degree median). The
   subarray design, not the tool; a radius of 3 to 4 km is the right
   choice for this band, as the prototype found.
-- *The $B$ levels.* The tool's whole-array peaks are 9 per cent
+- *The* $B$ *levels.* The tool's whole-array peaks are 9 per cent
   higher in the ocean band and 3 per cent in the caldera band. The
   pair set differs (1812 nodes against 854, and every bin against
   every second in the caldera beams), the taper differs by one
