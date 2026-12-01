@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-11-30 12:28 MST
+Updated 2026-11-30 23:41 MST
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -400,7 +400,7 @@ The raw correlation obeys the involution
 
 $$
 C_{ij}(A, B) \mkern5mu=\mkern5mu (-1)^{h}\ \overline{C_{ji}(B, A)}, \qquad
-h = \#\lbrace\text{horizontal components in } (i, j)\rbrace
+h = \text{#}\lbrace\text{horizontal components in } (i, j)\rbrace
 $$
 
 where the $(-1)^h$ factor appears only under `rotate=y` (the
