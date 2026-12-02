@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-12-02 10:17 MST
+Updated 2026-12-02 10:27 MST
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -391,6 +391,36 @@ a synthetic are the cases; the tool wrote $0/0$ there, NaN with exit
 decides in double, the cuda backend in float32, both on
 $D_w > 0$. Anchor A11.
 
+**The water levels on the device** (added 2026-12-02 10:27 MST;
+gabbro-ca/gabbro#178, the outside review of 2026-12-01). Both
+backends form the water levels in double from the double reference,
+$\varepsilon P_i(\omega)$ under deconvolution and
+$\varepsilon \sqrt{P_i(\omega)\thinspace P_j(\omega)}$ under whitening,
+and the cuda backend receives them as a table rounded once to
+float32. Until then the device formed them from the reference
+rounded to float32, and the product $P_i P_j$ left float32's range
+for powers below about $10^{-19}$: for spectra of amplitude
+$10^{-12}$, the scale of displacement in metres, it is about
+$10^{-48}$, below the least float32 subnormal, so the whitening water
+level vanished on the card and each window whitened to a unit phasor
+where the host held weak bins down. The window's own quantities stay
+float32 on the device: the master's power
+$\lvert X_{i,m,w}\rvert^2$ under deconvolution, the amplitudes under
+whitening, and the product $X_{i,m,w}\thinspace\overline{X_{j,r,w}}$
+leave float32's normal range together, for spectra below an amplitude
+of about $10^{-19}$, so no other way of forming the power alone makes
+the card agree there; that range would take a per-frequency rescaling
+of the whole quotient, or double arithmetic on the device, which this
+spec does not take. Measured on a V100 the same day, three components
+of noise at `eps=0.1`: before the change the whitened stack parted
+from the host's by about 43 percent at every amplitude from
+$10^{-12}$ to $10^{-21}$; after it both estimators agree to about
+$10^{-7}$ down to an amplitude of $10^{-19}$ and to
+$2 \times 10^{-5}$ at $10^{-20}$, and part past the gate below that
+($1.5 \times 10^{-3}$ at $10^{-21}$); deconvolution, whose water level
+stayed in range, parts at the same amplitudes as before the change.
+Anchor A7's weak cell holds the device at amplitude $10^{-12}$.
+
 ## 4. Symmetry, exactly as far as it is exact
 
 The audit's correction section is the authority; restated here as
@@ -555,6 +585,15 @@ Anchors, each a fixture-scale test in ci:
   asked; on a node whose cards differ in architecture, a further
   device `ngpu=` takes still answers at its first launch, and the
   output is then discarded (gabbro-ca/gabbro#175).
+  Added 2026-12-02 10:27 MST (gabbro-ca/gabbro#178): a weak input,
+  three components of amplitude $10^{-12}$ at `eps=0.1`, under both
+  estimators, rotated and not, in both domains. Its premises are
+  checked first: the product of two of its reference powers is zero
+  in float32, and the water level moves the whitened stack by far more
+  than the gate's tolerance, so a device that loses it fails. The
+  deconvolution cells, whose water level stays in float32's range at
+  this amplitude, are the control (sect. 3, the water levels on the
+  device).
 - **A9, the batches** (added 2026-09-17): a `mem=` too small for
   one master's rows cuts the masters into batches of one, each a
   pass over the input, and too small for the product places every

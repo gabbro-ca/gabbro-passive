@@ -30,6 +30,13 @@
  * r >= m and main.c fills the rest by the involution; the RMS
  * diagnostic is reduced per device and summed on the host.
  *
+ * the water levels are formed on the host, in double from the double
+ * reference as the cpu backend forms them, and reach the device
+ * rounded once to float32: formed on the device from float32 powers,
+ * the product of two powers left float32's range below powers of
+ * about 1e-19, and the water level vanished there (the outside
+ * review of 2026-12-01).
+ *
  * the batch of masters (spec sect. 7, the 2026-09-17 addendum) is
  * main.c's: this backend says how many masters the devices hold at
  * once, from their free memory less a fifth of headroom, and runs
@@ -100,7 +107,7 @@ struct dev_state {
     int2         *pairs;             /* [npair] (local master, r)     */
     int          *mrecv;             /* [nm_dev] receiver of master   */
     float2       *rot;               /* [npair] (cos, sin) per pair   */
-    float        *pref;              /* [ncomp * nfreq]               */
+    float        *wl;                /* [nblocks * nfreq]             */
     double       *ss;                /* [nwin] rms partials           */
     double       *red;               /* [nred] rms slots, one a block */
     int           nm_dev, npair, nred;
@@ -113,7 +120,7 @@ struct run_state {
     float2     *stage;               /* host, one row [nr][nfreq]      */
     double     *rowd;                /* host, the row widened          */
     double     *part;                /* host, [nwin] one device's ss   */
-    float      *pref32;              /* host, [ncomp * nfreq]          */
+    float      *wl32;                /* host, [nblocks * nfreq]        */
     int2       *pairs;               /* host scratch, [nb * nr]        */
     float2     *rot;                 /* host scratch, [nb * nr]        */
     int        *mrecv;               /* host scratch, [nb]             */
@@ -141,15 +148,16 @@ __device__ __forceinline__ float2 cmul_conj(float2 a, float2 b)
  * one frequency, sums the batch in registers, and adds once to the
  * accumulator. NC is the component count, so the register arrays
  * are sized at compile time. a denominator of zero adds nothing, the
- * cpu backend's zero-power rule (spec sect. 3). */
+ * cpu backend's zero-power rule (spec sect. 3). wlt is the host's
+ * table of water levels: eps P_i in row i under decon, eps
+ * sqrt(P_i P_j) in row i NC + j under whiten. */
 template <int NC>
 __global__ void stack_kernel(const float2 *__restrict__ win, int nb,
                              int nfreq, int nr,
                              const int2  *__restrict__ pairs, int npair,
                              const int   *__restrict__ mrecv,
                              const float2 *__restrict__ rot, int rotate,
-                             int norm, float eps,
-                             const float *__restrict__ pref,
+                             int norm, const float *__restrict__ wlt,
                              int nm_dev, float2 *__restrict__ acc)
 {
     const int    f    = (int)(blockIdx.x * blockDim.x + threadIdx.x);
@@ -177,8 +185,7 @@ __global__ void stack_kernel(const float2 *__restrict__ win, int nb,
          * independent, so once per thread. */
         if (norm == XCORR_NORM_WHITEN)
             for (i = 0; i < NC * NC; i++)
-                wl[i] = eps * sqrtf(pref[(i / NC) * nfreq + f] *
-                                    pref[(i % NC) * nfreq + f]);
+                wl[i] = wlt[i * nfreq + f];
 
         for (w = 0; w < nb; w++) {
             const float2 *base = win + (size_t)w * NC * slab;
@@ -210,7 +217,7 @@ __global__ void stack_kernel(const float2 *__restrict__ win, int nb,
                 if (norm == XCORR_NORM_DECON) {
                     const float pw = xm[i].x * xm[i].x + xm[i].y * xm[i].y;
 
-                    den = pw + eps * pref[i * nfreq + f];
+                    den = pw + wlt[i * nfreq + f];
                 } else if (norm == XCORR_NORM_WHITEN) {
                     am = sqrtf(xm[i].x * xm[i].x + xm[i].y * xm[i].y);
                 }
@@ -432,7 +439,7 @@ static int64_t fixed_bytes(const xcorr_plan *p, int nbatch)
     const int64_t wsize = (int64_t)p->nr * p->nfreq * p->ncomp;
 
     return 2 * (int64_t)nbatch * wsize * (int64_t)sizeof(float2) +
-           (int64_t)p->ncomp * p->nfreq * (int64_t)sizeof(float) +
+           (int64_t)p->ncomp * p->ncomp * p->nfreq * (int64_t)sizeof(float) +
            (int64_t)p->nwin * (int64_t)sizeof(double);
 }
 
@@ -578,7 +585,7 @@ static void teardown(run_state *rs)
         if (ds->pairs) cudaFree(ds->pairs);
         if (ds->mrecv) cudaFree(ds->mrecv);
         if (ds->rot)   cudaFree(ds->rot);
-        if (ds->pref)  cudaFree(ds->pref);
+        if (ds->wl)    cudaFree(ds->wl);
         if (ds->ss)    cudaFree(ds->ss);
         if (ds->red)   cudaFree(ds->red);
         if (ds->stream) cudaStreamDestroy(ds->stream);
@@ -588,7 +595,7 @@ static void teardown(run_state *rs)
     free(rs->stage);
     free(rs->rowd);
     free(rs->part);
-    free(rs->pref32);
+    free(rs->wl32);
     free(rs->pairs);
     free(rs->rot);
     free(rs->mrecv);
@@ -599,11 +606,11 @@ static void teardown(run_state *rs)
 
 template <int NC>
 static void launch(const dev_state *ds, const xcorr_plan *p, int nb,
-                   float eps, dim3 grid)
+                   dim3 grid)
 {
     stack_kernel<NC><<<grid, THREADS, 0, ds->stream>>>(
         ds->win[0], nb, p->nfreq, p->nr, ds->pairs, ds->npair, ds->mrecv,
-        ds->rot, p->rotate, p->norm, eps, ds->pref, ds->nm_dev, ds->acc);
+        ds->rot, p->rotate, p->norm, ds->wl, ds->nm_dev, ds->acc);
 }
 
 static int run(const xcorr_plan *p, run_state *rs, int m0, int nbm,
@@ -615,7 +622,6 @@ static int run(const xcorr_plan *p, run_state *rs, int m0, int nbm,
     const int     nblocks = ncomp * ncomp;
     const size_t  slab    = (size_t)nr * nfreq;          /* per component */
     const size_t  wsize   = slab * (size_t)ncomp;        /* per window    */
-    const float   eps     = (float)p->eps;
     int           cap[MAX_DEV];
     int           ndev, nb = 0, nbatch, d, k, r, c, f, w, b;
     dim3          grid;
@@ -636,20 +642,29 @@ static int run(const xcorr_plan *p, run_state *rs, int m0, int nbm,
     rs->pairs  = (int2 *)malloc((size_t)nbm * nr * sizeof *rs->pairs);
     rs->rot    = (float2 *)malloc((size_t)nbm * nr * sizeof *rs->rot);
     rs->mrecv  = (int *)malloc((size_t)nbm * sizeof *rs->mrecv);
-    rs->pref32 = (float *)calloc((size_t)ncomp * nfreq, sizeof *rs->pref32);
+    rs->wl32   = (float *)calloc((size_t)nblocks * nfreq, sizeof *rs->wl32);
     rs->stage  = (float2 *)malloc(slab * sizeof *rs->stage);
     rs->rowd   = (double *)malloc(2 * slab * sizeof *rs->rowd);
     rs->part   = (double *)malloc((size_t)p->nwin * sizeof *rs->part);
     if (rs->dev == NULL || rs->owner == NULL || rs->local == NULL ||
         rs->pairs == NULL || rs->rot == NULL || rs->mrecv == NULL ||
-        rs->pref32 == NULL || rs->stage == NULL || rs->rowd == NULL ||
+        rs->wl32 == NULL || rs->stage == NULL || rs->rowd == NULL ||
         rs->part == NULL) {
         snprintf(msg, msgn, "out of memory");
         return -1;
     }
-    if (p->norm != XCORR_NORM_NONE)
+    /* the water levels as the cpu backend forms them, in double from
+     * the double reference, rounded once to float32: eps P_i under
+     * decon, eps sqrt(P_i P_j) under whiten (spec sect. 3) */
+    if (p->norm == XCORR_NORM_DECON)
         for (c = 0; c < ncomp * nfreq; c++)
-            rs->pref32[c] = (float)p->pref[c];
+            rs->wl32[c] = (float)(p->eps * p->pref[c]);
+    else if (p->norm == XCORR_NORM_WHITEN)
+        for (b = 0; b < nblocks; b++)
+            for (f = 0; f < nfreq; f++)
+                rs->wl32[b * nfreq + f] = (float)(p->eps *
+                    sqrt(p->pref[(b / ncomp) * nfreq + f] *
+                         p->pref[(b % ncomp) * nfreq + f]));
     if (partition(p, m0, nbm, ndev, cap, rs->owner, rs->local,
                   msg, msgn) != 0)
         return -1;
@@ -715,9 +730,9 @@ static int run(const xcorr_plan *p, run_state *rs, int m0, int nbm,
                           cudaMemcpyHostToDevice));
         }
         if (p->norm != XCORR_NORM_NONE) {
-            CK(cudaMalloc((void **)&ds->pref, (size_t)ncomp * nfreq * sizeof(float)));
-            CK(cudaMemcpy(ds->pref, rs->pref32,
-                          (size_t)ncomp * nfreq * sizeof(float),
+            CK(cudaMalloc((void **)&ds->wl, (size_t)nblocks * nfreq * sizeof(float)));
+            CK(cudaMemcpy(ds->wl, rs->wl32,
+                          (size_t)nblocks * nfreq * sizeof(float),
                           cudaMemcpyHostToDevice));
         }
         if (p->rms) {
@@ -762,9 +777,9 @@ static int run(const xcorr_plan *p, run_state *rs, int m0, int nbm,
             grid.y = (unsigned)(ds->npair < MAX_GRID_Y ? ds->npair : MAX_GRID_Y);
             view = *ds;
             view.win[0] = ds->win[k & 1];
-            if (ncomp == 1)      launch<1>(&view, p, nb, eps, grid);
-            else if (ncomp == 3) launch<3>(&view, p, nb, eps, grid);
-            else                 launch<4>(&view, p, nb, eps, grid);
+            if (ncomp == 1)      launch<1>(&view, p, nb, grid);
+            else if (ncomp == 3) launch<3>(&view, p, nb, grid);
+            else                 launch<4>(&view, p, nb, grid);
             CK(cudaGetLastError());
             if (p->rms) {
                 const int zc = ncomp == 1 ? 0 : 2;

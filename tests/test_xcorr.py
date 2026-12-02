@@ -1095,8 +1095,9 @@ def discards(h, rng, df, ntime):
 def agreement(h, rng, ntime, df, rpath):
     '''A7: the cuda backend against the cpu backend over A1's grid,
     domain=time on every cell, the decon case named, masters=, the
-    zero-power cell and its float32 subnormal twin, and the RMS curve,
-    then ngpu=1 against ngpu=2 (spec sect. 6). the
+    zero-power cell and its float32 subnormal twin, a weak input of
+    amplitude 1e-12 (gabbro-ca/gabbro#178), and the RMS curve, then
+    ngpu=1 against ngpu=2 (spec sect. 6). the
     window counts straddle the backend's batch so the double buffer
     turns over.'''
     def both(argv, tag, extra=()):
@@ -1188,6 +1189,38 @@ def agreement(h, rng, ntime, df, rpath):
               f'{np.count_nonzero(~np.isfinite(g))} non-finite')
         if np.all(np.isfinite(g)):
             agree(f'A7 subnormal {norm} time', g, c)
+
+    ## a weak input (gabbro-ca/gabbro#178): spectra of amplitude 1e-12,
+    ## the scale of displacement in metres, so the mean master power P
+    ## is about 1e-24 and P_i P_j about 1e-48, below float32's least
+    ## subnormal, where the host forms eps sqrt(P_i P_j) in double. the
+    ## premises first: that product vanishes in float32, and at eps=0.1
+    ## the water level moves the whitened stack far past the gate's
+    ## tolerance, so a device that loses it fails. decon's water level,
+    ## eps P, stays in float32's range here, and its cells are the
+    ## control: they pass with or without the fix.
+    Xw = [x * np.float32(1e-12) for x in
+          fixture(np.random.default_rng(178), 3, nwin=20, ntime=ntime)]
+    pw = [h.write(f'a7w{c}.rsf', Xw[c], d1=df, keys={'fft1_n': ntime})
+          for c in range(3)]
+    P  = [np.float32(np.mean(np.abs(x.astype(np.complex128)) ** 2,
+                             axis=(0, 1))) for x in Xw]
+    with np.errstate(under='ignore'):
+        lost = all(np.all(P[i] * P[j] == 0) for i in range(3) for j in range(3))
+    check('A7 weak: the product of two reference powers vanishes in float32',
+          lost, f'{[float(p.max()) for p in P]}')
+    held  = reference(Xw, norm='whiten', eps=0.1)
+    moved = np.max(np.abs(held - reference(Xw, norm='whiten', eps=1e-30))) \
+        / np.max(np.abs(held))
+    check('A7 weak: the water level moves the whitened stack past the gate',
+          moved > 100 * AGREE, f'{moved:g}')
+    for argv, tag in (([], ''), (['rotate=y', f'recs={rpath}'], ' rotated')):
+        for norm in ('whiten', 'decon'):
+            for extra in ([], ['domain=time']):
+                name = f'A7 weak 1e-12 {norm}{tag}{" time" if extra else ""}'
+                g, c = both(pw + [f'norm={norm}', 'eps=0.1'] + argv,
+                            f'a7w{norm}{len(argv)}{len(extra)}', extra)
+                agree(name, g, c)
 
     ## the RMS curve, reduced per device and summed on the host.
     X  = fixture(rng, 1, nwin=48, nr=3, ntime=ntime)
