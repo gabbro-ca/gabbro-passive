@@ -106,6 +106,18 @@ jobs:
           git -C build-core rev-parse HEAD
           make core-pin
 
+      ## the pin against the core's latest release (ADR 0014, the
+      ## ruling of gabbro-ca/gabbro#189): behind is a warning and the
+      ## job stays green. a core pinned before the check existed has
+      ## no script for it, and the step says so.
+      - name: the core pin against the core's latest release
+        run: |
+          if [ -f build-core/scripts/check_pin.py ]; then
+            python3 build-core/scripts/check_pin.py --root .
+          else
+            echo "the core at this pin has no scripts/check_pin.py; nothing to check"
+          fi
+
       ## a venv for this job (ruling 10, c05), holding the pinned reuse
       ## the licence gate below runs; the core's gates are stdlib only
       ## and run in it unchanged.
