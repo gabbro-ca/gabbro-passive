@@ -2,6 +2,7 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, October 2026.
+ * Updated December 2026.
  *
  * Copyright 2026 The gabbro authors
  *
@@ -119,6 +120,11 @@ int arraybeam_cpu_run(const arraybeam_plan *p, float *panel, float *peaks,
                       int64_t *nfact, char *msg, size_t msgn);
 
 #ifdef GB_WITH_CUDA
+/* the device probe main.c installs (the outside review of
+ * 2026-12-01): the visible cards, or 0 with the reason when this
+ * build holds no image of the kernels that device 0 runs */
+int arraybeam_cuda_probe(const char **reason);
+
 /* the same on the device: the spectra (cuFFT D2Z), the CSDM
  * accumulation and the steering sums are the card's; the matrix,
  * the subarrays and the peaks are the shared host core above */

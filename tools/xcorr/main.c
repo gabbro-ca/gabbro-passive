@@ -297,6 +297,11 @@ int gb_tool_xcorr(int argc, char **argv)
         gbcli_free(&a);
         return rc;
     }
+#ifdef GB_WITH_CUDA
+    /* a card counts only when this build runs on it (the outside
+     * review of 2026-12-01) */
+    gbcli_device_probe = xcorr_cuda_probe;
+#endif
     if (gbcli_device_select(&a, &dev) != 0) {
         gbcli_free(&a);
         return 1;

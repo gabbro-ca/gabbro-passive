@@ -27,6 +27,11 @@ maintainer-run check on real data and never sits in ci.
 a run that fails after its output exists leaves none behind
 (gabbro-ca/gabbro#175), the checks after A11.
 
+a card the build holds no kernel image for (gabbro-ca/gabbro#177):
+device=cuda refuses it before any output and device=auto takes the
+cpu with its notice, with the device story's checks; whenever A7
+skips, it gives the tool's own reason.
+
 every anchor but A7 runs the tool with device=cpu explicitly, so a
 cuda build on a card machine still measures the reference path.
 
@@ -210,11 +215,14 @@ class harness:
         self.rsf = rsf
         self.n   = 0
         ## what this build and this machine can do: cuda_built from
-        ## --describe, the cards from device=cuda runs on a speck.
+        ## --describe, the cards from device=cuda runs on a speck, and
+        ## when no card runs it, the tool's own words for why (a card
+        ## the build holds no kernel image for is not "no card").
         d = subprocess.run([self.bin, '--describe'], capture_output=True,
                            env=self.env, cwd=self.work)
         self.cuda_built = json.loads(d.stdout)['device']['cuda_built']
         self.ncard      = 0
+        self.why        = 'not a cuda build'
         if self.cuda_built:
             speck = np.ones((1, 1, 2), dtype=np.complex64)
             path  = self.write('speck.rsf', speck)
@@ -223,6 +231,10 @@ class harness:
                               f'ngpu={n}'], expect_fail=True)
                 if r.returncode == 0:
                     self.ncard = n
+                elif n == 1:
+                    err      = r.stderr.decode().strip().splitlines()
+                    self.why = err[-1] if err else \
+                        f'device=cuda exited {r.returncode}'
 
     def write(self, name, arr, d1=1.0, o1=0.0, keys=None):
         '''arr in numpy order (..., nfreq): axes reversed into rsf.'''
@@ -300,11 +312,12 @@ def main():
 
     work = Path(tempfile.mkdtemp(prefix='gb-xcorr-'))
     try:
-        rc = body(harness(args.build, args.core, work))
+        h  = harness(args.build, args.core, work)
+        rc = body(h)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if args.require_cuda and 'A7' in skips:
-        print('xcorr anchors: --require-cuda but A7 skipped')
+        print(f'xcorr anchors: --require-cuda but A7 skipped: {h.why}')
         return 1
     return rc
 
@@ -874,21 +887,50 @@ def body(h):
             r = h.run([p, f'out={h.out(tag="devc")}', 'device=auto'])
             check('device=auto takes the card silently',
                   b'device=' not in r.stderr, r.stderr.decode())
+        elif 'kernel image' in h.why:
+            no_image(h, p)
     r = h.run([p, f'out={h.out(tag="devq")}', 'device=cpu'])
     check('device=cpu is silent', b'device=' not in r.stderr,
           r.stderr.decode())
 
     ## ---- A7: cpu/gpu agreement ------------------------------------
-    if not h.cuda_built:
-        skip('A7', 'not a cuda build')
-    elif not h.ncard:
-        skip('A7', 'no cuda device visible')
+    if not h.ncard:
+        skip('A7', h.why)
     else:
         agreement(h, rng, ntime, df, rpath)
 
     print(f'xcorr anchors: {checks} checks, {len(fails)} failed'
           + (f', skipped {" ".join(skips)}' if skips else ''))
     return 1 if fails else 0
+
+
+def no_image(h, p):
+    '''a card is visible but this build holds no kernel image it runs
+    (gabbro-ca/gabbro#177, a build for newer cards alone): device=cuda
+    refuses before any output exists, saying why, and device=auto takes
+    the cpu with one notice naming the cause and writes what device=cpu
+    writes.'''
+    def gone(name):
+        return not (h.work / name).exists() and \
+               not list((h.work / 'datapath').rglob(name + '@'))
+
+    o = h.out()
+    r = h.run([p, f'out={o}', 'device=cuda'], expect_fail=True)
+    check('device=cuda refuses a card the build has no kernel image for, '
+          'before any output',
+          r.returncode != 0 and b'device=cuda but' in r.stderr and
+          b'kernel image' in r.stderr and gone(o), r.stderr.decode())
+    oa, oc = h.out(tag='img_auto'), h.out(tag='img_cpu')
+    r = h.run([p, f'out={oa}', 'device=auto'], expect_fail=True)
+    h.run([p, f'out={oc}', 'device=cpu'])
+    err = r.stderr.decode()
+    check('device=auto takes the cpu on a card the build has no kernel '
+          'image for, and says so once',
+          r.returncode == 0 and err.count('device=cpu (') == 1 and
+          'kernel image' in err, err)
+    if r.returncode == 0:
+        check('device=auto on that card writes what device=cpu writes',
+              np.array_equal(h.read(oa), h.read(oc)))
 
 
 def a11_zero_power(h, rng, df, ntime):

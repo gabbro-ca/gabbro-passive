@@ -20,9 +20,11 @@ map). The plane waves and point sources are delayed in the frequency
 domain, so the delays are exact. B1 also runs the core's gbbeamsteer
 when one is built beside the tests, and skips out loud otherwise.
 B8 is the cpu/gpu agreement gate, run when the build carries the
-cuda backend and a card is visible, skipped out loud otherwise
-(--require-cuda makes the skip a failure, the agreement target's
-setting). Every anchor but B8 runs the tool with device=cpu. A run
+cuda backend and a card is visible, skipped out loud otherwise with
+the tool's own reason, a card the build holds no kernel image for
+named as such (gabbro-ca/gabbro#177; --require-cuda makes the skip a
+failure, the agreement target's setting). Every anchor but B8 runs
+the tool with device=cpu. A run
 that fails after its output exists leaves none behind
 (gabbro-ca/gabbro#175), and the window axis of every output is the
 input's (gabbro-ca/gabbro#176).
@@ -79,11 +81,14 @@ class harness:
                 self.beamsteer = str(c)
                 break
         ## what this build and this machine can do: cuda_built from
-        ## --describe, the card from a device=cuda run on a speck
+        ## --describe, the card from a device=cuda run on a speck, and
+        ## when it fails, the tool's own words for why (a card the
+        ## build holds no kernel image for is not "no card")
         d = subprocess.run([self.bin, '--describe'], capture_output=True,
                            env=self.env, cwd=self.work)
         self.cuda_built = json.loads(d.stdout)['device']['cuda_built']
         self.card = False
+        self.why  = 'not a cuda build'
         if self.cuda_built:
             xy = np.array([[0.0, 0.0], [100.0, 0.0], [0.0, 100.0]])
             rp = self.xy('speck_recs.rsf', xy)
@@ -91,6 +96,10 @@ class harness:
             r = self.run([dp, f'recs={rp}', 'pmax=1e-3', 'np=3', 'out=speck_out.rsf',
                           'device=cuda'], expect_fail=True)
             self.card = r.returncode == 0
+            err       = r.stderr.decode().strip().splitlines()
+            if not self.card:
+                self.why = err[-1] if err else \
+                    f'device=cuda exited {r.returncode}'
 
     def write(self, name, arr, d1=1.0, ax3=None):
         '''arr in numpy order, the last axis the fast one; ax3 is what
@@ -685,28 +694,37 @@ def b8_agreement(h):
     shapes (whitened and not, stacked and per window, bartlett and
     capon, local beams, a source map): every output to 1e-4.'''
     if not (h.cuda_built and h.card):
-        why = 'not a cuda build' if not h.cuda_built else 'no card visible'
-        print(f'B8: skipped, {why}', file=sys.stderr)
+        print(f'B8: skipped, {h.why}', file=sys.stderr)
         skips.append('B8')
         ## the device story's refusals still hold on this machine
         rng = np.random.default_rng(10)
         xy  = irregular(rng, 6, 1000.0)
         rec = h.xy('b8_recs.rsf', xy)
         din = h.write('b8_in.rsf', rng.standard_normal((2, 6, 64)), 0.01)
-        r = h.run([din, f'recs={rec}', 'pmax=1e-3', 'np=5', f'out={h.out()}', 'device=cuda'],
+        o   = h.out()
+        r = h.run([din, f'recs={rec}', 'pmax=1e-3', 'np=5', f'out={o}', 'device=cuda'],
                   expect_fail=True)
-        ## the probe says "no cuda device found" with no card, and the
-        ## runtime's own words on a node whose driver is too old for it
+        ## the probe says "no cuda device found" with no card, the
+        ## runtime's own words on a node whose driver is too old for it,
+        ## and names the kernel image on a card the build cannot run on
+        ## (gabbro-ca/gabbro#177); each is a refusal before any output
         want = ([b'not a cuda build'] if not h.cuda_built
-                else [b'no cuda device found', b'driver version'])
-        check('device=cuda refuses and says why',
-              r.returncode != 0 and any(w in r.stderr for w in want),
-              r.stderr.decode()[-120:])
-        r = h.run([din, f'recs={rec}', 'pmax=1e-3', 'np=5', f'out={h.out()}', 'device=auto'],
+                else [b'no cuda device found', b'driver version',
+                      b'kernel image'])
+        check('device=cuda refuses before any output and says why',
+              r.returncode != 0 and b'device=cuda but' in r.stderr and
+              any(w in r.stderr for w in want) and not (h.work / o).exists(),
+              r.stderr.decode()[-200:])
+        oa, oc = h.out(), h.out()
+        r = h.run([din, f'recs={rec}', 'pmax=1e-3', 'np=5', f'out={oa}', 'device=auto'],
                   expect_fail=True)
         check('device=auto falls back to the cpu and says so once',
               r.returncode == 0 and r.stderr.decode().count('device=cpu') == 1,
-              r.stderr.decode()[-120:])
+              r.stderr.decode()[-200:])
+        if r.returncode == 0:
+            h.run([din, f'recs={rec}', 'pmax=1e-3', 'np=5', f'out={oc}', 'device=cpu'])
+            check('device=auto, fallen back, writes what device=cpu writes',
+                  np.array_equal(h.read(oa), h.read(oc)))
         return
     rng  = np.random.default_rng(11)
     n1, d1, n2, nw = 256, 0.01, 24, 8
@@ -904,11 +922,13 @@ def main():
     args = ap.parse_args()
     work = Path(tempfile.mkdtemp(prefix='gb-arraybeam-'))
     try:
-        rc = body(harness(args.build, args.core, work))
+        h  = harness(args.build, args.core, work)
+        rc = body(h)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if args.require_cuda and 'B8' in skips:
-        print('arraybeam anchors: --require-cuda but B8 skipped', file=sys.stderr)
+        print(f'arraybeam anchors: --require-cuda but B8 skipped: {h.why}',
+              file=sys.stderr)
         return 1
     return rc
 

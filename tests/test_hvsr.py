@@ -21,8 +21,10 @@ the whole chain, then two horizontals peaking apart under every
 combine=. H3 holds the STA/LTA rejection and the nmin= floor.
 H4 holds the Konno-Ohmachi smoothing to numpy. H5 is the cpu/gpu
 agreement gate, run when the build carries the cuda backend and a
-card is visible, skipped out loud otherwise (--require-cuda makes the
-skip a failure, the agreement target's setting). Then the refusals,
+card is visible, skipped out loud otherwise with the tool's own reason,
+a card the build holds no kernel image for named as such
+(gabbro-ca/gabbro#177; --require-cuda makes the skip a failure, the
+agreement target's setting). Then the refusals,
 a run that fails after its output exists, which leaves none behind
 (gabbro-ca/gabbro#175), and the citation of the companion paper in
 the tool's sources and documents. Every anchor but H5 runs the tool
@@ -78,11 +80,14 @@ class harness:
         self.rsf = rsf
         self.n = 0
         ## what this build and this machine can do: cuda_built from
-        ## --describe, the card from a device=cuda run on a speck
+        ## --describe, the card from a device=cuda run on a speck, and
+        ## when it fails, the tool's own words for why (a card the
+        ## build holds no kernel image for is not "no card")
         d = subprocess.run([self.bin, '--describe'], capture_output=True,
                            env=self.env, cwd=self.work)
         self.cuda_built = json.loads(d.stdout)['device']['cuda_built']
         self.card = False
+        self.why  = 'not a cuda build'
         if self.cuda_built:
             z = np.random.default_rng(0).standard_normal((2, 1, 64))
             zp = self.write('speck_z.rsf', z, d1=0.01)
@@ -90,6 +95,10 @@ class harness:
                           'fmin=1', 'fmax=40', 'nmin=1', 'device=cuda'],
                          expect_fail=True)
             self.card = r.returncode == 0
+            err       = r.stderr.decode().strip().splitlines()
+            if not self.card:
+                self.why = err[-1] if err else \
+                    f'device=cuda exited {r.returncode}'
 
     def write(self, name, arr, d1=1.0):
         '''arr in numpy order (windows, receivers, samples).'''
@@ -555,8 +564,7 @@ def h4_smoothing(h):
 
 def h5_agreement(h):
     if not (h.cuda_built and h.card):
-        why = 'not a cuda build' if not h.cuda_built else 'no card visible'
-        print(f'H5: skipped, {why}', file=sys.stderr)
+        print(f'H5: skipped, {h.why}', file=sys.stderr)
         skips.append('H5')
         ## the device story's refusals still hold on this machine
         z = np.random.default_rng(9).standard_normal((6, 1, 128))
@@ -564,18 +572,29 @@ def h5_agreement(h):
         o = h.out()
         r = h.run([zp, f'h1={zp}', f'h2={zp}', f'out={o}', 'fmin=1', 'fmax=40',
                    'device=cuda'], expect_fail=True)
-        ## the probe says "no cuda device found" with no card, and the
-        ## runtime's own words on a node whose driver is too old for it
+        ## the probe says "no cuda device found" with no card, the
+        ## runtime's own words on a node whose driver is too old for it,
+        ## and names the kernel image on a card the build cannot run on
+        ## (gabbro-ca/gabbro#177); each is a refusal before any output
         want = ([b'not a cuda build'] if not h.cuda_built
-                else [b'no cuda device found', b'driver version'])
-        check('device=cuda refuses and says why',
-              r.returncode != 0 and any(w in r.stderr for w in want),
-              r.stderr.decode()[-120:])
-        r = h.run([zp, f'h1={zp}', f'h2={zp}', f'out={h.out()}', 'fmin=1', 'fmax=40',
+                else [b'no cuda device found', b'driver version',
+                      b'kernel image'])
+        check('device=cuda refuses before any output and says why',
+              r.returncode != 0 and b'device=cuda but' in r.stderr and
+              any(w in r.stderr for w in want) and not (h.work / o).exists(),
+              r.stderr.decode()[-200:])
+        oa, oc = h.out(), h.out()
+        r = h.run([zp, f'h1={zp}', f'h2={zp}', f'out={oa}', 'fmin=1', 'fmax=40',
                    'device=auto'], expect_fail=True)
         check('device=auto falls back to the cpu and says so once',
               r.returncode == 0 and r.stderr.decode().count('device=cpu') == 1,
-              r.stderr.decode()[-120:])
+              r.stderr.decode()[-200:])
+        if r.returncode == 0:
+            h.run([zp, f'h1={zp}', f'h2={zp}', f'out={oc}', 'fmin=1', 'fmax=40',
+                   'device=cpu'])
+            check('device=auto, fallen back, writes what device=cpu writes',
+                  np.array_equal(np.array(h.read(oa).array),
+                                 np.array(h.read(oc).array)))
         return
     rng = np.random.default_rng(5)
     ## small0 and wide0 are small and wide unsmoothed: with kob= off the
@@ -817,11 +836,13 @@ def main():
     args = ap.parse_args()
     work = Path(tempfile.mkdtemp(prefix='gb-hvsr-'))
     try:
-        rc = body(harness(args.build, args.core, work))
+        h  = harness(args.build, args.core, work)
+        rc = body(h)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if args.require_cuda and 'H5' in skips:
-        print('hvsr anchors: --require-cuda but H5 skipped', file=sys.stderr)
+        print(f'hvsr anchors: --require-cuda but H5 skipped: {h.why}',
+              file=sys.stderr)
         return 1
     return rc
 

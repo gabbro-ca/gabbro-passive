@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-11-30 23:41 MST
+Updated 2026-12-02 10:17 MST
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -536,6 +536,25 @@ Anchors, each a fixture-scale test in ci:
   overflows. Under both estimators and in both domains the device
   writes no NaN, adds nothing for the empty station, exactly as the
   host does, and agrees with the host.
+  Added 2026-12-02 10:17 MST (gabbro-ca/gabbro#177, the outside review
+  of 2026-12-01): a card counts as usable only when the build holds a
+  kernel image it runs. The cuda build carries a cubin for each
+  architecture of `CUDA_ARCH` (70, 75 and 80 by default) and the PTX
+  of the highest, which the driver compiles at load for a newer card
+  (the H100, sm_90). Before the tool selects its device it asks the
+  runtime for the attributes of its own kernels on device 0
+  (`cudaFuncGetAttributes`), which fails where no image runs; such a
+  card counts as no card, so `device=auto` takes the cpu with the
+  device story's notice and `device=cuda` refuses before any output
+  exists, both naming the card, its architecture, and the
+  `CUDA_ARCH` to rebuild with. Until then the first launch failed,
+  after the output was open and under `device=auto` too. A7's skip
+  gives the tool's own reason (it said "no cuda device visible"
+  whatever the cause), and the device story's checks hold the
+  refusal and the fallback on such a card. Device 0 is the card
+  asked; on a node whose cards differ in architecture, a further
+  device `ngpu=` takes still answers at its first launch, and the
+  output is then discarded (gabbro-ca/gabbro#175).
 - **A9, the batches** (added 2026-09-17): a `mem=` too small for
   one master's rows cuts the masters into batches of one, each a
   pass over the input, and too small for the product places every

@@ -160,6 +160,11 @@ int gb_tool_hvsr(int argc, char **argv)
         gbcli_free(&a);
         return rc;
     }
+#ifdef GB_WITH_CUDA
+    /* a card counts only when this build runs on it (the outside
+     * review of 2026-12-01) */
+    gbcli_device_probe = hvsr_cuda_probe;
+#endif
     if (gbcli_device_select(&a, &dev) != 0) { rc = 1; goto done; }
 
     p1    = gbcli_str(&a, "h1", NULL);

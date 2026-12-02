@@ -155,6 +155,11 @@ int gb_tool_arraybeam(int argc, char **argv)
         return rc;
     }
 
+#ifdef GB_WITH_CUDA
+    /* a card counts only when this build runs on it (the outside
+     * review of 2026-12-01) */
+    gbcli_device_probe = arraybeam_cuda_probe;
+#endif
     if (gbcli_device_select(&a, &dev) != 0) { rc = 1; goto done; }
 
     memset(&p, 0, sizeof p);
