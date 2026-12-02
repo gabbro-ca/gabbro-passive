@@ -2,7 +2,7 @@
 #
 # Written by Aaron Girard, Center for Wave Phenomena,
 # Colorado School of Mines, September 2026.
-# Updated November 2026.
+# Updated December 2026.
 #
 # Copyright 2026 The gabbro authors
 #
@@ -33,7 +33,7 @@ readme          = "README.md"
 license         = "Apache-2.0"
 requires-python = ">=3.11"
 dependencies    = [
-    "gabbro @ git+https://github.com/gabbro-ca/gabbro.git@e4fd794c5b92c5ddb3f12544089d53dac77a31ef",
+    "gabbro @ git+https://github.com/gabbro-ca/gabbro.git@f0b2beb604e30000bf4def3f131a99afd178e629",
 ]
 
 [project.urls]
