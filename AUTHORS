@@ -1,6 +1,11 @@
-The gabbro authors: the holders of the copyright that every source
-header, NOTICE, and REUSE.toml in this repository state as "The
-gabbro authors". They are the core's (its AUTHORS file; ADR 0067
-there), and this file is kept equal to it.
+The gabbro authors: the people that every source header, NOTICE, and
+REUSE.toml in this repository name as "The gabbro authors". They are
+the core's (its AUTHORS file; ADR 0067 there, addendum of 2026-12-01),
+and this file is kept equal to it. A contributor who is not listed
+here keeps the copyright in what they wrote and licenses it under
+Apache-2.0.
 
 Aaron Girard <aaron.j.girard@gmail.com>
+Jeffrey Shragge
+Ahmed M. Ahmed
+Daniel R. H. O'Connell
