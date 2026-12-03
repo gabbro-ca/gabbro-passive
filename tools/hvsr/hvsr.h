@@ -2,7 +2,7 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
- * Updated October 2026.
+ * Updated December 2026.
  *
  * Copyright 2026 The gabbro authors
  *
@@ -96,6 +96,11 @@ int hvsr_cpu_run(const hvsr_plan *p, const double *tapers, float *out,
                  int32_t *kept, char *msg, size_t msgn);
 
 #ifdef GB_WITH_CUDA
+/* the device probe main.c installs (the outside review of
+ * 2026-12-01): the visible cards, or 0 with the reason when this
+ * build holds no image of the kernels that device 0 runs */
+int hvsr_cuda_probe(const char **reason);
+
 /* the same on the device: the taper products and the transforms are
  * cuFFT's, batched over windows and tapers, receivers in batches that
  * fit the card; the finish is the shared one above */

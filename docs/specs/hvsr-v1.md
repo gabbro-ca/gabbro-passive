@@ -1,6 +1,6 @@
 # Multitaper H/V spectral ratio: spec, v1
 
-Updated 2026-11-30 12:17 MST
+Updated 2026-12-02 10:17 MST
 
 **Status: spec, written 2026-09-16, before any code here**, per the
 spec-before-code rule, with real data holding the veto. Sources:
@@ -247,6 +247,13 @@ float64 accumulation), the tapers held tighter:
   loud without a cuda build or a card, and `--require-cuda` (the
   `agreement` target, ci's gpu job) turns the skip into a failure.
   Without a card the device story's refusals are checked instead.
+  Added 2026-12-02 10:17 MST (gabbro-ca/gabbro#177): a card the build
+  holds no kernel image for counts as no card, asked of the tool's own
+  kernels before any output (`cudaFuncGetAttributes`), so
+  `device=auto` takes the cpu with the notice and `device=cuda`
+  refuses, both naming the card and the `CUDA_ARCH` to rebuild with
+  (the xcorr spec, A7); H5's skip gives the tool's own reason, and the
+  refusal and the fallback are checked on such a card too.
 - **H6, the figure**: a panel of O'Connell and Girard (2026)
   reproduced on the Kilauea data the maintainer supplies, black-box
   in scratch, committed nowhere; real data holds the veto.

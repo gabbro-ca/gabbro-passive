@@ -274,6 +274,47 @@ __global__ void beam_kernel(const double *__restrict__ m, const double *__restri
     }
 }
 
+/* the launcher's probe, src/cli/cuda_probe.cu: the visible cards */
+extern "C" int gb_cuda_probe(const char **reason);
+
+/* the probe main.c installs before it selects the device (the
+ * outside review of 2026-12-01): the cards the launcher's probe
+ * counts, or none when this build holds no image of the kernels
+ * above that device 0 can run, which cudaFuncGetAttributes answers
+ * before any output exists. device=auto then takes the cpu with
+ * the core's notice, and device=cuda refuses; both name the card
+ * and the architecture the build lacks. */
+extern "C" int arraybeam_cuda_probe(const char **reason)
+{
+    static char        why[400];
+    const void        *fn[] = { (const void *)band_kernel,
+                                (const void *)csdm_kernel,
+                                (const void *)norm_kernel,
+                                (const void *)reduce_kernel,
+                                (const void *)beam_kernel };
+    cudaFuncAttributes at;
+    cudaDeviceProp     dp;
+    cudaError_t        err;
+    int                n = gb_cuda_probe(reason), k;
+
+    if (n < 1) return 0;
+    err = cudaSetDevice(0);
+    for (k = 0; err == cudaSuccess && k < (int)(sizeof fn / sizeof *fn); k++)
+        err = cudaFuncGetAttributes(&at, fn[k]);
+    if (err == cudaSuccess) return n;
+    (void)cudaGetLastError();
+    if ((err == cudaErrorNoKernelImageForDevice ||
+         err == cudaErrorInvalidDeviceFunction) &&
+        cudaGetDeviceProperties(&dp, 0) == cudaSuccess)
+        snprintf(why, sizeof why, "cuda device 0, a %s, is sm_%d%d and this "
+                 "build holds no kernel image for it; rebuild with %d%d in "
+                 "CUDA_ARCH", dp.name, dp.major, dp.minor, dp.major, dp.minor);
+    else
+        snprintf(why, sizeof why, "%s", cudaGetErrorString(err));
+    *reason = why;
+    return 0;
+}
+
 extern "C" int arraybeam_cuda_run(const arraybeam_plan *p, float *panel, float *peaks,
                                   float *srcmap, int64_t *nzero, int64_t *nzmap,
                                   int64_t *nfact, char *msg, size_t msgn)

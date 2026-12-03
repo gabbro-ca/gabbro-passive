@@ -2,7 +2,7 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
- * Updated November 2026.
+ * Updated December 2026.
  *
  * Copyright 2026 The gabbro authors
  *
@@ -297,6 +297,11 @@ int gb_tool_xcorr(int argc, char **argv)
         gbcli_free(&a);
         return rc;
     }
+#ifdef GB_WITH_CUDA
+    /* a card counts only when this build runs on it (the outside
+     * review of 2026-12-01) */
+    gbcli_device_probe = xcorr_cuda_probe;
+#endif
     if (gbcli_device_select(&a, &dev) != 0) {
         gbcli_free(&a);
         return 1;
@@ -860,6 +865,7 @@ done:
     for (c = 0; c < 4; c++) gb_close(in[c], &e);
     gb_close(rf, &e);
     gb_close(mf, &e);
+    if (rc != 0) { gb_discard(out); gb_discard(rout); }
     gb_close(rout, &e);
     if (gb_close(out, &e) != 0 && rc == 0) rc = gbcli_fail("xcorr", &e);
     gbcli_free(&a);

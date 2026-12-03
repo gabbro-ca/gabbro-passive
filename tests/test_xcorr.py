@@ -3,7 +3,7 @@
 #
 # Written by Aaron Girard, Center for Wave Phenomena,
 # Colorado School of Mines, September 2026.
-# Updated November 2026.
+# Updated December 2026.
 #
 # Copyright 2026 The gabbro authors
 #
@@ -23,6 +23,14 @@ agreement gate: it runs when the build carries the cuda backend and
 a card is visible, and says out loud when it skips, so the suite
 passes on a cpu-only machine. A8 (the published figure) is a
 maintainer-run check on real data and never sits in ci.
+
+a run that fails after its output exists leaves none behind
+(gabbro-ca/gabbro#175), the checks after A11.
+
+a card the build holds no kernel image for (gabbro-ca/gabbro#177):
+device=cuda refuses it before any output and device=auto takes the
+cpu with its notice, with the device story's checks; whenever A7
+skips, it gives the tool's own reason.
 
 every anchor but A7 runs the tool with device=cpu explicitly, so a
 cuda build on a card machine still measures the reference path.
@@ -207,11 +215,14 @@ class harness:
         self.rsf = rsf
         self.n   = 0
         ## what this build and this machine can do: cuda_built from
-        ## --describe, the cards from device=cuda runs on a speck.
+        ## --describe, the cards from device=cuda runs on a speck, and
+        ## when no card runs it, the tool's own words for why (a card
+        ## the build holds no kernel image for is not "no card").
         d = subprocess.run([self.bin, '--describe'], capture_output=True,
                            env=self.env, cwd=self.work)
         self.cuda_built = json.loads(d.stdout)['device']['cuda_built']
         self.ncard      = 0
+        self.why        = 'not a cuda build'
         if self.cuda_built:
             speck = np.ones((1, 1, 2), dtype=np.complex64)
             path  = self.write('speck.rsf', speck)
@@ -220,6 +231,10 @@ class harness:
                               f'ngpu={n}'], expect_fail=True)
                 if r.returncode == 0:
                     self.ncard = n
+                elif n == 1:
+                    err      = r.stderr.decode().strip().splitlines()
+                    self.why = err[-1] if err else \
+                        f'device=cuda exited {r.returncode}'
 
     def write(self, name, arr, d1=1.0, o1=0.0, keys=None):
         '''arr in numpy order (..., nfreq): axes reversed into rsf.'''
@@ -297,11 +312,12 @@ def main():
 
     work = Path(tempfile.mkdtemp(prefix='gb-xcorr-'))
     try:
-        rc = body(harness(args.build, args.core, work))
+        h  = harness(args.build, args.core, work)
+        rc = body(h)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if args.require_cuda and 'A7' in skips:
-        print('xcorr anchors: --require-cuda but A7 skipped')
+        print(f'xcorr anchors: --require-cuda but A7 skipped: {h.why}')
         return 1
     return rc
 
@@ -826,6 +842,9 @@ def body(h):
     ## ---- A11: zero power -----------------------------------------
     a11_zero_power(h, rng, df, ntime)
 
+    ## ---- a failed run leaves no output ----------------------------
+    discards(h, rng, df, ntime)
+
     ## ---- refusals and the device story ----------------------------
     p = h.write('ref.rsf', X[0], d1=df)
     r = h.run([p, f'out={h.out()}', 'rotate=y'], expect_fail=True)
@@ -868,21 +887,50 @@ def body(h):
             r = h.run([p, f'out={h.out(tag="devc")}', 'device=auto'])
             check('device=auto takes the card silently',
                   b'device=' not in r.stderr, r.stderr.decode())
+        elif 'kernel image' in h.why:
+            no_image(h, p)
     r = h.run([p, f'out={h.out(tag="devq")}', 'device=cpu'])
     check('device=cpu is silent', b'device=' not in r.stderr,
           r.stderr.decode())
 
     ## ---- A7: cpu/gpu agreement ------------------------------------
-    if not h.cuda_built:
-        skip('A7', 'not a cuda build')
-    elif not h.ncard:
-        skip('A7', 'no cuda device visible')
+    if not h.ncard:
+        skip('A7', h.why)
     else:
         agreement(h, rng, ntime, df, rpath)
 
     print(f'xcorr anchors: {checks} checks, {len(fails)} failed'
           + (f', skipped {" ".join(skips)}' if skips else ''))
     return 1 if fails else 0
+
+
+def no_image(h, p):
+    '''a card is visible but this build holds no kernel image it runs
+    (gabbro-ca/gabbro#177, a build for newer cards alone): device=cuda
+    refuses before any output exists, saying why, and device=auto takes
+    the cpu with one notice naming the cause and writes what device=cpu
+    writes.'''
+    def gone(name):
+        return not (h.work / name).exists() and \
+               not list((h.work / 'datapath').rglob(name + '@'))
+
+    o = h.out()
+    r = h.run([p, f'out={o}', 'device=cuda'], expect_fail=True)
+    check('device=cuda refuses a card the build has no kernel image for, '
+          'before any output',
+          r.returncode != 0 and b'device=cuda but' in r.stderr and
+          b'kernel image' in r.stderr and gone(o), r.stderr.decode())
+    oa, oc = h.out(tag='img_auto'), h.out(tag='img_cpu')
+    r = h.run([p, f'out={oa}', 'device=auto'], expect_fail=True)
+    h.run([p, f'out={oc}', 'device=cpu'])
+    err = r.stderr.decode()
+    check('device=auto takes the cpu on a card the build has no kernel '
+          'image for, and says so once',
+          r.returncode == 0 and err.count('device=cpu (') == 1 and
+          'kernel image' in err, err)
+    if r.returncode == 0:
+        check('device=auto on that card writes what device=cpu writes',
+              np.array_equal(h.read(oa), h.read(oc)))
 
 
 def a11_zero_power(h, rng, df, ntime):
@@ -1005,11 +1053,51 @@ def a11_zero_power(h, rng, df, ntime):
              reference_time(want, ntime, (ntime - 1) // 2))
 
 
+def discards(h, rng, df, ntime):
+    '''a run that fails after its output exists leaves none behind
+    (gabbro-ca/gabbro#175): rmsout= cannot be created once the stack is
+    written, with the product held in memory and with it placed in the
+    output by seek, and a piped input ends before the stack does.
+    neither the header nor its binary under GB_DATAPATH is left; a run
+    that succeeds still writes the stack and the curve.'''
+    def gone(name):
+        return not (h.work / name).exists() and \
+               not list((h.work / 'datapath').rglob(name + '@'))
+
+    X   = fixture(rng, 1, nwin=6, nr=3, ntime=ntime)
+    p   = h.write('dis.rsf', X[0], d1=df, keys={'fft1_n': ntime})
+    bad = str(h.work / 'absent' / 'rms.rsf')
+    for argv, tag in (([], 'held in memory'),
+                      (['mem=1e-7'], 'placed by seek')):
+        o = h.out()
+        r = h.run([p, f'out={o}', 'rms=y', f'rmsout={bad}'] + argv,
+                  expect_fail=True)
+        check(f'a failed rmsout= leaves no output, the product {tag}',
+              r.returncode != 0 and b'absent' in r.stderr and
+              (b'batches' in r.stderr) == bool(argv) and gone(o),
+              f'rc {r.returncode}: {r.stderr.decode()}')
+    pk = open(p, 'rb').read()
+    o  = h.out()
+    r  = subprocess.run([h.bin, '-', f'out={o}', 'device=cpu'],
+                        input=pk[:-16], capture_output=True, env=h.env,
+                        cwd=h.work)
+    check('an input that ends early leaves no output',
+          r.returncode != 0 and b'ended early' in r.stderr and gone(o),
+          f'rc {r.returncode}: {r.stderr.decode()}')
+    o = h.out()
+    h.run([p, f'out={o}', 'rms=y', 'rmsout=dis_rms.rsf'])
+    close('a run that succeeds still writes the stack', h.read(o),
+          reference(X))
+    close('a run that succeeds still writes the curve',
+          h.read('dis_rms.rsf'), reference_rms(X))
+
+
 def agreement(h, rng, ntime, df, rpath):
     '''A7: the cuda backend against the cpu backend over A1's grid,
     domain=time on every cell, the decon case named, masters=, the
-    zero-power cell and its float32 subnormal twin, and the RMS curve,
-    then ngpu=1 against ngpu=2 (spec sect. 6). the
+    zero-power cell and its float32 subnormal twin, a weak input of
+    amplitude 1e-12 (gabbro-ca/gabbro#178), and the RMS curve, then
+    ngpu=1 against ngpu=2 (spec sect. 6). the
     window counts straddle the backend's batch so the double buffer
     turns over.'''
     def both(argv, tag, extra=()):
@@ -1101,6 +1189,38 @@ def agreement(h, rng, ntime, df, rpath):
               f'{np.count_nonzero(~np.isfinite(g))} non-finite')
         if np.all(np.isfinite(g)):
             agree(f'A7 subnormal {norm} time', g, c)
+
+    ## a weak input (gabbro-ca/gabbro#178): spectra of amplitude 1e-12,
+    ## the scale of displacement in metres, so the mean master power P
+    ## is about 1e-24 and P_i P_j about 1e-48, below float32's least
+    ## subnormal, where the host forms eps sqrt(P_i P_j) in double. the
+    ## premises first: that product vanishes in float32, and at eps=0.1
+    ## the water level moves the whitened stack far past the gate's
+    ## tolerance, so a device that loses it fails. decon's water level,
+    ## eps P, stays in float32's range here, and its cells are the
+    ## control: they pass with or without the fix.
+    Xw = [x * np.float32(1e-12) for x in
+          fixture(np.random.default_rng(178), 3, nwin=20, ntime=ntime)]
+    pw = [h.write(f'a7w{c}.rsf', Xw[c], d1=df, keys={'fft1_n': ntime})
+          for c in range(3)]
+    P  = [np.float32(np.mean(np.abs(x.astype(np.complex128)) ** 2,
+                             axis=(0, 1))) for x in Xw]
+    with np.errstate(under='ignore'):
+        lost = all(np.all(P[i] * P[j] == 0) for i in range(3) for j in range(3))
+    check('A7 weak: the product of two reference powers vanishes in float32',
+          lost, f'{[float(p.max()) for p in P]}')
+    held  = reference(Xw, norm='whiten', eps=0.1)
+    moved = np.max(np.abs(held - reference(Xw, norm='whiten', eps=1e-30))) \
+        / np.max(np.abs(held))
+    check('A7 weak: the water level moves the whitened stack past the gate',
+          moved > 100 * AGREE, f'{moved:g}')
+    for argv, tag in (([], ''), (['rotate=y', f'recs={rpath}'], ' rotated')):
+        for norm in ('whiten', 'decon'):
+            for extra in ([], ['domain=time']):
+                name = f'A7 weak 1e-12 {norm}{tag}{" time" if extra else ""}'
+                g, c = both(pw + [f'norm={norm}', 'eps=0.1'] + argv,
+                            f'a7w{norm}{len(argv)}{len(extra)}', extra)
+                agree(name, g, c)
 
     ## the RMS curve, reduced per device and summed on the host.
     X  = fixture(rng, 1, nwin=48, nr=3, ntime=ntime)

@@ -115,6 +115,18 @@ jobs:
           build-venv/bin/python -m pip install --quiet --disable-pip-version-check 'reuse[charset-normalizer]==6.2.0'
           echo "$PWD/build-venv/bin" >> "$GITHUB_PATH"
 
+      ## the pin against the core's latest release (ADR 0014, the
+      ## ruling of gabbro-ca/gabbro#189): behind is a warning and the
+      ## job stays green. a core pinned before the check existed has
+      ## no script for it, and the step says so.
+      - name: the core pin against the core's latest release
+        run: |
+          if [ -f build-core/scripts/check_pin.py ]; then
+            python3 build-core/scripts/check_pin.py --root .
+          else
+            echo "the core at this pin has no scripts/check_pin.py; nothing to check"
+          fi
+
       ## eight of the core's gates (ADR 0014: a sibling cannot run
       ## stale gates): seven through the core script's --root (c03),
       ## and the licence gate on this tree's pyproject.toml; then reuse

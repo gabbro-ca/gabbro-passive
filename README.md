@@ -1,6 +1,6 @@
 # gabbro-passive
 
-Updated 2026-10-15 11:20 MDT
+Updated 2026-12-02 10:17 MST
 
 The device-capable tools of gabbro's passive-seismic suite: the
 sibling package that holds what needs a card, with a cpu backend as
@@ -54,7 +54,13 @@ every manual's examples (building the core's own tools first),
 `make agreement CORE=...` the cuda build and the cpu/gpu agreement
 gate. The cuda build (`make GB_WITH_CUDA=1 CORE=...`, into
 `build-cuda/`) needs g++ (or another C++ compiler) beside nvcc,
-for nvcc's host side. The Makefile's header lists every target.
+for nvcc's host side. It holds a cubin for each architecture in
+`CUDA_ARCH` (default `70 75 80`: the V100, the development card,
+the A100) and the PTX of the highest (`CUDA_PTX`), which the driver
+compiles at load for a newer card such as the H100. `NVCCFLAGS=`
+adds to nvcc's flags, and `CUDA_LIBDIR=` names the runtime's library
+directory when it is not `$CUDA_HOME/lib64` (a conda or pixi
+toolkit has `lib`). The Makefile's header lists every target.
 Once the repository is public, `scripts/gpu_nightly.sh` runs the
 agreement gate each night on the maintainer's machine with a card
 and posts the result on main as the commit status "gpu agreement";
@@ -84,7 +90,10 @@ over git, until the core publishes a wheel.
   `docs/design/gpu-device-story.md`): every device-capable tool has
   a cpu backend as its reference, `device=auto` falls back with one
   stderr notice, a silent fallback is a bug, and the cpu/gpu
-  agreement gate runs wherever a card exists.
+  agreement gate runs wherever a card exists. A card the build holds
+  no kernel image for counts as no card: `device=auto` falls back
+  naming it and the `CUDA_ARCH` to rebuild with, and `device=cuda`
+  refuses before any output.
 
 ## Clean room
 

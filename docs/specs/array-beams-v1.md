@@ -1,6 +1,6 @@
 # Array beams from the cross-spectral matrix: spec, v1
 
-Updated 2026-11-30 23:47 MST
+Updated 2026-12-02 10:17 MST
 
 **Status: spec, written 2026-10-15 00:40 MDT, before any code
 here**, per the spec-before-code rule, with real data holding the
@@ -214,6 +214,13 @@ sdx=` and `sny= soy= sdy=`), windows on axis 3; written only when
 the source grid is given, and then `vel=` (m/s, constant) or
 `vels=` (float, $n_1 = 2$: $f$ in Hz then $c$ in m/s, $n_2$ points,
 interpolated linearly in $f$ and held flat outside) must be given.
+The window axis of all three is the input's axis 3, its `o3` and
+`d3` and, when it has them, its label and unit (the label is
+`Window` when it has none); under `stack=y` the one sample starts at
+the input's `o3` and its `d3` is the input's `d3` times its `n3`,
+the span the stack covers (amended 2026-12-01 14:25 MST, core issue
+gabbro-ca/gabbro#176: until then every output carried `o3=0`,
+`d3=1` and the label `Window`, whatever the input held).
 The header carries `arraybeam_est`, `arraybeam_whiten`,
 `arraybeam_dmax` and `arraybeam_peak` (the row's order).
 
@@ -273,6 +280,13 @@ delayed in the frequency domain, so the delays are exact.
   source map; panels, peaks and maps to 1e-4 of their largest value,
   the house gate. Skipped out loud without a card; `make agreement`
   makes the skip a failure.
+  Added 2026-12-02 10:17 MST (gabbro-ca/gabbro#177): a card the build
+  holds no kernel image for counts as no card, asked of the tool's own
+  kernels before any output (`cudaFuncGetAttributes`), so
+  `device=auto` takes the cpu with the notice and `device=cuda`
+  refuses, both naming the card and the `CUDA_ARCH` to rebuild with
+  (the xcorr spec, A7); B8's skip gives the tool's own reason, and the
+  refusal and the fallback are checked on such a card too.
 - **Refusals**: `recs=` and `pmax=` missing, `np=` even, `radius=`
   with `knear=`, `est=capon` with `dmax=`, a source grid without a
   velocity, `refs=` of the wrong shape.

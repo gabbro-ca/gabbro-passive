@@ -3,6 +3,7 @@
 #
 # Written by Aaron Girard, Center for Wave Phenomena,
 # Colorado School of Mines, October 2026.
+# Updated December 2026.
 #
 # Copyright 2026 The gabbro authors
 #
@@ -19,9 +20,14 @@ map). The plane waves and point sources are delayed in the frequency
 domain, so the delays are exact. B1 also runs the core's gbbeamsteer
 when one is built beside the tests, and skips out loud otherwise.
 B8 is the cpu/gpu agreement gate, run when the build carries the
-cuda backend and a card is visible, skipped out loud otherwise
-(--require-cuda makes the skip a failure, the agreement target's
-setting). Every anchor but B8 runs the tool with device=cpu.
+cuda backend and a card is visible, skipped out loud otherwise with
+the tool's own reason, a card the build holds no kernel image for
+named as such (gabbro-ca/gabbro#177; --require-cuda makes the skip a
+failure, the agreement target's setting). Every anchor but B8 runs
+the tool with device=cpu. A run
+that fails after its output exists leaves none behind
+(gabbro-ca/gabbro#175), and the window axis of every output is the
+input's (gabbro-ca/gabbro#176).
 
     tests/test_arraybeam.py --build build --core <core checkout>
 '''
@@ -75,11 +81,14 @@ class harness:
                 self.beamsteer = str(c)
                 break
         ## what this build and this machine can do: cuda_built from
-        ## --describe, the card from a device=cuda run on a speck
+        ## --describe, the card from a device=cuda run on a speck, and
+        ## when it fails, the tool's own words for why (a card the
+        ## build holds no kernel image for is not "no card")
         d = subprocess.run([self.bin, '--describe'], capture_output=True,
                            env=self.env, cwd=self.work)
         self.cuda_built = json.loads(d.stdout)['device']['cuda_built']
         self.card = False
+        self.why  = 'not a cuda build'
         if self.cuda_built:
             xy = np.array([[0.0, 0.0], [100.0, 0.0], [0.0, 100.0]])
             rp = self.xy('speck_recs.rsf', xy)
@@ -87,13 +96,20 @@ class harness:
             r = self.run([dp, f'recs={rp}', 'pmax=1e-3', 'np=3', 'out=speck_out.rsf',
                           'device=cuda'], expect_fail=True)
             self.card = r.returncode == 0
+            err       = r.stderr.decode().strip().splitlines()
+            if not self.card:
+                self.why = err[-1] if err else \
+                    f'device=cuda exited {r.returncode}'
 
-    def write(self, name, arr, d1=1.0):
-        '''arr in numpy order, the last axis the fast one.'''
+    def write(self, name, arr, d1=1.0, ax3=None):
+        '''arr in numpy order, the last axis the fast one; ax3 is what
+        follows n on axis 3: d, o and, when given, label and unit.'''
         path = self.work / name
         arr  = np.asarray(arr)
         axes = [(arr.shape[-1], d1, 0.0)] + \
                [(n, 1.0, 0.0) for n in arr.shape[-2::-1]]
+        if ax3 is not None:
+            axes[2] = (axes[2][0],) + tuple(ax3)
         with self.rsf.create(path, axes, dtype='float32', pack=True) as g:
             g[:] = arr.astype('=f4')
         return str(path)
@@ -678,28 +694,37 @@ def b8_agreement(h):
     shapes (whitened and not, stacked and per window, bartlett and
     capon, local beams, a source map): every output to 1e-4.'''
     if not (h.cuda_built and h.card):
-        why = 'not a cuda build' if not h.cuda_built else 'no card visible'
-        print(f'B8: skipped, {why}', file=sys.stderr)
+        print(f'B8: skipped, {h.why}', file=sys.stderr)
         skips.append('B8')
         ## the device story's refusals still hold on this machine
         rng = np.random.default_rng(10)
         xy  = irregular(rng, 6, 1000.0)
         rec = h.xy('b8_recs.rsf', xy)
         din = h.write('b8_in.rsf', rng.standard_normal((2, 6, 64)), 0.01)
-        r = h.run([din, f'recs={rec}', 'pmax=1e-3', 'np=5', f'out={h.out()}', 'device=cuda'],
+        o   = h.out()
+        r = h.run([din, f'recs={rec}', 'pmax=1e-3', 'np=5', f'out={o}', 'device=cuda'],
                   expect_fail=True)
-        ## the probe says "no cuda device found" with no card, and the
-        ## runtime's own words on a node whose driver is too old for it
+        ## the probe says "no cuda device found" with no card, the
+        ## runtime's own words on a node whose driver is too old for it,
+        ## and names the kernel image on a card the build cannot run on
+        ## (gabbro-ca/gabbro#177); each is a refusal before any output
         want = ([b'not a cuda build'] if not h.cuda_built
-                else [b'no cuda device found', b'driver version'])
-        check('device=cuda refuses and says why',
-              r.returncode != 0 and any(w in r.stderr for w in want),
-              r.stderr.decode()[-120:])
-        r = h.run([din, f'recs={rec}', 'pmax=1e-3', 'np=5', f'out={h.out()}', 'device=auto'],
+                else [b'no cuda device found', b'driver version',
+                      b'kernel image'])
+        check('device=cuda refuses before any output and says why',
+              r.returncode != 0 and b'device=cuda but' in r.stderr and
+              any(w in r.stderr for w in want) and not (h.work / o).exists(),
+              r.stderr.decode()[-200:])
+        oa, oc = h.out(), h.out()
+        r = h.run([din, f'recs={rec}', 'pmax=1e-3', 'np=5', f'out={oa}', 'device=auto'],
                   expect_fail=True)
         check('device=auto falls back to the cpu and says so once',
               r.returncode == 0 and r.stderr.decode().count('device=cpu') == 1,
-              r.stderr.decode()[-120:])
+              r.stderr.decode()[-200:])
+        if r.returncode == 0:
+            h.run([din, f'recs={rec}', 'pmax=1e-3', 'np=5', f'out={oc}', 'device=cpu'])
+            check('device=auto, fallen back, writes what device=cpu writes',
+                  np.array_equal(h.read(oa), h.read(oc)))
         return
     rng  = np.random.default_rng(11)
     n1, d1, n2, nw = 256, 0.01, 24, 8
@@ -768,6 +793,92 @@ def refusals(h):
               r.returncode != 0 and want in r.stderr, r.stderr.decode())
 
 
+def discards(h):
+    '''a run that fails after its output exists leaves none behind
+    (gabbro-ca/gabbro#175): peakout= cannot be created once the panels
+    are written, then srcout= once peakout= is written too. neither a
+    header nor its binary under GB_DATAPATH is left; a run that
+    succeeds still writes all three.'''
+    def gone(name):
+        return not (h.work / name).exists() and \
+               not list((h.work / 'datapath').rglob(name + '@'))
+
+    rng  = np.random.default_rng(14)
+    xy   = irregular(rng, 6, 1000.0)
+    rec  = h.xy('dc_recs.rsf', xy)
+    data = rng.standard_normal((2, 6, 64))
+    din  = h.write('dc_in.rsf', data, 0.01)
+    bad  = str(h.work / 'absent' / 'side.rsf')
+    base = [din, f'recs={rec}', 'pmax=2e-3', 'np=5', 'fmin=2', 'fmax=10']
+    grid = ['snx=3', 'sny=3', 'sox=-100', 'soy=-100', 'sdx=100', 'sdy=100',
+            'vel=800']
+    o = h.out()
+    r = h.run(base + [f'out={o}', f'peakout={bad}'], expect_fail=True)
+    check('a failed peakout= leaves no output',
+          r.returncode != 0 and b'absent' in r.stderr and gone(o),
+          f'rc {r.returncode}: {r.stderr.decode()}')
+    o, pk = h.out(), h.out('pk')
+    r = h.run(base + grid + [f'out={o}', f'peakout={pk}', f'srcout={bad}'],
+              expect_fail=True)
+    check('a failed srcout= leaves no output and no peakout=',
+          r.returncode != 0 and b'absent' in r.stderr and gone(o) and
+          gone(pk), f'rc {r.returncode}: {r.stderr.decode()}')
+    o, pk, so = h.out(), h.out('pk'), h.out('src')
+    h.run(base + grid + [f'out={o}', f'peakout={pk}', f'srcout={so}'])
+    ref, rpk, _ = reference(data, xy, 0.01, 2e-3, 5, 2.0, 10.0)
+    check('a run that succeeds still writes its three outputs',
+          np.allclose(h.read(o), ref, atol=TOL) and
+          np.allclose(h.read(pk), rpk, atol=1e-4) and
+          h.read(so).shape == (2, 3, 3),
+          f'max diff {np.abs(h.read(o) - ref).max()}')
+
+
+def window_axis(h):
+    '''the window axis of every output is the input's
+    (gabbro-ca/gabbro#176): its o3 and d3, and its label and unit when
+    it has them, on the panels, the peaks and the source map alike.
+    the label is Window where the input has none or a blank one, and a
+    blank unit is none. under stack=y the one sample starts at the
+    input's o3 and its d3 is the input's d3 times its n3, the product
+    free of its rounding. an input with no axis 3 keeps d3=1 and
+    o3=0.'''
+    rng  = np.random.default_rng(15)
+    xy   = irregular(rng, 6, 1000.0)
+    rec  = h.xy('wa_recs.rsf', xy)
+    data = rng.standard_normal((3, 6, 64))
+    base = [f'recs={rec}', 'pmax=2e-3', 'np=5', 'fmin=2', 'fmax=10',
+            'snx=3', 'sny=3', 'sox=-100', 'soy=-100', 'sdx=100', 'sdy=100',
+            'vel=800']
+    ## the input's axis 3 after n, then per window and under stack=y
+    ## the d, o, label and unit every output must carry
+    cases = [
+        ('o3 and d3',          (3600.0, 7200.0),
+         (3600.0, 7200.0, 'Window', None), (10800.0, 7200.0, 'Window', None)),
+        ('a label and a unit', (3600.0, 7200.0, 'Time', 's'),
+         (3600.0, 7200.0, 'Time', 's'),    (10800.0, 7200.0, 'Time', 's')),
+        ('a fractional d3',    (0.1, -0.25, 'Time', 'h'),
+         (0.1, -0.25, 'Time', 'h'),        (0.3, -0.25, 'Time', 'h')),
+        ('a blank label and unit', (3600.0, 7200.0, '', ''),
+         (3600.0, 7200.0, 'Window', None), (10800.0, 7200.0, 'Window', None)),
+        ('no axis 3',          None,
+         (1.0, 0.0, 'Window', None),       (1.0, 0.0, 'Window', None)),
+    ]
+    for i, (tag, ax3, per, stk) in enumerate(cases):
+        din = h.write(f'wa_in{i}.rsf', data if ax3 else data[0], 0.01, ax3=ax3)
+        for stack, want in (('n', per), ('y', stk)):
+            o, pk, so = h.out(), h.out('pk'), h.out('src')
+            h.run([din] + base + [f'stack={stack}', f'out={o}',
+                                  f'peakout={pk}', f'srcout={so}'])
+            n3  = 1 if stack == 'y' or ax3 is None else len(data)
+            bad = []
+            for what, f in (('panel', o), ('peaks', pk), ('map', so)):
+                ax = h.keys(f).axes[2]
+                if (ax.n, ax.d, ax.o, ax.label, ax.unit) != (n3,) + want:
+                    bad.append(f'{what} {ax}')
+            check(f'window axis, {tag}, stack={stack}', not bad,
+                  '; '.join(bad))
+
+
 def header(h):
     rng  = np.random.default_rng(9)
     xy   = irregular(rng, 6, 1000.0)
@@ -795,6 +906,8 @@ def body(h):
     zero_map(h)
     b8_agreement(h)
     refusals(h)
+    discards(h)
+    window_axis(h)
     header(h)
     print(f'test_arraybeam: {checks} checks, {len(fails)} failed', file=sys.stderr)
     return 1 if fails else 0
@@ -809,11 +922,13 @@ def main():
     args = ap.parse_args()
     work = Path(tempfile.mkdtemp(prefix='gb-arraybeam-'))
     try:
-        rc = body(harness(args.build, args.core, work))
+        h  = harness(args.build, args.core, work)
+        rc = body(h)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if args.require_cuda and 'B8' in skips:
-        print('arraybeam anchors: --require-cuda but B8 skipped', file=sys.stderr)
+        print(f'arraybeam anchors: --require-cuda but B8 skipped: {h.why}',
+              file=sys.stderr)
         return 1
     return rc
 

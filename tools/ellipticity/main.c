@@ -2,7 +2,7 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
- * Updated October 2026.
+ * Updated December 2026.
  *
  * Copyright 2026 The gabbro authors
  *
@@ -425,6 +425,7 @@ done:
     free(hc);
     if (plan) destroy_rfft_plan(plan);
     gb_close(in, &e);
+    if (rc != 0) gb_discard(out);
     if (gb_close(out, &e) != 0 && rc == 0)
         rc = gbcli_fail("ellipticity", &e);
     gbcli_free(&a);

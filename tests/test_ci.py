@@ -3,7 +3,7 @@
 #
 # Written by Aaron Girard, Center for Wave Phenomena,
 # Colorado School of Mines, September 2026.
-# Updated October 2026.
+# Updated December 2026.
 #
 # Copyright 2026 The gabbro authors
 #
@@ -47,6 +47,14 @@ behind).
 L1, the tree the gates read: no file carries its licence header twice
 (the Makefile did, once in the ## lines the core's header gate expects
 of it and once in # lines).
+
+K1 to K3, the cuda build line the agreement job and gpu_nightly.sh
+build with (gabbro-ca/gabbro#177), read from make -n so no nvcc is
+needed: beside a cubin for each of CUDA_ARCH, the build carries PTX
+for the highest of them by number, which a newer card compiles at
+load; NVCCFLAGS= on the command line adds to the Makefile's flags,
+-O2 and the gencode set kept; and the link takes the cuda library
+directory from CUDA_LIBDIR, $(CUDA_HOME)/lib64 when it is not named.
 
 stdlib only: the workflows are read by their layout, not by a yaml
 parser the runners may not carry.
@@ -386,6 +394,55 @@ def pin_mechanism(root, work):
           p.returncode != 0 and 'pin-y' in p.stderr, p.stdout + p.stderr)
 
 
+def cuda_line(root, core, work):
+    '''K1 to K3: the nvcc and link lines of a cuda build, as make -n
+    prints them against a scratch build directory.'''
+    if not (core / 'meta/project.toml').is_file():
+        skip('K1 to K3', f'{core} is not a core checkout')
+        return
+    env = {k: v for k, v in os.environ.items()
+           if k not in ('MAKEFLAGS', 'MFLAGS', 'MAKELEVEL', 'MAKEOVERRIDES')}
+    ncu = len(list(root.glob('tools/*/*.cu'))) + 1     # and the probe
+
+    def plan(*argv):
+        p = subprocess.run(['make', '-n', '-C', str(root), 'all',
+                            f'CORE={core}', 'GB_WITH_CUDA=1', 'NVCC=nvcc',
+                            'CUDA_HOME=/opt/cuda', f'BUILD={work / "kb"}']
+                           + list(argv), capture_output=True, text=True,
+                           env=env)
+        out  = p.stdout.replace('\\\n', ' ')
+        nv   = [ln for ln in out.splitlines() if ln.startswith('nvcc ')]
+        link = [ln for ln in out.splitlines() if ' -lcudart' in ln]
+        return p, nv, link
+
+    def gen(a, code):
+        return f'-gencode arch=compute_{a},code={code}'
+
+    for arch, ptx in (('70 75 80', '80'), ('90 70 100', '100')):
+        p, nv, _ = plan(f'CUDA_ARCH={arch}')
+        want = [gen(a, f'sm_{a}') for a in arch.split()] + \
+               [gen(ptx, f'compute_{ptx}')]
+        check(f'K1 CUDA_ARCH={arch}: a cubin each and PTX for {ptx}',
+              p.returncode == 0 and len(nv) == ncu and
+              all(all(w in ln for w in want) for ln in nv) and
+              all(ln.count('code=compute_') == 1 for ln in nv),
+              p.stderr + (nv[0] if nv else 'no nvcc line'))
+    p, nv, _ = plan('NVCCFLAGS=-lineinfo')
+    want = ['-O2', '-lineinfo', gen('70', 'sm_70'), gen('80', 'compute_80')]
+    check('K2 NVCCFLAGS= on the command line adds to the flags',
+          p.returncode == 0 and len(nv) == ncu and
+          all(all(w in ln for w in want) for ln in nv),
+          p.stderr + (nv[0] if nv else 'no nvcc line'))
+    for argv, lib in (((), '/opt/cuda/lib64'),
+                      (('CUDA_LIBDIR=/opt/env/lib',), '/opt/env/lib')):
+        p, _, link = plan(*argv)
+        check(f'K3 the link takes {lib}',
+              p.returncode == 0 and len(link) == 1 and
+              f'-L{lib} -Wl,-rpath,{lib} ' in link[0] and
+              (lib.endswith('lib64') or 'lib64' not in link[0]),
+              p.stderr + (link[0] if link else 'no link line'))
+
+
 def pin_resolves(core, tag, sha):
     '''P4: the pin's tag resolves to its sha in the core checkout.'''
     if tag is None:
@@ -417,6 +474,7 @@ def main():
     try:
         pin_mechanism(root, work)
         dco_job(root, work, Path(args.core))
+        cuda_line(root, Path(args.core).resolve(), work)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     pin_resolves(Path(args.core), tag, sha)
