@@ -1,6 +1,6 @@
 # Provenance log, gabbro-passive
 
-Updated 2026-10-20 13:32 MDT
+Updated 2026-12-03 14:58 MST
 
 Running record of every external source consulted, per module, for
 this repository. Updated in the same PR as the code that consulted
@@ -336,6 +336,42 @@ confirms them or adds what the record does not show.
 - copied?:   no. original work; the complex cholesky and the
              bin-recurrence of the steering phasors are textbook
              forms written out here.
+
+### examples/kilauea_beams/, docs/design/kilauea-arraybeam-inputs.md (the prototype read for the example; entered 2026-12-03 14:58 MST)
+- source:    the maintainer's own prototype of the Kilauea 2023 array
+             beams, `REV2/c25_srcmovie/` of his repository
+             github.com/aaronjgirard/Kilauea_ambient (on his machine,
+             mirrored on the cluster): its two compute scripts, their
+             par files, the sbatch files, the renderers and `LOG.md`,
+             read in full, as the opening paragraph of
+             docs/design/kilauea-arraybeam-inputs.md records. The
+             scripts carry no licence of their own on record. They
+             are the maintainer's unpublished work, and he licenses
+             what this repository took from them under Apache-2.0
+             (the core's ADR 0067, and the addendum of 2026-12-03 to
+             the core's docs/design/maintainer-attestation.md). The
+             node coordinates that note compares (`coords.rsf`, sect.
+             3) are data of the survey, not code, and are not carried.
+- consulted: 2026-10-15
+- by:        aaronjgirard, through an agentic session
+- what:      what the note's sect. 1 to 8 write down, and nothing
+             else: which of the two scripts makes which panel; the
+             layout of the cube and the hours of a frame; the
+             receiver table and its frame; the hourly quality mask
+             and the rule for a live station; the segments, their
+             hop and taper, and the cross-spectral matrix the
+             prototype forms from them; the phase-velocity table;
+             and the frames the prototype wrote, which stage 4 of
+             the note compares with gbarraybeam's.
+- copied?:   no. The example's four files (flow.py, steps.py,
+             make_synthetic.py, check.py) are written for
+             gbarraybeam against docs/specs/array-beams-v1.md and
+             carry `Provenance: original work.`; flow.py names the
+             note's sect. 2 and 10 for the frame and segment layout.
+             No file of the prototype is in this repository.
+             (Entered on the outside review of 2026-12-01,
+             gabbro-ca/gabbro#181, which found the reading recorded
+             in the note and not here.)
 
 ## The outside review of 2026-10-15
 
