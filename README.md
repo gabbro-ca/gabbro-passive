@@ -1,6 +1,6 @@
 # gabbro-passive
 
-Updated 2026-12-02 10:17 MST
+Updated 2026-12-03 20:46 MST
 
 The device-capable tools of gabbro's passive-seismic suite: the
 sibling package that holds what needs a card, with a cpu backend as
@@ -24,7 +24,7 @@ under [`docs/tools/`](docs/tools/index.md) and a spec under
   `docs/specs/array-beams-v1.md`; the core's ADR 0068 on why
   it is a sibling of `gbbeamsteer` rather than a change to it).
 
-Three reproducible flows under [`examples/`](examples/README.md)
+Five reproducible flows under [`examples/`](examples/README.md)
 run them end to end on synthetic data of known answer, the WA DNR
 nine-component chain among them. The layout is ADR 0014 (the
 three-sibling layout), ADR 0015 (the passive-first phase split), and

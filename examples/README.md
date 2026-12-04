@@ -1,6 +1,6 @@
 # Reproducible examples
 
-Updated 2026-10-15 23:40 MDT
+Updated 2026-12-03 20:46 MST
 
 Each directory here is a flow that makes its own synthetic data and
 carries a `check.py` that holds its outputs to a known answer: a
@@ -13,6 +13,7 @@ core's examples.
 
 | example | what it shows | tools | engine features |
 |---|---|---|---|
+| [first_dispersion](first_dispersion/README.md) | the shortest way in: continuous records of one component taken to a dispersion curve, through the windows, the spectra, the correlations, the gather against distance and the panel, with the picked curve held to the known phase velocity | segment, transp, fft1, xcorr, offgather, stack, window, dispersion, pickpanel | python actions writing the records and the coordinates, a file read through a parameter (`recs=`), three python actions drawing pngs |
 | [hvsr_peak](hvsr_peak/README.md) | the H/V ratio of a synthetic site with a known resonance, read back to the bin, and the STA/LTA gate dropping the one window a transient spoils | math, noise, spike, convolve, add, hvsr | a passive tool as a `('hvsr', {...})` stage, inputs a parameter names, a side output (`keptout=`), a python action drawing a png |
 | [xcorr_lag](xcorr_lag/README.md) | two stations one delay apart: where their correlation peaks, which sign the lag takes, and how much of the two records is common | math, noise, spike, convolve, cat, fft1, xcorr | a two-stage pipeline (`cat`, `fft1`), a python action drawing a png |
 | [wa_dnr](wa_dnr/README.md) | the nine-component ambient-noise chain of the WA DNR Phase I deliverable on a synthetic of known dispersion, raw cubes to a velocity map | window, bandpass, put, detrend, transp, winselect, scale, fft1, psd, xcorr, offgather, reverse, add, dispersion, convert, pickpanel, pickdisp, raytomo | a json configuration, python actions making the synthetic, per-task resources, side outputs through seven parameters |
@@ -22,9 +23,9 @@ Each example's README states what it shows, the command to run it,
 its graph as `gb plan` prints it, what `check.py` asserts and why
 that is the right claim, and its figure where it makes one. The
 figures are written by the flows and are not kept in the repository.
-`hvsr_peak` and `xcorr_lag` keep every number in the `CFG` dictionary
-at the top of `flow.py`; `wa_dnr` keeps them in `ci.json`, and its
-README says what it does not yet get right.
+`first_dispersion`, `hvsr_peak` and `xcorr_lag` keep every number in
+the `CFG` dictionary at the top of `flow.py`; `wa_dnr` keeps them in
+`ci.json`, and its README says what it does not yet get right.
 
 ## Running one
 
