@@ -119,7 +119,7 @@ when stderr is redirected.
 | `vel=` | float | 0 | the phase velocity of the point-source beam, m/s, a constant; or give vels= |
 | `vels=` | string | `-` | the phase-velocity law c(f): float, n1 = 2 (f in Hz, c in m/s), n2 = points, rising in f |
 | `srcout=` | string | `-` | where to write the source map: float, x on axis 1, y on axis 2, windows on axis 3 |
-| `mem=` | float | 70 percent of the memory limit | gigabytes of host memory the tool may hold: the input whole, the CSDM of one group, and the panels; the need is stated and refused when it exceeds mem=, rather than failing in malloc |
+| `mem=` | float | 70 percent of the memory limit | gigabytes of host memory the tool may hold: the input whole, the CSDM of one group and the matrix the beam is formed from (nk by n2 by n2 complex doubles each, under either estimator), the smaller arrays of the backend that runs, and the outputs, each counted as it is allocated; the need is stated and refused when it exceeds mem=, rather than failing in malloc |
 | `device=` | string | auto | backend: auto runs the gpu when one is usable, else the cpu with a stderr notice; cuda requires the gpu or refuses; cpu forces the cpu path |
 
 ## Examples

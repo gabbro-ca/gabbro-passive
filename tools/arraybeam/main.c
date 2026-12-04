@@ -116,6 +116,43 @@ out:
     return NULL;
 }
 
+/* the host memory a run holds, in bytes, each array counted as it is
+ * allocated (the core's issue #180): this file's own (the input whole,
+ * the panels, the peaks, the source maps, the coordinate and velocity
+ * tables), the shared host core's (the factor and the inverse of
+ * arraybeam_matrix under capon, at the whole array's size, the most a
+ * subarray reaches; the flags of arraybeam_subarray under knear=),
+ * and the scratch of the backend that runs: scratch_alloc in
+ * arraybeam_cpu.c, or the host side of arraybeam_cuda_run in
+ * arraybeam_cuda.cu when cuda is set. both backends hold the CSDM of
+ * a group and the matrix the beam is a form of, nk by n2 by n2
+ * complex doubles each, under either estimator. the transforms' own
+ * plans are not counted, nor is the card's memory. an array added to
+ * a backend is added here, and to the count of spec sect. 3. */
+static int64_t host_need(const arraybeam_plan *p, int64_t total, int ng,
+                         int nv, int cuda)
+{
+    const int64_t n1 = p->n1, n2 = p->n2, nk = p->nk, nn = n2 * n2;
+    const int64_t npts = (int64_t)p->np * p->np;
+    const int64_t nsrc = (int64_t)p->snx * p->sny;
+    const int64_t nmax = npts > nsrc ? npts : nsrc;
+    int64_t       need;
+
+    need  = total * 4;                                          /* data */
+    need += npts * ng * p->nref * 4;                            /* panel */
+    need += (int64_t)ng * p->nref * ARRAYBEAM_PEAK_N * 4;       /* peaks */
+    if (p->snx > 0) need += nsrc * ng * 4 + nk * 8;             /* srcmap, cf */
+    need += (n2 + p->nref + nv) * 16;                           /* xy, refs, vtab */
+    need += nk * nn * 16 * 2;                                   /* csdm, m */
+    need += nn * 5;                                             /* cnt, mask */
+    need += nk * 8 + n2 * 5;                                    /* w, live, sub */
+    if (p->est == ARRAYBEAM_CAPON) need += nn * 16 * 2;         /* work, lw */
+    if (p->knear > 0)              need += n2;                  /* taken */
+    if (cuda) need += n1 * n2 * 8 + nmax * n2 * 8 + nmax * 8 + n2 * 16;    /* trd, dist, val, dx */
+    else      need += n1 * 8 + nk * n2 * 16 * 2;                /* hc, spec, steer */
+    return need;
+}
+
 int gb_tool_arraybeam(int argc, char **argv)
 {
     gb_args        a;
@@ -128,7 +165,7 @@ int gb_tool_arraybeam(int argc, char **argv)
     gb_axis        ax1, ax, axw;
     const char    *rpath, *refpath, *vpath, *est, *ppath, *spath;
     double         fmin, fmax, vel, blo, bhi;
-    int            nf, kmax, nref = 0, nv = 0, ng, k, rc = 0;
+    int            nf, kmax, nref = 0, nv = 0, ng, k, cuda = 0, rc = 0;
     int64_t        total, budget, need, nzero = 0, nzmap = 0, nfact = 0;
     int            shp[3];
     char           msg[256];
@@ -364,16 +401,16 @@ int gb_tool_arraybeam(int argc, char **argv)
     ng     = arraybeam_ngroups(&p);
     budget = gbcli_mem_budget(&a, "arraybeam");
     if (budget < 0) { rc = 1; goto done; }
-    need = total * (int64_t)sizeof(float) +
-           (int64_t)p.nk * p.n2 * p.n2 * 16 * (p.est == ARRAYBEAM_CAPON ? 2 : 1) +
-           (int64_t)p.n2 * p.n2 * 5 +
-           (int64_t)p.np * p.np * ng * nref * (int64_t)sizeof(float) +
-           (int64_t)p.snx * p.sny * ng * (int64_t)sizeof(float);
+#ifdef GB_WITH_CUDA
+    cuda = dev == GB_DEVICE_CUDA;
+#endif
+    need = host_need(&p, total, ng, nv, cuda);
     if (need > budget) {
-        fprintf(stderr, "arraybeam: the input held whole and the %d by %d "
-                "CSDM over %d bins need %.1f GB of host memory, past the "
-                "%.1f GB mem= allows; cut the band, window fewer receivers "
-                "or windows, or raise mem=\n", p.n2, p.n2, p.nk,
+        fprintf(stderr, "arraybeam: the input held whole, the %d by %d "
+                "CSDM over %d bins and the matrix the beam is formed from "
+                "need %.1f GB of host memory, past the %.1f GB mem= allows; "
+                "cut the band, window fewer receivers or windows, or raise "
+                "mem=\n", p.n2, p.n2, p.nk,
                 (double)need / 1073741824.0, (double)budget / 1073741824.0);
         rc = 1;
         goto done;

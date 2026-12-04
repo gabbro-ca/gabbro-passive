@@ -111,9 +111,12 @@ static const gb_param params_arraybeam[] = {
       "2, windows on axis 3", NULL },
     { "mem",     "float",  "70 percent of the memory limit",
       "gigabytes of host memory the tool may hold: the input whole, "
-      "the CSDM of one group, and the panels; the need is stated "
-      "and refused when it exceeds mem=, rather than failing in "
-      "malloc", NULL },
+      "the CSDM of one group and the matrix the beam is formed from "
+      "(nk by n2 by n2 complex doubles each, under either "
+      "estimator), the smaller arrays of the backend that runs, and "
+      "the outputs, each counted as it is allocated; the need is "
+      "stated and refused when it exceeds mem=, rather than failing "
+      "in malloc", NULL },
     { "device",  "string", "auto",
       "backend: auto runs the gpu when one is usable, else the cpu "
       "with a stderr notice; cuda requires the gpu or refuses; cpu "

@@ -26,8 +26,9 @@ named as such (gabbro-ca/gabbro#177; --require-cuda makes the skip a
 failure, the agreement target's setting). Every anchor but B8 runs
 the tool with device=cpu. A run
 that fails after its output exists leaves none behind
-(gabbro-ca/gabbro#175), and the window axis of every output is the
-input's (gabbro-ca/gabbro#176).
+(gabbro-ca/gabbro#175), the window axis of every output is the
+input's (gabbro-ca/gabbro#176), and the mem= check counts what the
+backend that runs allocates, to the byte (gabbro-ca/gabbro#180).
 
     tests/test_arraybeam.py --build build --core <core checkout>
 '''
@@ -689,6 +690,95 @@ def zero_map(h):
               'arraybeam: 2 of 2 beams' in err, err)
 
 
+def host_need(n1, n2, nw, nk, np_, ng, nref=1, est='bartlett', knear=0,
+              src=None, nv=0, cuda=False):
+    '''the host bytes the tool counts against mem= (spec sect. 3), each
+    array as the tool and the backend that runs allocate it; src is
+    the source grid's (snx, sny), nv the points of a vels= table.'''
+    nn   = n2 * n2
+    npts = np_ * np_
+    nsrc = src[0] * src[1] if src else 0
+    nmax = max(npts, nsrc)
+    need  = 4 * n1 * n2 * nw                    # the input, float
+    need += 4 * npts * ng * nref                # the panels
+    need += 4 * 6 * ng * nref                   # the peaks
+    need += 4 * nsrc * ng + 8 * nk if src else 0    # the source maps, c(f)
+    need += 16 * (n2 + nref + nv)               # recs=, refs=, vels= in double
+    need += 2 * 16 * nk * nn                    # the CSDM and the beam's matrix
+    need += 5 * nn                              # pair counts and pair mask
+    need += 8 * nk + 5 * n2                     # bin weights, live flags, subarray
+    need += 2 * 16 * nn if est == 'capon' else 0    # the factor and its inverse
+    need += n2 if knear else 0                  # the nearest-k flags
+    if cuda:
+        ## a window in double, the source distances, the values, the offsets
+        need += 8 * n1 * n2 + 8 * nmax * n2 + 8 * nmax + 16 * n2
+    else:
+        ## a transform, a window's band spectra, the steering phasors
+        need += 8 * n1 + 2 * 16 * nk * n2
+    return need
+
+
+def mem_count(h):
+    '''the mem= check counts what the backend that runs allocates
+    (gabbro-ca/gabbro#180): the CSDM of a group and the matrix the beam
+    is a form of, nk by n2 by n2 complex doubles each under either
+    estimator, with the backend's smaller arrays, the input and the
+    outputs. a run is refused one byte under the count, naming mem=
+    before any output, and runs at the count, on each device the build
+    can run. [control] the count the check made before this, the CSDM
+    once under bartlett with the input, the pair arrays and the panels,
+    is refused.'''
+    rng  = np.random.default_rng(16)
+    n1, d1, n2, nw, np_ = 64, 0.01, 6, 2, 5
+    xy   = irregular(rng, n2, 1000.0)
+    rec  = h.xy('mc_recs.rsf', xy)
+    rf   = h.xy('mc_refs.rsf', xy[:3] + 10.0)
+    vels = h.xy('mc_vels.rsf', [[2.0, 1000.0], [6.0, 800.0], [10.0, 600.0]])
+    din  = h.write('mc_in.rsf', rng.standard_normal((nw, n2, n1)), d1)
+    _, nk, _ = band(n1, d1, 2.0, 10.0)
+    base = [din, f'recs={rec}', 'pmax=2e-3', f'np={np_}', 'fmin=2', 'fmax=10']
+    grid = ['snx=3', 'sny=4', 'sox=-100', 'soy=-100', 'sdx=100', 'sdy=100']
+    cases = [
+        ('bartlett, a beam per window', [], dict(ng=nw)),
+        ('capon, stacked', ['est=capon', 'stack=y'], dict(ng=1, est='capon')),
+        ('three reference points, the four nearest receivers of each',
+         [f'refs={rf}', 'knear=4'], dict(ng=nw, nref=3, knear=4)),
+        ('a source map under one velocity', grid + ['vel=800', 'srcout=SRC'],
+         dict(ng=nw, src=(3, 4))),
+        ('a source map under a velocity table',
+         grid + [f'vels={vels}', 'srcout=SRC', 'stack=y'],
+         dict(ng=1, src=(3, 4), nv=3)),
+    ]
+    devs = ['cpu'] + (['cuda'] if h.cuda_built and h.card else [])
+    for dev in devs:
+        for tag, extra, kw in cases:
+            need = host_need(n1, n2, nw, nk, np_, cuda=dev == 'cuda', **kw)
+            for nbytes, runs in ((need - 1, False), (need, True)):
+                o, so = h.out(), h.out('src')
+                r = h.run(base + [a.replace('SRC', so) for a in extra] +
+                          [f'out={o}', f'device={dev}',
+                           f'mem={nbytes / 2 ** 30!r}'], expect_fail=True)
+                if runs:
+                    check(f'mem= at the count runs: {tag} ({dev}, {need} bytes)',
+                          r.returncode == 0 and (h.work / o).exists(),
+                          r.stderr.decode()[-300:])
+                else:
+                    check(f'mem= one byte under the count is refused before '
+                          f'any output: {tag} ({dev})',
+                          r.returncode != 0 and b'host memory' in r.stderr and
+                          b'mem=' in r.stderr and not (h.work / o).exists() and
+                          not (h.work / so).exists(), r.stderr.decode()[-300:])
+    ## what the check counted before: the input, the CSDM once, the pair
+    ## counts and mask, and the panels
+    old = 4 * n1 * n2 * nw + 16 * nk * n2 * n2 + 5 * n2 * n2 + 4 * np_ * np_ * nw
+    o   = h.out()
+    r   = h.run(base + [f'out={o}', f'mem={old / 2 ** 30!r}'], expect_fail=True)
+    check('mem= [control]: the count with the CSDM once, short of the '
+          "beam's matrix, is refused", r.returncode != 0 and
+          b'the matrix the beam is formed from' in r.stderr and
+          not (h.work / o).exists(), r.stderr.decode()[-300:])
+
+
 def b8_agreement(h):
     '''B8: the cuda backend against the cpu on the B2, B3 and B4
     shapes (whitened and not, stacked and per window, bartlett and
@@ -904,6 +994,7 @@ def body(h):
     b7_pair_limit(h)
     capon_factor(h)
     zero_map(h)
+    mem_count(h)
     b8_agreement(h)
     refusals(h)
     discards(h)

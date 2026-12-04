@@ -1,6 +1,6 @@
 # Array beams from the cross-spectral matrix: spec, v1
 
-Updated 2026-12-02 10:17 MST
+Updated 2026-12-03 17:58 MST
 
 **Status: spec, written 2026-10-15 00:40 MDT, before any code
 here**, per the spec-before-code rule, with real data holding the
@@ -228,6 +228,42 @@ Memory: the input is held whole, and the CSDM of one group is
 $n_k\thinspace n_2^2$ complex doubles; the need is stated against `mem=`
 before any allocation. Float data only.
 
+**Amended 2026-12-03 17:58 MST** (gabbro-ca/gabbro#180, its second
+box, the outside review of 2026-12-01): the check counted the CSDM
+once under Bartlett, while both backends hold it and, beside it, the
+matrix the beam is a quadratic form of (sect. 2.3), each
+$16\thinspace n_k n_2^2$ bytes under either estimator. The need is now
+the count of every array as the tool and the backend that runs
+allocate it, in bytes, with $n_g$ the groups, $n_r$ the reference
+points, $n_p$ = `np=`, $n_s$ = `snx=` times `sny=`, and $n_v$ the
+points of `vels=`:
+
+- the tool itself: the input, $4\thinspace n_1 n_2 n_3$; the panels,
+  $4\thinspace n_p^2 n_g n_r$; the peaks, $24\thinspace n_g n_r$; with
+  a source grid the maps, $4\thinspace n_s n_g$, and $c(f)$,
+  $8\thinspace n_k$; the tables of `recs=`, `refs=` and `vels=` in
+  double, $16\thinspace (n_2 + n_r + n_v)$;
+- either backend: the CSDM and the beam's matrix,
+  $32\thinspace n_k n_2^2$; the pair counts and the pair mask,
+  $5\thinspace n_2^2$; the bins' weights, $8\thinspace n_k$; the live
+  flags and the subarray, $5\thinspace n_2$; under `est=capon` the
+  factor and its inverse, $32\thinspace n_2^2$ (at the whole array's
+  size, the most a subarray reaches); under `knear=` its flags, $n_2$;
+- the cpu backend: one transform, $8\thinspace n_1$; a window's band
+  spectra and the steering phasors, $32\thinspace n_k n_2$;
+- the cuda backend, on the host: one window in double,
+  $8\thinspace n_1 n_2$; the source distances, $8\thinspace n_m n_2$,
+  and the beam values, $8\thinspace n_m$, with
+  $n_m = \max(n_p^2, n_s)$; the subarray's offsets, $16\thinspace n_2$.
+
+The transforms' own plans and the card's memory are not counted. A
+run is refused when the count is past `mem=` and runs when it is not,
+to the byte. Under Bartlett the count is $16\thinspace n_k n_2^2$
+bytes more than it was (and the smaller arrays), so a `mem=`, or a
+job's memory limit, that the old count fitted by less than that is
+now refused before any allocation, where the tool used to start and
+take the memory anyway.
+
 ## 4. Verification, the plan this spec is
 
 Synthetic fixtures only, never the maintainer's data. Every anchor
@@ -290,6 +326,15 @@ delayed in the frequency domain, so the delays are exact.
 - **Refusals**: `recs=` and `pmax=` missing, `np=` even, `radius=`
   with `knear=`, `est=capon` with `dmax=`, a source grid without a
   velocity, `refs=` of the wrong shape.
+- **The memory count** (added 2026-12-03 17:58 MST,
+  gabbro-ca/gabbro#180): under five settings (Bartlett with a beam
+  per window; Capon, stacked; three reference points with `knear=`;
+  a source map under `vel=`; a source map under `vels=`, stacked) the
+  tool is refused at a `mem=` one byte under the count of sect. 3,
+  naming `mem=` before any output, and runs at the count; the count
+  made before, the CSDM once, is refused. The cpu backend's count is
+  held here; the cuda backend's is held the same way when a card is
+  present, and not otherwise.
 
 ## 5. Deferred
 
