@@ -19,7 +19,9 @@ when scipy is importable. H2 runs three proportional components and
 holds every output to its closed form and to a numpy construction of
 the whole chain, then two horizontals peaking apart under every
 combine=. H3 holds the STA/LTA rejection and the nmin= floor.
-H4 holds the Konno-Ohmachi smoothing to numpy. H5 is the cpu/gpu
+H4 holds the Konno-Ohmachi smoothing to numpy, and the smoothing of
+a batch of receivers to the receiver-by-receiver one, bit for bit,
+with the batch held under mem= (gabbro-ca/gabbro#179). H5 is the cpu/gpu
 agreement gate, run when the build carries the cuda backend and a
 card is visible, skipped out loud otherwise with the tool's own reason,
 a card the build holds no kernel image for named as such
@@ -562,6 +564,73 @@ def h4_smoothing(h):
           f'ends {rel[0]:.3g} {rel[-1]:.3g}, interior max {rel[1:-1].max():.3g}')
 
 
+def h4_batch(h):
+    '''Konno-Ohmachi's weights depend on the bins alone, so the tool
+    forms them once for a batch of receivers, as many as mem= leaves
+    room for past the three components and the output, and smooths
+    receiver by receiver when fewer than two fit (gabbro-ca/gabbro#179).
+    the output is the same to the bit whatever the batch: every
+    receiver (the default), none, two, and three at a time, on seven
+    receivers of which one loses a window and one is under nmin=;
+    verbose=y says which batch ran, and the batch is held under mem=
+    to the byte: 16 nf + 1028 bytes a receiver and 24 nf + 65536
+    once, nf the bins of the spectrum.'''
+    rng = np.random.default_rng(31)
+    n3, n2, n1 = 8, 7, 300
+    d1  = 0.01
+    z, h1, h2 = (rng.standard_normal((n3, n2, n1)) for _ in range(3))
+    h1[2, 1, 150]  += 60.0              # one window of receiver 1 rejected
+    h2[3:, 4, 100] += 60.0              # receiver 4 keeps three, under nmin=
+    zp, p1, p2 = (h.write(f'h4b{c}.rsf', a, d1=d1)
+                  for c, a in (('z', z), ('1', h1), ('2', h2)))
+    args = [zp, f'h1={p1}', f'h2={p2}', 'fmin=0', 'fmax=40', 'sta=0.1',
+            'lta=1', 'sthr=3', 'verbose=y']
+    o = h.out()
+    r = h.run(args + [f'out={o}', 'keptout=h4bk.rsf', 'taperout=h4btap.rsf'])
+    got  = np.array(h.read(o).array)
+    kept = np.array(h.read('h4bk.rsf').array)
+    check('H4 batch: by default the weights are formed once for every '
+          'receiver, and verbose=y says so',
+          b'smoothing 7 receivers at a time' in r.stderr, r.stderr.decode())
+    check('H4 batch [control]: the fixture rejects a window and zeroes a '
+          'receiver', np.array_equal(kept, [8, 7, 8, 8, 3, 8, 8]) and
+          not got[:, 4].any() and got[:, [0, 1, 6]].all(), repr(kept))
+    T = np.array(h.read('h4btap.rsf').array, dtype='=f8')
+    ref, _, _, _ = chain(z, h1, h2, T, d1, 0.0, 40.0, 0.1, 1.0, 3.0, 5, 40.0,
+                         'nakamura')
+    check('H4 batch: the batched smoothing equals the numpy chain',
+          got.shape == ref.shape and
+          np.allclose(got, ref, rtol=1e-5, atol=1e-7),
+          f'max rel {np.abs(got - ref).max() / np.abs(ref).max()}')
+    ## the bytes the tool counts against mem= before the batch, then
+    ## the batch's own: once, and for each receiver it holds
+    nf   = n1 // 2 + 1
+    need = 3 * n3 * n2 * n1 * 4 + 4 * n2 * got.shape[-1] * 4
+    once = 24 * nf + 128 * 64 * 8
+    each = 16 * nf + 16 * 64 + 4
+    for room, said in ((0,                      'receiver by receiver'),
+                       (once + 2 * each - 1,    'receiver by receiver'),
+                       (once + 2 * each,        '2 receivers at a time'),
+                       (once + 3 * each + 100,  '3 receivers at a time')):
+        o2 = h.out()
+        r  = h.run(args + [f'out={o2}', 'keptout=h4bk2.rsf',
+                           f'mem={(need + room) / 2 ** 30!r}'])
+        check(f'H4 batch: with {room} bytes past the need, smoothing {said}',
+              f'smoothing {said}'.encode() in r.stderr, r.stderr.decode())
+        check(f'H4 batch: smoothing {said} ({room} bytes) writes the same '
+              'bits', np.array_equal(np.array(h.read(o2).array), got) and
+              np.array_equal(np.array(h.read('h4bk2.rsf').array), kept))
+    ## one receiver, or no smoothing, has no batch to speak of
+    one = [h.write(f'h4b1{c}.rsf', a[:, :1], d1=d1)
+           for c, a in (('z', z), ('1', h1), ('2', h2))]
+    for tag, run in (('one receiver', [one[0], f'h1={one[1]}', f'h2={one[2]}',
+                                       'fmin=0', 'fmax=40', 'verbose=y']),
+                     ('kob=0', args + ['kob=0'])):
+        r = h.run(run + [f'out={h.out()}'])
+        check(f'H4 batch [control]: {tag} says nothing of a batch',
+              b'smoothing' not in r.stderr, r.stderr.decode())
+
+
 def h5_agreement(h):
     if not (h.cuda_built and h.card):
         print(f'H5: skipped, {h.why}', file=sys.stderr)
@@ -819,6 +888,7 @@ def body(h):
     h3_nonfinite(h)
     h4_smoothing(h)
     h4_lnstd(h)
+    h4_batch(h)
     h5_agreement(h)
     refusals(h)
     discards(h)

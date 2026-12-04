@@ -1,6 +1,6 @@
 # Multitaper H/V spectral ratio: spec, v1
 
-Updated 2026-12-02 10:17 MST
+Updated 2026-12-03 17:53 MST
 
 **Status: spec, written 2026-09-16, before any code here**, per the
 spec-before-code rule, with real data holding the veto. Sources:
@@ -124,6 +124,52 @@ does it:
    smoothed values differ by at most $5 \times 10^{-15}$ relative at
    4097 and 16385 bins for $b$ = 0.5, 40 and $10^6$. At 16385 bins,
    one receiver, the full band: 22 s before, 0.9 s after.
+   **Amended 2026-12-03 17:53 MST** (gabbro-ca/gabbro#179, the outside
+   review of 2026-12-01): the weights depend on the bins alone, never
+   on the receiver, and forming them was the cost: every receiver
+   formed all $n_{out}\thinspace n_f$ of them again. They are now formed
+   once for a batch of receivers. `hvsr_finish` holds each receiver's
+   two rows of log-means, and the batch is smoothed in one pass: 64
+   output bins at a time, the weights of 128 input bins against them
+   go into a table that stays in cache and is applied to every
+   receiver the batch holds. A weight's arithmetic is the one above,
+   and each receiver's sums still run over the input bins in rising
+   order, so **the output is the same to the bit** whatever the
+   batch; only the order across receivers and across output bins
+   differs, which no sum sees. The whole table of weights is not
+   held, because of its size, $8\thinspace n_{out}\thinspace n_f$ bytes: at 100 Hz
+   and the default band, 7.2 GB for windows of 65536 samples and
+   217 GB for windows of one hour (GB of $2^{30}$ bytes, as the tool
+   counts them), so it would not fit at the lengths where the
+   smoothing costs most, and applied receiver by receiver it would
+   be read from memory once for each. A batch of $m$ receivers holds
+   $16\thinspace n_f + 1028$ bytes for each (its two rows, its sums
+   over a block, its index) and $24\thinspace n_f + 65536$ bytes once
+   (each bin's $u_j$ with its sine and cosine, and one chunk of
+   weights), $n_f$ the bins of the spectrum: 0.5 MB a receiver at
+   65536 samples, 2.7 MB at one hour. It takes its room from
+   what `mem=` leaves past the bytes the tool counts against it (the
+   three components held whole, and the output): as many receivers as
+   fit, at most all of them. When fewer than two fit, when one
+   receiver is given, or when the batch cannot be allocated, the
+   smoothing runs receiver by receiver as before; no run that fitted
+   is refused, and with more than one receiver `verbose=y` says on
+   stderr which of the two ran.
+   Measured on one core of an Apple M4 Pro, the cpu backend at the
+   tool's defaults on white noise sampled at 100 Hz: 200 receivers by
+   64 windows of 4096 samples (the review's shape), 5.14 s before and
+   4.43 s after, the smoothing 0.84 s of it before (16 percent) and
+   0.14 s after (3 percent); 16 receivers by 6 windows of 65536
+   samples, 18.25 s before and 4.41 s after, the smoothing 17.47 s
+   and 3.68 s: 1.1 s a receiver before, and after (from this run and
+   one of 8 receivers) 0.15 s a receiver with 1.3 s once for the
+   weights. One receiver costs what it did.
+   The sum is still over every bin for each output bin, so at long
+   windows the smoothing is still most of a run (83 percent of that
+   one), at about a seventh of its cost per receiver. The batch is
+   where threads or the card would go if more is wanted: each
+   receiver's sums are its own, so no count of threads could change a
+   bit.
 6. **The combined ratio** from the two smoothed horizontals,
    `combine=`: `nakamura` $\sqrt{H_1^2 + H_2^2}/V$ (default),
    `geomean` $\sqrt{H_1 H_2}/V$, `rms` $\sqrt{(H_1^2+H_2^2)/2}/V$,
@@ -239,6 +285,14 @@ float64 accumulation), the tapers held tighter:
   run from 0 Hz to Nyquist), cut to the band, at `rtol=1e-6`; the
   review's n06, $H = G(f)\thinspace V$ with $G$ linear, gives the band
   5..45 Hz equal to the band 1..49 Hz cut, ends included.
+  Added 2026-12-03 17:53 MST (gabbro-ca/gabbro#179): on seven
+  receivers, one losing a window to the gate and one under `nmin=`,
+  the output with every receiver in one batch (the default) equals,
+  bit for bit, the output with `mem=` leaving room for none, for two,
+  and for three at a time; `verbose=y` names the batch, which changes
+  at the byte the count of sect. 1 item 5 gives; the batched output
+  equals the numpy chain; and one receiver, or `kob=0`, says nothing
+  of a batch.
 - **H5, cpu/gpu agreement**: the device story's gate, `rtol=1e-4`
   over elements above $10^{-6}$ of the maximum, on three fixtures
   (small; odd $n_1$ with a rejected window and `kob=0`; wide, 40

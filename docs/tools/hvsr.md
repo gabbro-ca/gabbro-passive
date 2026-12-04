@@ -46,7 +46,11 @@ interior is. Konno-Ohmachi smoothing averages each bin's
 neighbours under a window of fixed width in log frequency,
 (sin(b log10(f/fc)) / (b log10(f/fc)))^4 with b = kob=, so the
 window widens in Hz with frequency and treats every octave alike
-(Konno and Ohmachi 1998).
+(Konno and Ohmachi 1998). The window's weights depend on the bins
+alone, so they are formed once for as many receivers as mem= leaves
+room to hold the log-means of, and receiver by receiver when it
+leaves room for fewer than two; the output is the same to the bit
+either way, and verbose=y says which.
 
 Combining the horizontals (combine=): nakamura sqrt(H1^2 + H2^2)/V,
 the vector sum of the two ratios and sqrt(2) times rms; geomean
@@ -94,7 +98,7 @@ plain log-mean stand in its place (NOTICE).
 | `combine=` | enum | nakamura | how the horizontals combine: nakamura (the vector sum), geomean, rms, or max |
 | `keptout=` | string | `-` | where to write the kept-window count per receiver: int, n1 = receivers |
 | `taperout=` | string | `-` | where to write the tapers: float, n1 = samples, n2 = ntaper |
-| `mem=` | float | 70 percent of the memory limit | gigabytes of host memory the tool may hold. the three components are held whole: the tool states the need and refuses when it exceeds mem=, rather than failing in malloc; the default is 70 percent of the tightest of the cgroup, SLURM, and node limits |
+| `mem=` | float | 70 percent of the memory limit | gigabytes of host memory the tool may hold. the three components are held whole: the tool states the need and refuses when it exceeds mem=, rather than failing in malloc; the default is 70 percent of the tightest of the cgroup, SLURM, and node limits. what mem= leaves past that need holds receivers' log-means, 16 bytes a bin each, so that kob= smooths them together; when it holds fewer than two they are smoothed one by one, slower, to the same bits |
 | `device=` | string | auto | backend: auto runs the gpu when one is usable, else the cpu with a stderr notice; cuda requires the gpu or refuses; cpu forces the cpu path |
 
 ## Examples

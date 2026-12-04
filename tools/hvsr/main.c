@@ -130,6 +130,7 @@ int gb_tool_hvsr(int argc, char **argv)
     float      *z = NULL, *h1 = NULL, *h2 = NULL, *res = NULL, *tapf = NULL;
     double     *tapers = NULL, *eig = NULL;
     int32_t    *kept = NULL, *nonfin = NULL;
+    hvsr_batch *batch = NULL;
     hvsr_plan   p;
     gb_axis     ax1, ax2, ax3, oax;
     const char *p1, *p2, *comb, *kpath, *tpath;
@@ -349,6 +350,25 @@ int gb_tool_hvsr(int argc, char **argv)
     if ((rc = read_all(f2, h2, total, "h2=", &e)) != 0) goto done;
     p.z = z; p.h1 = h1; p.h2 = h2; p.nonfin = nonfin;
 
+    /* konno-ohmachi's weights depend on the bins alone, so they are
+     * formed once for as many receivers as fit in what mem= leaves
+     * past the need above, and receiver by receiver, as they always
+     * were, when fewer than two fit; the output is the same to the bit
+     * either way (the core's issue #179). a batch that cannot be
+     * allocated costs time and nothing else, so it is no error */
+    if (p.kob > 0.0 && p.n2 > 1) {
+        const int cap = hvsr_batch_fit(&p, budget - need);
+
+        batch   = hvsr_batch_new(&p, cap);
+        p.batch = batch;
+        if (a.verbose && batch != NULL)
+            fprintf(stderr, "hvsr: smoothing %d receivers at a time, the "
+                    "Konno-Ohmachi weights formed once for each batch\n", cap);
+        else if (a.verbose)
+            fprintf(stderr, "hvsr: smoothing receiver by receiver; mem= "
+                    "leaves no room to hold two receivers' log-means\n");
+    }
+
     if (hvsr_dpss(p.n1, p.ntaper, p.nw, tapers, eig) != 0) {
         rc = fail_msg("the tapers did not converge");
         goto done;
@@ -364,6 +384,8 @@ int gb_tool_hvsr(int argc, char **argv)
         rc = fail_msg(msg);
         goto done;
     }
+    /* the receivers the batch still holds, after either backend */
+    hvsr_flush(&p, res);
     {
         int64_t nbad = 0;
         int     nrec = 0, ir;
@@ -452,6 +474,7 @@ done:
     free(kept);
     free(nonfin);
     free(tapf);
+    hvsr_batch_free(batch);
     gb_close(fz, &e);
     gb_close(f1, &e);
     gb_close(f2, &e);

@@ -39,6 +39,10 @@ extern "C" {
 
 enum { HVSR_NAKAMURA = 0, HVSR_GEOMEAN = 1, HVSR_RMS = 2, HVSR_MAX = 3 };
 
+/* the receivers whose smoothing waits to be done together; see
+ * hvsr_batch_new below */
+typedef struct hvsr_batch hvsr_batch;
+
 typedef struct {
     int          n1;        /* samples per window */
     int          n2;        /* receivers */
@@ -60,6 +64,7 @@ typedef struct {
     const float *h1;
     const float *h2;
     int32_t     *nonfin;    /* [n2] windows rejected for a NaN or Inf, or NULL */
+    hvsr_batch  *batch;     /* receivers smoothed together, or NULL: one by one */
 } hvsr_plan;
 
 /* the tapers: ntaper rows of n samples, unit energy, eigenvalues of
@@ -86,12 +91,39 @@ int hvsr_ratios_cpu(const hvsr_plan *p, const double *tapers, int ir,
  * over the ratios' bins cut to the output's, the combine, the log
  * std; writes the receiver's four rows of out ([4][n2][nout]),
  * kept[ir], and p->nonfin[ir] when it is set. 0 on success, -1 when
- * its scratch cannot be allocated, with nothing written */
+ * its scratch cannot be allocated, with nothing written. under a
+ * plan that carries a batch and kob > 0, a receiver with nmin kept
+ * windows gets its log std row here and its other three rows when the
+ * batch is smoothed: when it fills, or at hvsr_flush */
 int hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
                 int32_t *kept);
 
+/* the batch (the core's issue #179): konno-ohmachi's weights depend on
+ * the bins alone, so the receivers a batch holds are smoothed in one
+ * pass over the weights, formed once, where hvsr_ko_smooth forms them
+ * again for each receiver. the values are hvsr_ko_smooth's to the
+ * bit: the same weights, and each receiver's sums taken over the bins
+ * in the same order. hvsr_batch_fit is the most receivers, at most
+ * n2, whose batch fits in room bytes, 0 when fewer than two do or
+ * kob is 0 (one receiver gains nothing): a batch of m holds
+ * 16 nfreq + 1028 bytes for each and 24 nfreq + 65536 once.
+ * hvsr_batch_new is NULL when cap is under 2, kob is 0, or the batch
+ * cannot be allocated; the plan then smooths one by one, which costs
+ * time and nothing else. a batch serves one plan and one thread */
+int         hvsr_batch_fit(const hvsr_plan *p, int64_t room);
+hvsr_batch *hvsr_batch_new(const hvsr_plan *p, int cap);
+void        hvsr_batch_free(hvsr_batch *b);
+
+/* smooths and combines the receivers the plan's batch holds and
+ * writes their first three rows of out; nothing when the plan has no
+ * batch or the batch holds none. the caller of a backend runs it once
+ * the backend has finished every receiver */
+void hvsr_flush(const hvsr_plan *p, float *out);
+
 /* the whole chain on the cpu: out is [4][n2][nout] (combined, h1/v,
- * h2/v, log std), kept is [n2]; 0 on success, else msg says why */
+ * h2/v, log std), kept is [n2]; 0 on success, else msg says why.
+ * under a plan that carries a batch, the rows of the receivers it
+ * still holds wait for hvsr_flush */
 int hvsr_cpu_run(const hvsr_plan *p, const double *tapers, float *out,
                  int32_t *kept, char *msg, size_t msgn);
 
@@ -103,7 +135,8 @@ int hvsr_cuda_probe(const char **reason);
 
 /* the same on the device: the taper products and the transforms are
  * cuFFT's, batched over windows and tapers, receivers in batches that
- * fit the card; the finish is the shared one above */
+ * fit the card; the finish is the shared one above, hvsr_flush
+ * included */
 int hvsr_cuda_run(const hvsr_plan *p, const double *tapers, float *out,
                   int32_t *kept, char *msg, size_t msgn);
 #endif
