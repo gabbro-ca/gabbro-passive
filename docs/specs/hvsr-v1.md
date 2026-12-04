@@ -1,6 +1,6 @@
 # Multitaper H/V spectral ratio: spec, v1
 
-Updated 2026-12-03 17:53 MST
+Updated 2026-12-03 18:21 MST
 
 **Status: spec, written 2026-09-16, before any code here**, per the
 spec-before-code rule, with real data holding the veto. Sources:
@@ -308,6 +308,14 @@ float64 accumulation), the tapers held tighter:
   refuses, both naming the card and the `CUDA_ARCH` to rebuild with
   (the xcorr spec, A7); H5's skip gives the tool's own reason, and the
   refusal and the fallback are checked on such a card too.
+  Added 2026-12-03 18:21 MST (gabbro-ca/gabbro#179): H5 also holds the
+  batch of receivers on the card, on the fixture of H4's batch: with
+  one receiver of seven under `nmin=` the batch never fills, so the
+  rows of the others are written by the flush after the backend
+  returns, and with `mem=` leaving room for three receivers at a time
+  a batch fills and a last one is flushed. Both backends name the same
+  path, cuda agrees with cpu to the same `rtol`, every value is finite,
+  the receiver under `nmin=` is zero on both and the kept counts agree.
 - **H6, the figure**: a panel of O'Connell and Girard (2026)
   reproduced on the Kilauea data the maintainer supplies, black-box
   in scratch, committed nowhere; real data holds the veto.

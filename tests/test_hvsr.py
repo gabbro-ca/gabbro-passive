@@ -705,6 +705,56 @@ def h5_agreement(h):
         check(f'H5 {tag}: the kept counts agree',
               np.array_equal(np.array(h.read('h5kc.rsf').array),
                              np.array(h.read('h5kg.rsf').array)))
+    ## the batch of receivers on the card (gabbro-ca/gabbro#179). the
+    ## fixtures above hold every receiver in one batch, which the finish
+    ## smooths itself when the batch fills. here one receiver of seven
+    ## is under nmin=, so the batch never fills and the first three rows
+    ## of the other six are written by the flush after the backend
+    ## returns; then mem= leaves room for three receivers at a time, so
+    ## a batch fills and a last one is flushed. the fixture is h4_batch's
+    rng = np.random.default_rng(31)
+    n3, n2, n1 = 8, 7, 300
+    z, h1, h2 = (rng.standard_normal((n3, n2, n1)) for _ in range(3))
+    h1[2, 1, 150]  += 60.0                               # one window of receiver 1 rejected
+    h2[3:, 4, 100] += 60.0                               # receiver 4 keeps three, under nmin=
+    zp, p1, p2 = (h.write(f'h5b{c}.rsf', a, d1=0.01)
+                  for c, a in (('z', z), ('1', h1), ('2', h2)))
+    args = [zp, f'h1={p1}', f'h2={p2}', 'fmin=0', 'fmax=40', 'sta=0.1',
+            'lta=1', 'sthr=3', 'verbose=y']
+    nf   = n1 // 2 + 1
+    room = 24 * nf + 128 * 64 * 8 + 3 * (16 * nf + 16 * 64 + 4) + 100
+    nout = 0
+    for tag, past, said in (('never full', None, b'smoothing 7 receivers at a time'),
+                            ('three at a time', room, b'smoothing 3 receivers at a time')):
+        extra = []
+        if past is not None:
+            ## past the tool's own need: the three components and the output
+            need  = 3 * n3 * n2 * n1 * 4 + 4 * n2 * nout * 4
+            extra = [f'mem={(need + past) / 2 ** 30!r}']
+        got = {}
+        for dev in ('cpu', 'cuda'):
+            o, k = h.out(), f'h5bk{dev}.rsf'
+            r = h.run(args + extra + [f'out={o}', f'keptout={k}', f'device={dev}'])
+            got[dev] = (np.array(h.read(o).array, dtype='=f8'),
+                        np.array(h.read(k).array), r.stderr)
+            nout = got[dev][0].shape[-1]
+        cpu, gpu = got['cpu'][0], got['cuda'][0]
+        mask = np.abs(cpu) > 1e-6 * np.abs(cpu).max()
+        same = gpu.shape == cpu.shape
+        err  = (float(np.max(np.abs(gpu - cpu)[mask] / np.abs(cpu)[mask]))
+                if same and mask.any() else np.inf)
+        check(f'H5 batch, {tag}: both backends say "{said.decode()}"',
+              said in got['cpu'][2] and said in got['cuda'][2],
+              f'cpu: {got["cpu"][2].decode().strip()}; cuda: '
+              f'{got["cuda"][2].decode().strip()}')
+        check(f'H5 batch, {tag}: cuda agrees with cpu to {AGREE:g}, every '
+              'value is finite, and the receiver under nmin= is zero on both',
+              same and err <= AGREE and bool(np.isfinite(gpu).all())
+              and not gpu[:, 4].any() and not cpu[:, 4].any(),
+              f'max relative error {err:.3g}')
+        check(f'H5 batch, {tag}: the kept counts agree',
+              np.array_equal(got['cpu'][1], got['cuda'][1]),
+              f'cpu {got["cpu"][1]}, cuda {got["cuda"][1]}')
     print('H5: ran on the card', file=sys.stderr)
 
 
