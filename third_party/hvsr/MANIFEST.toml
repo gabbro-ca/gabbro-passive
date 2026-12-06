@@ -17,6 +17,10 @@
 ## what crosses is the method, through the maintainer's own C port
 ## (hvsr_DRHO), and the "derived from" Provenance form of the core's
 ## CLEANROOM.md sect. 3 on every source file of tools/hvsr points here.
+## the [upstream] table below is the CC-BY attribution and so names
+## the published upstream alone; what was read of hvsr_DRHO, and when,
+## is the entry of docs/specs/hvsr-v1.md and tools/hvsr/ in
+## PROVENANCE.md at the root of this repository.
 ## ADR 0017 admitted CC-BY-4.0 with three qualifications: no patent
 ## grant travels with it, attribution lives in the source header, and
 ## no other CC licence is admitted.
