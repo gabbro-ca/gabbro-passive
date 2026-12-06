@@ -275,4 +275,4 @@ doc  = "where to write the source map: float, x on axis 1, y on axis 2, windows 
 name    = "mem"
 type    = "float"
 default = "70 percent of the memory limit"
-doc     = "gigabytes of host memory the tool may hold: the input whole, the CSDM of one group, and the panels; the need is stated and refused when it exceeds mem=, rather than failing in malloc"
+doc     = "gigabytes of host memory the tool may hold: the input whole, the CSDM of one group and the matrix the beam is formed from (nk by n2 by n2 complex doubles each, under either estimator), the smaller arrays of the backend that runs, and the outputs, each counted as it is allocated; the need is stated and refused when it exceeds mem=, rather than failing in malloc"

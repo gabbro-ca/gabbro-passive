@@ -2,7 +2,7 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
- * Updated October 2026.
+ * Updated December 2026.
  *
  * Copyright 2026 The gabbro authors
  *
@@ -168,20 +168,43 @@ done:
  * a pair costs arithmetic: sin x = sin(b u_j) cos(b u_c) -
  * cos(b u_j) sin(b u_c) for |x| > 1, where the identity's rounding
  * (a few ulp of b |u|) is small against sin x / x; closer pairs, where
- * it is not, call sin directly. no weight is dropped. */
+ * it is not, call sin directly. no weight is dropped.
+ *
+ * the weights depend on the bins alone, never on the receiver, so a
+ * batch of receivers is smoothed in one pass over them
+ * (the core's issue #179): KO_NB output bins at a time, the weights of
+ * KO_NJ input bins against them are formed once, into a table that
+ * stays in cache, and applied to every receiver the batch holds.
+ * the whole table is never held: nout by nin doubles, 7 GB at 65536
+ * samples and 217 GB at an hour of 100 Hz (spec sect. 1 item 5).
+ * ko_axis and ko_weight are the one arithmetic of both paths, and
+ * each receiver's sums run over the input bins in rising order in
+ * both, so the batch gives hvsr_ko_smooth's values to the bit: only
+ * the order across receivers and across output bins differs, which
+ * no sum sees. */
 
-void hvsr_ko_smooth(const double *y1, const double *y2, int nin, double f0,
-                    double df, int off, int nout, double b, double *z1,
-                    double *z2, double *work)
+#define KO_NB 64            /* output bins per block */
+#define KO_NJ 128           /* input bins per chunk of the table */
+
+struct hvsr_batch {
+    int     cap;            /* receivers the batch holds */
+    int     n;              /* receivers held now */
+    int     j0;             /* first bin above zero frequency */
+    int    *rec;            /* [cap] their indices */
+    double *lm;             /* [cap][2][nfreq] their log-means, h1/v then h2/v */
+    double *acc;            /* [cap][2][KO_NB] their sums over one block */
+    double *axis;           /* [3][nfreq] log frequency, its sine and cosine */
+    double *tab;            /* [KO_NJ][KO_NB] the weights of one chunk */
+};
+
+/* each bin's log frequency and the sine and cosine of b times it into
+ * work ([3][nin]); returns the first bin above zero frequency, nin
+ * when none is */
+static int ko_axis(int nin, double f0, double df, double b, double *work)
 {
     double *u = work, *sn = work + nin, *cs = work + 2 * (size_t)nin;
-    int     ic, j, j0 = nin;
+    int     j, j0 = nin;
 
-    if (b <= 0.0) {
-        memcpy(z1, y1 + off, (size_t)nout * sizeof *z1);
-        memcpy(z2, y2 + off, (size_t)nout * sizeof *z2);
-        return;
-    }
     for (j = nin - 1; j >= 0; j--) {
         const double f = f0 + j * df;
 
@@ -191,6 +214,36 @@ void hvsr_ko_smooth(const double *y1, const double *y2, int nin, double f0,
         cs[j] = cos(b * u[j]);
         j0    = j;
     }
+    return j0;
+}
+
+/* the window's weight of input bin j at output bin c */
+static double ko_weight(const double *u, const double *sn, const double *cs,
+                        double b, int j, int c)
+{
+    const double x = b * (u[j] - u[c]);
+    double       s;
+
+    if (fabs(x) < 1e-6) return 1.0;
+    s  = fabs(x) > 1.0 ? sn[j] * cs[c] - cs[j] * sn[c] : sin(x);
+    s /= x;
+    s *= s;
+    return s * s;
+}
+
+void hvsr_ko_smooth(const double *y1, const double *y2, int nin, double f0,
+                    double df, int off, int nout, double b, double *z1,
+                    double *z2, double *work)
+{
+    const double *u = work, *sn = work + nin, *cs = work + 2 * (size_t)nin;
+    int           ic, j, j0;
+
+    if (b <= 0.0) {
+        memcpy(z1, y1 + off, (size_t)nout * sizeof *z1);
+        memcpy(z2, y2 + off, (size_t)nout * sizeof *z2);
+        return;
+    }
+    j0 = ko_axis(nin, f0, df, b, work);
     for (ic = 0; ic < nout; ic++) {
         const int c = off + ic;
         double    wsum = 0.0, s1 = 0.0, s2 = 0.0;
@@ -201,25 +254,64 @@ void hvsr_ko_smooth(const double *y1, const double *y2, int nin, double f0,
             continue;
         }
         for (j = j0; j < nin; j++) {
-            const double x = b * (u[j] - u[c]);
-            double       wgt;
+            const double wgt = ko_weight(u, sn, cs, b, j, c);
 
-            if (fabs(x) < 1e-6) {
-                wgt = 1.0;
-            } else {
-                double s = fabs(x) > 1.0 ? sn[j] * cs[c] - cs[j] * sn[c]
-                                         : sin(x);
-
-                s  /= x;
-                s  *= s;
-                wgt = s * s;
-            }
             wsum += wgt;
             s1   += wgt * y1[j];
             s2   += wgt * y2[j];
         }
         z1[ic] = s1 / wsum;
         z2[ic] = s2 / wsum;
+    }
+}
+
+/* the weights of the nj input bins from jlo against the block of
+ * output bins from c0 into the batch's table ([nj][KO_NB]): zero past
+ * the block's nb bins and at an output bin at zero frequency, which
+ * keeps its value */
+static void ko_chunk(const hvsr_batch *bt, int nfreq, double b, int jlo,
+                     int nj, int c0, int nb)
+{
+    const double *u = bt->axis, *sn = u + nfreq, *cs = u + 2 * (size_t)nfreq;
+    const int     klo = bt->j0 > c0 ? bt->j0 - c0 : 0;
+    int           j, k;
+
+    for (j = 0; j < nj; j++) {
+        double *t = bt->tab + (size_t)j * KO_NB;
+
+        for (k = 0; k < klo && k < KO_NB; k++) t[k] = 0.0;
+        for (; k < nb; k++) t[k] = ko_weight(u, sn, cs, b, jlo + j, c0 + k);
+        for (; k < KO_NB; k++) t[k] = 0.0;
+    }
+}
+
+/* the block's weight sums and one receiver's two weighted sums, each
+ * grown by the chunk's nj input bins in rising order */
+static void ko_sum(const double *restrict tab, int nj, double *restrict ws)
+{
+    int j, k;
+
+    for (j = 0; j < nj; j++) {
+        const double *t = tab + (size_t)j * KO_NB;
+
+        for (k = 0; k < KO_NB; k++) ws[k] += t[k];
+    }
+}
+
+static void ko_apply(const double *restrict tab, int nj, const double *y1,
+                     const double *y2, double *restrict a1,
+                     double *restrict a2)
+{
+    int j, k;
+
+    for (j = 0; j < nj; j++) {
+        const double *t  = tab + (size_t)j * KO_NB;
+        const double  v1 = y1[j], v2 = y2[j];
+
+        for (k = 0; k < KO_NB; k++) {
+            a1[k] += t[k] * v1;
+            a2[k] += t[k] * v2;
+        }
     }
 }
 
@@ -332,11 +424,135 @@ done:
     return rc;
 }
 
+/* the first bin of the ratios and the bin spacing, Hz */
+static void ratio_bins(const hvsr_plan *p, double *f0, double *df)
+{
+    *f0 = p->ilo / ((double)p->n1 * p->d1);
+    *df = 1.0 / ((double)p->n1 * p->d1);
+}
+
+int hvsr_batch_fit(const hvsr_plan *p, int64_t room)
+{
+    const int64_t each = (int64_t)p->nfreq * 16 + KO_NB * 16 + 4;
+    const int64_t once = (int64_t)p->nfreq * 24 + KO_NJ * KO_NB * 8;
+    int64_t       cap;
+
+    if (!(p->kob > 0.0) || room < once) return 0;
+    cap = (room - once) / each;
+    if (cap > p->n2) cap = p->n2;
+    return cap < 2 ? 0 : (int)cap;
+}
+
+void hvsr_batch_free(hvsr_batch *b)
+{
+    if (b == NULL) return;
+    free(b->rec);
+    free(b->lm);
+    free(b->acc);
+    free(b->axis);
+    free(b->tab);
+    free(b);
+}
+
+hvsr_batch *hvsr_batch_new(const hvsr_plan *p, int cap)
+{
+    const size_t nfreq = (size_t)p->nfreq;
+    hvsr_batch  *b;
+    double       f0, df;
+
+    if (cap < 2 || !(p->kob > 0.0)) return NULL;
+    b = calloc(1, sizeof *b);
+    if (b == NULL) return NULL;
+    b->cap  = cap;
+    b->rec  = malloc((size_t)cap * sizeof *b->rec);
+    b->lm   = malloc((size_t)cap * 2 * nfreq * sizeof *b->lm);
+    b->acc  = malloc((size_t)cap * 2 * KO_NB * sizeof *b->acc);
+    b->axis = malloc((size_t)3 * nfreq * sizeof *b->axis);
+    b->tab  = malloc((size_t)KO_NJ * KO_NB * sizeof *b->tab);
+    if (b->rec == NULL || b->lm == NULL || b->acc == NULL ||
+        b->axis == NULL || b->tab == NULL) {
+        hvsr_batch_free(b);
+        return NULL;
+    }
+    ratio_bins(p, &f0, &df);
+    b->j0 = ko_axis(p->nfreq, f0, df, p->kob, b->axis);
+    return b;
+}
+
+void hvsr_flush(const hvsr_plan *p, float *out)
+{
+    hvsr_batch  *bt = p->batch;
+    const int    nfreq = p->nfreq, nout = p->nout, off = p->olo - p->ilo;
+    const size_t plane = (size_t)p->n2 * (size_t)nout;
+    double       ws[KO_NB];
+    int          ic0, jlo, k, r;
+
+    if (bt == NULL || bt->n == 0) return;
+    /* a receiver alone gains nothing from a table: it takes the
+     * receiver-by-receiver loop, the batch's second place its scratch
+     * (a batch holds two at least) */
+    if (bt->n == 1) {
+        double *y1 = bt->lm, *y2 = y1 + nfreq, *z1 = y2 + nfreq, *z2 = z1 + nfreq;
+        double  f0, df;
+
+        ratio_bins(p, &f0, &df);
+        hvsr_ko_smooth(y1, y2, nfreq, f0, df, off, nout, p->kob, z1, z2,
+                       bt->axis);
+        for (k = 0; k < nout; k++) {
+            const size_t o = (size_t)bt->rec[0] * (size_t)nout + (size_t)k;
+
+            out[0 * plane + o] = (float)combine(z1[k], z2[k], p->combine);
+            out[1 * plane + o] = (float)z1[k];
+            out[2 * plane + o] = (float)z2[k];
+        }
+        bt->n = 0;
+        return;
+    }
+    for (ic0 = 0; ic0 < nout; ic0 += KO_NB) {
+        const int nb = nout - ic0 < KO_NB ? nout - ic0 : KO_NB;
+
+        for (k = 0; k < KO_NB; k++) ws[k] = 0.0;
+        memset(bt->acc, 0, (size_t)bt->n * 2 * KO_NB * sizeof *bt->acc);
+        for (jlo = bt->j0; jlo < nfreq; jlo += KO_NJ) {
+            const int nj = nfreq - jlo < KO_NJ ? nfreq - jlo : KO_NJ;
+
+            ko_chunk(bt, nfreq, p->kob, jlo, nj, off + ic0, nb);
+            ko_sum(bt->tab, nj, ws);
+            for (r = 0; r < bt->n; r++) {
+                const double *y1 = bt->lm + (size_t)r * 2 * (size_t)nfreq;
+                double       *a1 = bt->acc + (size_t)r * 2 * KO_NB;
+
+                ko_apply(bt->tab, nj, y1 + jlo, y1 + nfreq + jlo, a1,
+                         a1 + KO_NB);
+            }
+        }
+        for (r = 0; r < bt->n; r++) {
+            const double *y1 = bt->lm + (size_t)r * 2 * (size_t)nfreq;
+            const double *y2 = y1 + nfreq;
+            const double *a1 = bt->acc + (size_t)r * 2 * KO_NB;
+            const double *a2 = a1 + KO_NB;
+
+            for (k = 0; k < nb; k++) {
+                const int    c  = off + ic0 + k;
+                const size_t o  = (size_t)bt->rec[r] * (size_t)nout + (size_t)(ic0 + k);
+                const double z1 = c < bt->j0 ? y1[c] : a1[k] / ws[k];
+                const double z2 = c < bt->j0 ? y2[c] : a2[k] / ws[k];
+
+                out[0 * plane + o] = (float)combine(z1, z2, p->combine);
+                out[1 * plane + o] = (float)z1;
+                out[2 * plane + o] = (float)z2;
+            }
+        }
+    }
+    bt->n = 0;
+}
+
 int hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
                 int32_t *kept)
 {
-    const int n1 = p->n1, n2 = p->n2, n3 = p->n3, nfreq = p->nfreq, ilo = p->ilo;
+    const int n1 = p->n1, n2 = p->n2, n3 = p->n3, nfreq = p->nfreq;
     const int nout = p->nout, off = p->olo - p->ilo;
+    hvsr_batch *bt = p->kob > 0.0 ? p->batch : NULL;
     double *csum = malloc(((size_t)n1 + 1) * sizeof *csum);
     double *h1v  = calloc((size_t)nfreq, sizeof *h1v);
     double *h2v  = calloc((size_t)nfreq, sizeof *h2v);
@@ -347,7 +563,7 @@ int hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
     double *lsd  = calloc((size_t)nout, sizeof *lsd);
     int    *valid = malloc((size_t)n3 * sizeof *valid);
     const float *src[3];
-    int     iw, ic, comp, nvalid = 0, rc = 0;
+    int     iw, ic, comp, nvalid = 0, held = 0, rc = 0;
 
     src[0] = p->z; src[1] = p->h1; src[2] = p->h2;
     /* no scratch is an error, never a receiver with no kept windows */
@@ -376,9 +592,15 @@ int hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
     }
     kept[ir] = nvalid;
     if (nvalid >= p->nmin) {
-        double f0 = ilo / ((double)n1 * p->d1);
-        double df = 1.0 / ((double)n1 * p->d1);
+        double *l1 = h1v, *l2 = h2v;
 
+        /* under a batch the log-means are held there, and the
+         * smoothing waits for the receivers it is shared with */
+        if (bt != NULL) {
+            l1   = bt->lm + (size_t)bt->n * 2 * (size_t)nfreq;
+            l2   = l1 + nfreq;
+            held = 1;
+        }
         for (ic = 0; ic < nfreq; ic++) {
             double s1 = 0.0, s2 = 0.0;
 
@@ -387,13 +609,18 @@ int hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
                 s1 += log(hov[((size_t)iw * (size_t)nfreq + (size_t)ic) * 2]     + 1e-300);
                 s2 += log(hov[((size_t)iw * (size_t)nfreq + (size_t)ic) * 2 + 1] + 1e-300);
             }
-            h1v[ic] = exp(s1 / nvalid);
-            h2v[ic] = exp(s2 / nvalid);
+            l1[ic] = exp(s1 / nvalid);
+            l2[ic] = exp(s2 / nvalid);
         }
-        hvsr_ko_smooth(h1v, h2v, nfreq, f0, df, off, nout, p->kob, s1v, s2v,
-                       work);
-        for (ic = 0; ic < nout; ic++)
-            cmb[ic] = combine(s1v[ic], s2v[ic], p->combine);
+        if (!held) {
+            double f0, df;
+
+            ratio_bins(p, &f0, &df);
+            hvsr_ko_smooth(h1v, h2v, nfreq, f0, df, off, nout, p->kob, s1v,
+                           s2v, work);
+            for (ic = 0; ic < nout; ic++)
+                cmb[ic] = combine(s1v[ic], s2v[ic], p->combine);
+        }
         /* the spread of the kept windows' combined ratios about their
          * own log-mean, bin by bin: a spread of windows, unsmoothed */
         if (nvalid > 1) {
@@ -424,10 +651,17 @@ int hvsr_finish(const hvsr_plan *p, const double *hov, int ir, float *out,
     for (ic = 0; ic < nout; ic++) {
         size_t o = (size_t)ir * (size_t)nout + (size_t)ic, plane = (size_t)n2 * (size_t)nout;
 
-        out[0 * plane + o] = (float)cmb[ic];
-        out[1 * plane + o] = (float)s1v[ic];
-        out[2 * plane + o] = (float)s2v[ic];
+        if (!held) {
+            out[0 * plane + o] = (float)cmb[ic];
+            out[1 * plane + o] = (float)s1v[ic];
+            out[2 * plane + o] = (float)s2v[ic];
+        }
         out[3 * plane + o] = (float)lsd[ic];
+    }
+    /* a held receiver's first three rows are the batch's to write */
+    if (held) {
+        bt->rec[bt->n++] = ir;
+        if (bt->n == bt->cap) hvsr_flush(p, out);
     }
 done:
     free(csum);

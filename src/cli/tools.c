@@ -111,9 +111,12 @@ static const gb_param params_arraybeam[] = {
       "2, windows on axis 3", NULL },
     { "mem",     "float",  "70 percent of the memory limit",
       "gigabytes of host memory the tool may hold: the input whole, "
-      "the CSDM of one group, and the panels; the need is stated "
-      "and refused when it exceeds mem=, rather than failing in "
-      "malloc", NULL },
+      "the CSDM of one group and the matrix the beam is formed from "
+      "(nk by n2 by n2 complex doubles each, under either "
+      "estimator), the smaller arrays of the backend that runs, and "
+      "the outputs, each counted as it is allocated; the need is "
+      "stated and refused when it exceeds mem=, rather than failing "
+      "in malloc", NULL },
     { "device",  "string", "auto",
       "backend: auto runs the gpu when one is usable, else the cpu "
       "with a stderr notice; cuda requires the gpu or refuses; cpu "
@@ -332,7 +335,10 @@ static const gb_param params_hvsr[] = {
       "components are held whole: the tool states the need and "
       "refuses when it exceeds mem=, rather than failing in malloc; "
       "the default is 70 percent of the tightest of the cgroup, "
-      "SLURM, and node limits", NULL },
+      "SLURM, and node limits. what mem= leaves past that need "
+      "holds receivers' log-means, 16 bytes a bin each, so that "
+      "kob= smooths them together; when it holds fewer than two "
+      "they are smoothed one by one, slower, to the same bits", NULL },
     { "device",   "string", "auto",
       "backend: auto runs the gpu when one is usable, else the cpu "
       "with a stderr notice; cuda requires the gpu or refuses; cpu "
@@ -375,7 +381,11 @@ static const char desc_hvsr[] =
     "neighbours under a window of fixed width in log frequency,\n"
     "(sin(b log10(f/fc)) / (b log10(f/fc)))^4 with b = kob=, so the\n"
     "window widens in Hz with frequency and treats every octave alike\n"
-    "(Konno and Ohmachi 1998).\n"
+    "(Konno and Ohmachi 1998). The window's weights depend on the bins\n"
+    "alone, so they are formed once for as many receivers as mem= leaves\n"
+    "room to hold the log-means of, and receiver by receiver when it\n"
+    "leaves room for fewer than two; the output is the same to the bit\n"
+    "either way, and verbose=y says which.\n"
     "\n"
     "Combining the horizontals (combine=): nakamura sqrt(H1^2 + H2^2)/V,\n"
     "the vector sum of the two ratios and sqrt(2) times rms; geomean\n"
