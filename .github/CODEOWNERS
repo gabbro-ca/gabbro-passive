@@ -1,0 +1,9 @@
+# the code owners of gabbro-passive: GitHub asks them to review every pull request, and main's ruleset counts only their approval (the core's scripts/main_ruleset.py and GOVERNANCE.md).
+#
+# Copyright 2026 The gabbro authors
+#
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 The gabbro authors
+# Provenance: original work.
+
+* @aaronjgirard @jshragge
