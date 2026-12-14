@@ -2,7 +2,7 @@
 #
 # Written by Aaron Girard, Center for Wave Phenomena,
 # Colorado School of Mines, September 2026.
-# Updated November 2026.
+# Updated December 2026.
 #
 # Copyright 2026 The gabbro authors
 #
@@ -105,6 +105,18 @@ count  = "one or more"
 format = "complex"
 doc    = "windowed spectra, one congruent cube per component: frequency, receiver, window; one, three, or four inputs"
 
+[[input]]
+name   = "recs=recs.rsf"
+count  = "one or none"
+format = "float"
+doc    = "station coordinates, n1=2 (x, y in meters) and a column per receiver; required by rotate=y"
+
+[[input]]
+name   = "masters=masters.rsf"
+count  = "one or none"
+format = "int"
+doc    = "0-based receiver indices to use as masters; unset, every receiver is one"
+
 [[param]]
 name    = "rotate"
 type    = "bool"
@@ -162,16 +174,19 @@ doc     = "also write the RMS convergence curve of the stack to rmsout="
 [[param]]
 name    = "rmsout"
 type    = "string"
+file    = "out"
 doc     = "where rms=y writes the curve: float, one value per window count"
 
 [[param]]
 name    = "recs"
 type    = "string"
+file    = "in"
 doc     = "station coordinates: float, n1=2 (x, y in meters), n2=receivers; required by rotate=y, which refuses two receivers at one point"
 
 [[param]]
 name    = "masters"
 type    = "string"
+file    = "in"
 doc     = "int, 0-based receiver indices to use as masters; default every receiver"
 
 [[param]]
