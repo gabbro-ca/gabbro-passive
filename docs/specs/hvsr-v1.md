@@ -1,6 +1,6 @@
 # Multitaper H/V spectral ratio: spec, v1
 
-Updated 2026-12-03 18:21 MST
+Updated 2026-12-14 21:52 MST
 
 **Status: spec, written 2026-09-16, before any code here**, per the
 spec-before-code rule, with real data holding the veto. Sources:
@@ -317,8 +317,10 @@ float64 accumulation), the tapers held tighter:
   path, cuda agrees with cpu to the same `rtol`, every value is finite,
   the receiver under `nmin=` is zero on both and the kept counts agree.
 - **H6, the figure**: a panel of O'Connell and Girard (2026)
-  reproduced on the Kilauea data the maintainer supplies, black-box
-  in scratch, committed nowhere; real data holds the veto.
+  reproduced on the Kilauea data the maintainer supplies (FDSN
+  networks 6F, doi:10.7914/gqdb-hs97, and 8M, doi:10.7914/fnv9-9r38,
+  which DataCite lists as available from 2028-01-21), black-box in
+  scratch, committed nowhere; real data holds the veto.
 
 ## 4. `hvsr_env`, deferred
 

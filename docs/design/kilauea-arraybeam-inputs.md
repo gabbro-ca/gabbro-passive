@@ -1,6 +1,6 @@
 # Kilauea 2023 array beams with gbarraybeam: the inputs, the runs and the comparison
 
-Updated 2026-11-30 23:47 MST
+Updated 2026-12-14 21:52 MST
 
 Stage 1 of the maintainer's prompt of 2026-10-15 12:45 MDT (pasted
 into the session, not yet in the tree): what the data, the
@@ -30,6 +30,10 @@ compare against `srcmovie_beams.py`; the source map compares against
 `srcmovie_compute.py`.
 
 ## 2. The data
+
+The nodal array's records are deposited as FDSN networks 6F
+(doi:10.7914/gqdb-hs97) and 8M (doi:10.7914/fnv9-9r38, which DataCite
+lists as available from 2028-01-21).
 
 **File.** `/projects/cwp/scratch/owills/cwp/Kilauea/owills/Zdetrend.rsf@`
 on Wendian, 146 432 793 600 bytes, with its header at

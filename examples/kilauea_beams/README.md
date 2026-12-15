@@ -1,6 +1,6 @@
 # Array beams per frame of the Kilauea cube
 
-Updated 2026-10-16 01:30 MDT
+Updated 2026-12-14 21:52 MST
 
 Where the ambient noise comes from, frame by frame: the Kilauea 2023
 nodal array's hourly vertical cube (`[time][hour][receiver]`, the
@@ -13,6 +13,10 @@ velocity law, and the local peak vectors at reference points over
 the array. The method is the sibling's `docs/specs/array-beams-v1.md`
 and the inputs are recorded in `docs/design/kilauea-arraybeam-inputs.md`,
 whose stage 2 record is this flow's one-frame ancestor.
+
+The array's records are deposited as FDSN networks 6F
+(doi:10.7914/gqdb-hs97) and 8M (doi:10.7914/fnv9-9r38, which DataCite
+lists as available from 2028-01-21).
 
 `flow.py` declares it, `steps.py` holds the python actions (the
 receiver and velocity tables of the real data read into rsf, the
