@@ -14,8 +14,7 @@ Beams formed from the cross-spectral density matrix (CSDM) of the
 windowed volume of the QC chain, the core's ADR 0068 and
 docs/specs/array-beams-v1.md: time on axis 1, receivers on axis 2,
 windows on axis 3, with recs= the receiver coordinates as xcorr and
-beamsteer take them (float, n1 = 2, x then y in metres, n2 =
-receivers; x east and y north is the plot's reading). Where
+beamsteer take them (x east and y north is the plot's reading). Where
 beamsteer sums delayed traces, arraybeam sums receiver pairs, so a
 dead trace (any NaN or Inf sample, or all zeros) drops out exactly,
 pairs can be limited by distance, and the beam can be formed at
@@ -47,9 +46,8 @@ times its mean diagonal and is scaled so white noise gives 1
 everywhere; it is a contrast, not a semblance, and dmax= does not
 apply to it. Either panel is the mean over the band's bins.
 
-Local beams (refs=, radius=, knear=, nmin=): with refs= (float,
-n1 = 2, n2 = reference points, metres) a beam is formed at each
-reference point over its subarray, the receivers within radius=
+Local beams (refs=, radius=, knear=, nmin=): with refs= a beam is
+formed at each reference point over its subarray, the receivers within radius=
 of it or the knear= nearest; without refs= the one reference point
 is the receivers' centroid and the subarray every receiver. A
 subarray with fewer than nmin= receivers live somewhere in the
@@ -90,12 +88,15 @@ when stderr is redirected.
 | input | count | format | meaning |
 |---|---|---|---|
 | `in.rsf` | one | float | the windowed volume, time on axis 1, receivers on axis 2, windows on axis 3; stdin when no file is named |
+| `recs=recs.rsf` | one | float | receiver coordinates, n1 = 2 (x, y in metres), n2 = receivers |
+| `refs=refs.rsf` | one or none | float | reference points, n1 = 2 (x, y in metres), n2 = points; the centroid when omitted |
+| `vels=vels.rsf` | one or none | float | the phase-velocity law c(f), n1 = 2 (f in Hz, c in m/s), n2 = points; or give one vel= |
 
 ## Parameters
 
 | parameter | type | default | meaning |
 |---|---|---|---|
-| `recs=` | string | `-` | receiver coordinates: float, n1 = 2 (x, y in metres), n2 = receivers; must be given |
+| `recs=` | string, file in | `-` | receiver coordinates: float, n1 = 2 (x, y in metres), n2 = receivers; must be given |
 | `pmax=` | float | `-` | the grid's half-width in slowness, s/m; must be given and positive |
 | `np=` | int | 51 | grid points per slowness axis; odd, at least 3 |
 | `fmin=` | float | 0 | the lowest frequency in the band, Hz |
@@ -105,11 +106,11 @@ when stderr is redirected.
 | `est=` | enum | bartlett | the estimator: bartlett (autos excluded, pair normalised) or capon |
 | `load=` | float | 0.01 | capon's diagonal loading, as a fraction of the matrix's mean diagonal; where a band bin has no energy across the subarray the loaded matrix is singular, and that beam is written as zeros and counted on stderr apart, naming the failed factor |
 | `dmax=` | float | 0 | only receiver pairs closer than this, metres, enter the Bartlett beam; 0 for every pair |
-| `refs=` | string | `-` | reference points: float, n1 = 2 (x, y in metres), n2 = points; the centroid when omitted |
+| `refs=` | string, file in | `-` | reference points: float, n1 = 2 (x, y in metres), n2 = points; the centroid when omitted |
 | `radius=` | float | 0 | each reference point's subarray is the receivers within this, metres; 0 for every receiver |
 | `knear=` | int | 0 | each reference point's subarray is the k nearest receivers; 0 for every receiver |
 | `nmin=` | int | 3 | a subarray with fewer live receivers is written as zeros, and so is a group's source map; stderr counts each |
-| `peakout=` | string | `-` | where to write the peaks: float, n1 = 6 (px, py, vapp, baz, power, nlive), n2 = reference points, n3 = windows |
+| `peakout=` | string, file out | `-` | where to write the peaks: float, n1 = 6 (px, py, vapp, baz, power, nlive), n2 = reference points, n3 = windows |
 | `snx=` | int | 0 | source grid points along x; 0 for no point-source beam |
 | `sny=` | int | 0 | source grid points along y |
 | `sox=` | float | 0 | the source grid's first x, metres |
@@ -117,19 +118,22 @@ when stderr is redirected.
 | `sdx=` | float | 0 | the source grid's x spacing, metres |
 | `sdy=` | float | 0 | the source grid's y spacing, metres |
 | `vel=` | float | 0 | the phase velocity of the point-source beam, m/s, a constant; or give vels= |
-| `vels=` | string | `-` | the phase-velocity law c(f): float, n1 = 2 (f in Hz, c in m/s), n2 = points, rising in f |
-| `srcout=` | string | `-` | where to write the source map: float, x on axis 1, y on axis 2, windows on axis 3 |
+| `vels=` | string, file in | `-` | the phase-velocity law c(f): float, n1 = 2 (f in Hz, c in m/s), n2 = points, rising in f |
+| `srcout=` | string, file out | `-` | where to write the source map: float, x on axis 1, y on axis 2, windows on axis 3 |
 | `mem=` | float | 70 percent of the memory limit | gigabytes of host memory the tool may hold: the input whole, the CSDM of one group and the matrix the beam is formed from (nk by n2 by n2 complex doubles each, under either estimator), the smaller arrays of the backend that runs, and the outputs, each counted as it is allocated; the need is stated and refused when it exceeds mem=, rather than failing in malloc |
 | `device=` | string | auto | backend: auto runs the gpu when one is usable, else the cpu with a stderr notice; cuda requires the gpu or refuses; cpu forces the cpu path |
 
 ## Examples
 
-Every example below runs in ci and prints what it says it prints (the core's `scripts/test_examples.py`, run from the core checkout at the pin).
+Every example below runs in ci with `GB_DATAPATH` set, and prints what it says it prints (the core's `scripts/test_examples.py`, run from the core checkout at the pin).
 
 **Two receivers on the x axis firing together: one pair, Bartlett one along px = 0, zero at the edges**
 
 ```sh
-gbspike n1=2 n2=2 nsp=1 k1=1 k2=2 mag=100 > recs.rsf; gbspike n1=2 n2=2 k1=1 d1=1 | gbarraybeam recs=recs.rsf pmax=0.01 np=3 nmin=2 | gbdisfil
+gbspike n1=2 n2=2 nsp=1 k1=1 k2=2 mag=100 > recs.rsf
+gbspike n1=2 n2=2 k1=1 d1=1 |
+gbarraybeam recs=recs.rsf pmax=0.01 np=3 nmin=2 |
+gbdisfil
 ```
 
 prints:
@@ -141,7 +145,9 @@ prints:
 **The grid needs a centre, so np= is odd**
 
 ```sh
-gbspike n1=2 n2=2 nsp=1 k1=1 k2=2 mag=100 > recs.rsf; gbspike n1=2 n2=2 k1=1 d1=1 | gbarraybeam recs=recs.rsf pmax=0.01 np=4
+gbspike n1=2 n2=2 nsp=1 k1=1 k2=2 mag=100 > recs.rsf
+gbspike n1=2 n2=2 k1=1 d1=1 |
+gbarraybeam recs=recs.rsf pmax=0.01 np=4
 ```
 
 refuses with:

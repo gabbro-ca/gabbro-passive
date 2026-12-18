@@ -2,7 +2,7 @@
 #
 # Written by Aaron Girard, Center for Wave Phenomena,
 # Colorado School of Mines, September 2026.
-# Updated October 2026.
+# Updated December 2026.
 #
 # Copyright 2026 The gabbro authors
 #
@@ -86,11 +86,22 @@ doc     = "gigabytes of host memory the tool may hold. the ZR, RZ and ZZ blocks 
 
 [[example]]
 title  = "A retrograde ellipse, H/V 0.5, moving east past two stations: receiver to master reads +0.5"
-cmd    = "{gb}spike n1=4 n2=2 n3=1 nsp=4 k1=1,3,2,4 k2=1,1,2,2 mag=1,-1,1,-1 | {gb}fft1 > Z.rsf; {gb}spike n1=4 n2=2 n3=1 nsp=4 k1=2,4,1,3 k2=1,1,2,2 mag=-0.5,0.5,0.5,-0.5 | {gb}fft1 > E.rsf; {gb}spike n1=4 n2=2 n3=1 mag=0 | {gb}fft1 > N.rsf; {gb}spike n1=2 n2=2 k1=1 k2=2 mag=100 > recs.rsf; {gb}xcorr N.rsf E.rsf Z.rsf rotate=y recs=recs.rsf out=c.rsf; {gb}ellipticity c.rsf eps=1e-9 | {gb}disfil"
+cmd    = '''
+{gb}spike n1=4 n2=2 n3=1 nsp=4 k1=1,3,2,4 k2=1,1,2,2 mag=1,-1,1,-1 |
+{gb}fft1 > Z.rsf
+{gb}spike n1=4 n2=2 n3=1 nsp=4 k1=2,4,1,3 k2=1,1,2,2 \
+    mag=-0.5,0.5,0.5,-0.5 | {gb}fft1 > E.rsf
+{gb}spike n1=4 n2=2 n3=1 mag=0 | {gb}fft1 > N.rsf
+{gb}spike n1=2 n2=2 k1=1 k2=2 mag=100 > recs.rsf
+{gb}xcorr N.rsf E.rsf Z.rsf rotate=y recs=recs.rsf out=c.rsf
+{gb}ellipticity c.rsf eps=1e-9 | {gb}disfil'''
 expect = "6:                 (0,0)              (0.5,0)                (0,0)"
 
 [[example]]
 title   = "An unrotated volume is refused; it has no radial"
-cmd     = "{gb}spike n1=4 n2=2 n3=1 | {gb}fft1 > w.rsf; {gb}xcorr w.rsf w.rsf w.rsf out=c.rsf; {gb}ellipticity c.rsf out=a.rsf"
+cmd     = '''
+{gb}spike n1=4 n2=2 n3=1 | {gb}fft1 > w.rsf
+{gb}xcorr w.rsf w.rsf w.rsf out=c.rsf
+{gb}ellipticity c.rsf out=a.rsf'''
 expect  = "ellipticity: the volume was not correlated with rotate=y; unrotated N and E blocks have no radial"
 refuses = true

@@ -56,12 +56,19 @@ blocks carry phase alone and the ratio would read one.
 
 ## Examples
 
-Every example below runs in ci and prints what it says it prints (the core's `scripts/test_examples.py`, run from the core checkout at the pin).
+Every example below runs in ci with `GB_DATAPATH` set, and prints what it says it prints (the core's `scripts/test_examples.py`, run from the core checkout at the pin).
 
 **A retrograde ellipse, H/V 0.5, moving east past two stations: receiver to master reads +0.5**
 
 ```sh
-gbspike n1=4 n2=2 n3=1 nsp=4 k1=1,3,2,4 k2=1,1,2,2 mag=1,-1,1,-1 | gbfft1 > Z.rsf; gbspike n1=4 n2=2 n3=1 nsp=4 k1=2,4,1,3 k2=1,1,2,2 mag=-0.5,0.5,0.5,-0.5 | gbfft1 > E.rsf; gbspike n1=4 n2=2 n3=1 mag=0 | gbfft1 > N.rsf; gbspike n1=2 n2=2 k1=1 k2=2 mag=100 > recs.rsf; gbxcorr N.rsf E.rsf Z.rsf rotate=y recs=recs.rsf out=c.rsf; gbellipticity c.rsf eps=1e-9 | gbdisfil
+gbspike n1=4 n2=2 n3=1 nsp=4 k1=1,3,2,4 k2=1,1,2,2 mag=1,-1,1,-1 |
+gbfft1 > Z.rsf
+gbspike n1=4 n2=2 n3=1 nsp=4 k1=2,4,1,3 k2=1,1,2,2 \
+    mag=-0.5,0.5,0.5,-0.5 | gbfft1 > E.rsf
+gbspike n1=4 n2=2 n3=1 mag=0 | gbfft1 > N.rsf
+gbspike n1=2 n2=2 k1=1 k2=2 mag=100 > recs.rsf
+gbxcorr N.rsf E.rsf Z.rsf rotate=y recs=recs.rsf out=c.rsf
+gbellipticity c.rsf eps=1e-9 | gbdisfil
 ```
 
 prints:
@@ -73,7 +80,9 @@ prints:
 **An unrotated volume is refused; it has no radial**
 
 ```sh
-gbspike n1=4 n2=2 n3=1 | gbfft1 > w.rsf; gbxcorr w.rsf w.rsf w.rsf out=c.rsf; gbellipticity c.rsf out=a.rsf
+gbspike n1=4 n2=2 n3=1 | gbfft1 > w.rsf
+gbxcorr w.rsf w.rsf w.rsf out=c.rsf
+gbellipticity c.rsf out=a.rsf
 ```
 
 refuses with:
