@@ -498,7 +498,10 @@ int gb_tool_arraybeam(int argc, char **argv)
         if (gb_axis_set(out, 2, ax, &e) != 0) { rc = gbcli_fail("arraybeam", &e); goto done; }
         if (gb_axis_set(out, 3, axw, &e) != 0) { rc = gbcli_fail("arraybeam", &e); goto done; }
         ax.n = nref; ax.d = 1.0; ax.o = 0.0; ax.label = "Reference"; ax.unit = NULL;
+        /* which way p points goes with the panel, as beamsteer's does,
+         * so that a reader does not assume it (surface-wave D6) */
         if (gb_axis_set(out, 4, ax, &e) != 0 ||
+            gb_put_string(out, "arraybeam_slowness", "propagation", &e) != 0 ||
             gb_put_string(out, "arraybeam_est", est, &e) != 0 ||
             gb_put_int(out, "arraybeam_whiten", p.whiten, &e) != 0 ||
             gb_put_float(out, "arraybeam_dmax", p.dmax, &e) != 0 ||
@@ -519,8 +522,13 @@ int gb_tool_arraybeam(int argc, char **argv)
         }
         ax.n = nref; ax.label = "Reference";
         if (gb_axis_set(pf, 2, ax, &e) != 0) { rc = gbcli_fail("arraybeam", &e); goto done; }
+        /* the peaks carry p's direction and the way baz is counted,
+         * clockwise from north (+y), of the direction the wave comes
+         * from (surface-wave D6) */
         if (gb_axis_set(pf, 3, axw, &e) != 0 ||
             gb_put_string(pf, "arraybeam_peak", "px,py,vapp,baz,power,nlive", &e) != 0 ||
+            gb_put_string(pf, "arraybeam_slowness", "propagation", &e) != 0 ||
+            gb_put_string(pf, "arraybeam_baz", "clockwise", &e) != 0 ||
             gb_write_floats(pf, peaks, (size_t)ng * (size_t)nref * ARRAYBEAM_PEAK_N, &e) < 0) {
             rc = gbcli_fail("arraybeam", &e);
             goto done;

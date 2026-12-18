@@ -88,7 +88,10 @@ static const gb_param params_arraybeam[] = {
       "and so is a group's source map; stderr counts each", NULL, NULL },
     { "peakout", "string", NULL,
       "where to write the peaks: float, n1 = 6 (px, py, vapp, baz, "
-      "power, nlive), n2 = reference points, n3 = windows", NULL, "out" },
+      "power, nlive), n2 = reference points, n3 = windows; its "
+      "header says arraybeam_slowness=propagation and "
+      "arraybeam_baz=clockwise, baz counted clockwise from north "
+      "(+y) to where the wave comes from", NULL, "out" },
     { "snx",     "int",    "0",
       "source grid points along x; 0 for no point-source beam", NULL, NULL },
     { "sny",     "int",    "0",
@@ -149,7 +152,8 @@ static const char desc_arraybeam[] =
     "grid of horizontal slowness p = (px, py), each in -pmax= to pmax=\n"
     "over np= points (odd, so the grid has a centre), a wave reaching\n"
     "receiver j at t0 + p . (x_j - x_0) peaks at p: p points along\n"
-    "propagation and its backazimuth is p reversed (ADR 0056). The\n"
+    "propagation (the header's arraybeam_slowness=propagation) and its\n"
+    "backazimuth is p reversed (ADR 0056). The\n"
     "Bartlett beam is the real part of conj(e_j) C_jl e_l summed over\n"
     "the entering pairs j != l, the autos excluded, over the sum of\n"
     "sqrt(C_jj C_ll) over the same pairs, so a noise-free plane wave\n"
@@ -181,7 +185,8 @@ static const char desc_arraybeam[] =
     "beamsteer's. peakout= writes per reference point and window the\n"
     "panel's largest grid value as six floats on axis 1: px, py, the\n"
     "apparent velocity 1/|p| in m/s (0 at the origin), the backazimuth\n"
-    "atan2(-px, -py) in degrees clockwise from north, the peak value,\n"
+    "atan2(-px, -py) in degrees clockwise from north\n"
+    "(arraybeam_baz=clockwise), the peak value,\n"
     "and the subarray's live receivers; reference points on axis 2,\n"
     "windows on axis 3. srcout= writes the source map, x on axis 1 and\n"
     "y on axis 2 in metres, windows on axis 3. The whole input is held\n"

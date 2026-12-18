@@ -35,7 +35,8 @@ Plane-wave beams (pmax=, np=, est=, load=, dmax=): over a square
 grid of horizontal slowness p = (px, py), each in -pmax= to pmax=
 over np= points (odd, so the grid has a centre), a wave reaching
 receiver j at t0 + p . (x_j - x_0) peaks at p: p points along
-propagation and its backazimuth is p reversed (ADR 0056). The
+propagation (the header's arraybeam_slowness=propagation) and its
+backazimuth is p reversed (ADR 0056). The
 Bartlett beam is the real part of conj(e_j) C_jl e_l summed over
 the entering pairs j != l, the autos excluded, over the sum of
 sqrt(C_jj C_ll) over the same pairs, so a noise-free plane wave
@@ -67,7 +68,8 @@ under stack=y), reference points on axis 4; axes 1 to 3 are
 beamsteer's. peakout= writes per reference point and window the
 panel's largest grid value as six floats on axis 1: px, py, the
 apparent velocity 1/|p| in m/s (0 at the origin), the backazimuth
-atan2(-px, -py) in degrees clockwise from north, the peak value,
+atan2(-px, -py) in degrees clockwise from north
+(arraybeam_baz=clockwise), the peak value,
 and the subarray's live receivers; reference points on axis 2,
 windows on axis 3. srcout= writes the source map, x on axis 1 and
 y on axis 2 in metres, windows on axis 3. The whole input is held
@@ -110,7 +112,7 @@ when stderr is redirected.
 | `radius=` | float | 0 | each reference point's subarray is the receivers within this, metres; 0 for every receiver |
 | `knear=` | int | 0 | each reference point's subarray is the k nearest receivers; 0 for every receiver |
 | `nmin=` | int | 3 | a subarray with fewer live receivers is written as zeros, and so is a group's source map; stderr counts each |
-| `peakout=` | string, file out | `-` | where to write the peaks: float, n1 = 6 (px, py, vapp, baz, power, nlive), n2 = reference points, n3 = windows |
+| `peakout=` | string, file out | `-` | where to write the peaks: float, n1 = 6 (px, py, vapp, baz, power, nlive), n2 = reference points, n3 = windows; its header says arraybeam_slowness=propagation and arraybeam_baz=clockwise, baz counted clockwise from north (+y) to where the wave comes from |
 | `snx=` | int | 0 | source grid points along x; 0 for no point-source beam |
 | `sny=` | int | 0 | source grid points along y |
 | `sox=` | float | 0 | the source grid's first x, metres |
