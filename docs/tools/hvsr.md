@@ -79,13 +79,15 @@ plain log-mean stand in its place (NOTICE).
 | input | count | format | meaning |
 |---|---|---|---|
 | `z.rsf` | one | float | the vertical component, windowed: time, receivers, windows; stdin when no file is named |
+| `h1=n.rsf` | one | float | the first horizontal component, the vertical's shape |
+| `h2=e.rsf` | one | float | the second horizontal component, the vertical's shape |
 
 ## Parameters
 
 | parameter | type | default | meaning |
 |---|---|---|---|
-| `h1=` | string | `-` | the first horizontal component, the vertical's shape; must be given |
-| `h2=` | string | `-` | the second horizontal component, the vertical's shape; must be given |
+| `h1=` | string, file in | `-` | the first horizontal component, the vertical's shape; must be given |
+| `h2=` | string, file in | `-` | the second horizontal component, the vertical's shape; must be given |
 | `ntaper=` | int | 5 | Slepian tapers per window, at most 2 nw - 1 (the ones that concentrate in the band) |
 | `nw=` | int | 3 | the tapers' time-bandwidth product; 2 nw must stay below the samples per window |
 | `fmin=` | float | 0.1 | the lowest output frequency, Hz |
@@ -96,19 +98,23 @@ plain log-mean stand in its place (NOTICE).
 | `nmin=` | int | 5 | a receiver with fewer kept windows is written as zeros |
 | `kob=` | float | 40 | Konno-Ohmachi bandwidth; 0 disables the smoothing |
 | `combine=` | enum | nakamura | how the horizontals combine: nakamura (the vector sum), geomean, rms, or max |
-| `keptout=` | string | `-` | where to write the kept-window count per receiver: int, n1 = receivers |
-| `taperout=` | string | `-` | where to write the tapers: float, n1 = samples, n2 = ntaper |
+| `keptout=` | string, file out | `-` | where to write the kept-window count per receiver: int, n1 = receivers |
+| `taperout=` | string, file out | `-` | where to write the tapers: float, n1 = samples, n2 = ntaper |
 | `mem=` | float | 70 percent of the memory limit | gigabytes of host memory the tool may hold. the three components are held whole: the tool states the need and refuses when it exceeds mem=, rather than failing in malloc; the default is 70 percent of the tightest of the cgroup, SLURM, and node limits. what mem= leaves past that need holds receivers' log-means, 16 bytes a bin each, so that kob= smooths them together; when it holds fewer than two they are smoothed one by one, slower, to the same bits |
 | `device=` | string | auto | backend: auto runs the gpu when one is usable, else the cpu with a stderr notice; cuda requires the gpu or refuses; cpu forces the cpu path |
 
 ## Examples
 
-Every example below runs in ci and prints what it says it prints (the core's `scripts/test_examples.py`, run from the core checkout at the pin).
+Every example below runs in ci with `GB_DATAPATH` set, and prints what it says it prints (the core's `scripts/test_examples.py`, run from the core checkout at the pin).
 
 **Horizontals at twice and three times the vertical give H/V of 2 and 3, combined sqrt(13)**
 
 ```sh
-gbspike n1=64 n2=1 n3=8 d1=0.01 | gbnoise seed=7 var=1 > z.rsf; gbscale dscale=2 < z.rsf > n.rsf; gbscale dscale=3 < z.rsf > e.rsf; gbhvsr h1=n.rsf h2=e.rsf fmin=10 fmax=20 kob=0 < z.rsf | gbwindow n1=1 f1=3 | gbthreshold value=1e-6 | gbdisfil
+gbspike n1=64 n2=1 n3=8 d1=0.01 | gbnoise seed=7 var=1 > z.rsf
+gbscale dscale=2 < z.rsf > n.rsf
+gbscale dscale=3 < z.rsf > e.rsf
+gbhvsr h1=n.rsf h2=e.rsf fmin=10 fmax=20 kob=0 < z.rsf |
+gbwindow n1=1 f1=3 | gbthreshold value=1e-6 | gbdisfil
 ```
 
 prints:

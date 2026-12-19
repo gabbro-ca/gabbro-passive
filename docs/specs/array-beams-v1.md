@@ -1,6 +1,6 @@
 # Array beams from the cross-spectral matrix: spec, v1
 
-Updated 2026-12-03 17:58 MST
+Updated 2026-12-18 16:51 MST
 
 **Status: spec, written 2026-10-15 00:40 MDT, before any code
 here**, per the spec-before-code rule, with real data holding the
@@ -223,6 +223,15 @@ gabbro-ca/gabbro#176: until then every output carried `o3=0`,
 `d3=1` and the label `Window`, whatever the input held).
 The header carries `arraybeam_est`, `arraybeam_whiten`,
 `arraybeam_dmax` and `arraybeam_peak` (the row's order).
+The conventions go with the files, by D6 of the core's
+`docs/specs/surface-wave-v1.md` (amended 2026-12-18 16:51 MST,
+gabbro-passive#21): the panel and the peaks carry
+`arraybeam_slowness=propagation` ($\vec p$ points the way the wave
+travels, as the core's `beamsteer_slowness=propagation` says), and
+the peaks carry `arraybeam_baz=clockwise` ($\beta$ counted clockwise
+from north, $+y$, to the direction the wave comes from, sect. 2.6).
+A file written before the keys has both conventions all the same,
+the only ones `arraybeam` has had.
 
 Memory: the input is held whole, and the CSDM of one group is
 $n_k\thinspace n_2^2$ complex doubles; the need is stated against `mem=`

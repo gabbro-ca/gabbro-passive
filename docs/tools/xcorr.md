@@ -83,6 +83,8 @@ finished, which needs out= to be a file.
 | input | count | format | meaning |
 |---|---|---|---|
 | `N.rsf E.rsf Z.rsf [P.rsf]` | one or more | complex | windowed spectra, one congruent cube per component: frequency, receiver, window; one, three, or four inputs |
+| `recs=recs.rsf` | one or none | float | station coordinates, n1=2 (x, y in meters) and a column per receiver; required by rotate=y |
+| `masters=masters.rsf` | one or none | int | 0-based receiver indices to use as masters; unset, every receiver is one |
 
 ## Parameters
 
@@ -97,21 +99,23 @@ finished, which needs out= to be a file.
 | `domain=` | string | freq | freq: the native complex spectra; time: inverse transform each block to a lag axis |
 | `maxlag=` | float | the full lag range | domain=time: keep lags within this many seconds of zero; past the lags the window holds it is capped, and stderr says so with the value used; a negative or nan value is refused |
 | `rms=` | bool | false | also write the RMS convergence curve of the stack to rmsout= |
-| `rmsout=` | string | `-` | where rms=y writes the curve: float, one value per window count |
-| `recs=` | string | `-` | station coordinates: float, n1=2 (x, y in meters), n2=receivers; required by rotate=y, which refuses two receivers at one point |
-| `masters=` | string | `-` | int, 0-based receiver indices to use as masters; default every receiver |
+| `rmsout=` | string, file out | `-` | where rms=y writes the curve: float, one value per window count |
+| `recs=` | string, file in | `-` | station coordinates: float, n1=2 (x, y in meters), n2=receivers; required by rotate=y, which refuses two receivers at one point |
+| `masters=` | string, file in | `-` | int, 0-based receiver indices to use as masters; default every receiver |
 | `mem=` | float | 70 percent of the memory limit | gigabytes the tool may hold at once, which sizes the master batches on the cpu and the product's home on both backends; the default is 70 percent of the tightest of the cgroup, SLURM, and node limits |
 | `ngpu=` | int | 0 | cuda backend: devices to use, 0 means all visible; at most 64, and stderr says so when more are visible or asked for |
 | `device=` | string | auto | backend: auto runs the gpu when one is usable, else the cpu with a stderr notice; cuda requires the gpu or refuses; cpu forces the cpu path |
 
 ## Examples
 
-Every example below runs in ci and prints what it says it prints (the core's `scripts/test_examples.py`, run from the core checkout at the pin).
+Every example below runs in ci with `GB_DATAPATH` set, and prints what it says it prints (the core's `scripts/test_examples.py`, run from the core checkout at the pin).
 
 **Delta windows autocorrelate to the zero lag, once per window**
 
 ```sh
-gbspike n1=8 d1=1 n2=2 n3=3 k1=4 | gbfft1 > w.rsf; gbxcorr w.rsf domain=time maxlag=1 out=c.rsf; gbdisfil < c.rsf
+gbspike n1=8 d1=1 n2=2 n3=3 k1=4 | gbfft1 > w.rsf
+gbxcorr w.rsf domain=time maxlag=1 out=c.rsf
+gbdisfil < c.rsf
 ```
 
 prints:
@@ -123,7 +127,10 @@ prints:
 **Whitening stacks phase alone: a window a hundred times louder counts once**
 
 ```sh
-gbspike n1=8 d1=1 n2=1 n3=2 nsp=2 k1=4,4 k3=1,2 mag=1,100 | gbfft1 > w.rsf; gbxcorr w.rsf norm=whiten eps=1e-12 domain=time maxlag=1 out=c.rsf; gbdisfil < c.rsf
+gbspike n1=8 d1=1 n2=1 n3=2 nsp=2 k1=4,4 k3=1,2 mag=1,100 |
+gbfft1 > w.rsf
+gbxcorr w.rsf norm=whiten eps=1e-12 domain=time maxlag=1 out=c.rsf
+gbdisfil < c.rsf
 ```
 
 prints:

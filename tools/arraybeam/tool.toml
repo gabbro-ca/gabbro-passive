@@ -30,8 +30,7 @@ Beams formed from the cross-spectral density matrix (CSDM) of the
 windowed volume of the QC chain, the core's ADR 0068 and
 docs/specs/array-beams-v1.md: time on axis 1, receivers on axis 2,
 windows on axis 3, with recs= the receiver coordinates as xcorr and
-beamsteer take them (float, n1 = 2, x then y in metres, n2 =
-receivers; x east and y north is the plot's reading). Where
+beamsteer take them (x east and y north is the plot's reading). Where
 beamsteer sums delayed traces, arraybeam sums receiver pairs, so a
 dead trace (any NaN or Inf sample, or all zeros) drops out exactly,
 pairs can be limited by distance, and the beam can be formed at
@@ -52,7 +51,8 @@ Plane-wave beams (pmax=, np=, est=, load=, dmax=): over a square
 grid of horizontal slowness p = (px, py), each in -pmax= to pmax=
 over np= points (odd, so the grid has a centre), a wave reaching
 receiver j at t0 + p . (x_j - x_0) peaks at p: p points along
-propagation and its backazimuth is p reversed (ADR 0056). The
+propagation (the header's arraybeam_slowness=propagation) and its
+backazimuth is p reversed (ADR 0056). The
 Bartlett beam is the real part of conj(e_j) C_jl e_l summed over
 the entering pairs j != l, the autos excluded, over the sum of
 sqrt(C_jj C_ll) over the same pairs, so a noise-free plane wave
@@ -63,9 +63,8 @@ times its mean diagonal and is scaled so white noise gives 1
 everywhere; it is a contrast, not a semblance, and dmax= does not
 apply to it. Either panel is the mean over the band's bins.
 
-Local beams (refs=, radius=, knear=, nmin=): with refs= (float,
-n1 = 2, n2 = reference points, metres) a beam is formed at each
-reference point over its subarray, the receivers within radius=
+Local beams (refs=, radius=, knear=, nmin=): with refs= a beam is
+formed at each reference point over its subarray, the receivers within radius=
 of it or the knear= nearest; without refs= the one reference point
 is the receivers' centroid and the subarray every receiver. A
 subarray with fewer than nmin= receivers live somewhere in the
@@ -85,7 +84,8 @@ under stack=y), reference points on axis 4; axes 1 to 3 are
 beamsteer's. peakout= writes per reference point and window the
 panel's largest grid value as six floats on axis 1: px, py, the
 apparent velocity 1/|p| in m/s (0 at the origin), the backazimuth
-atan2(-px, -py) in degrees clockwise from north, the peak value,
+atan2(-px, -py) in degrees clockwise from north
+(arraybeam_baz=clockwise), the peak value,
 and the subarray's live receivers; reference points on axis 2,
 windows on axis 3. srcout= writes the source map, x on axis 1 and
 y on axis 2 in metres, windows on axis 3. The whole input is held
@@ -122,20 +122,46 @@ count  = "one"
 format = "float"
 doc    = "the windowed volume, time on axis 1, receivers on axis 2, windows on axis 3; stdin when no file is named"
 
+[[input]]
+name   = "recs=recs.rsf"
+count  = "one"
+format = "float"
+doc    = "receiver coordinates, n1 = 2 (x, y in metres), n2 = receivers"
+
+[[input]]
+name   = "refs=refs.rsf"
+count  = "one or none"
+format = "float"
+doc    = "reference points, n1 = 2 (x, y in metres), n2 = points; the centroid when omitted"
+
+[[input]]
+name   = "vels=vels.rsf"
+count  = "one or none"
+format = "float"
+doc    = "the phase-velocity law c(f), n1 = 2 (f in Hz, c in m/s), n2 = points; or give one vel="
+
 [[example]]
 title   = "Two receivers on the x axis firing together: one pair, Bartlett one along px = 0, zero at the edges"
-cmd     = "{gb}spike n1=2 n2=2 nsp=1 k1=1 k2=2 mag=100 > recs.rsf; {gb}spike n1=2 n2=2 k1=1 d1=1 | {gb}arraybeam recs=recs.rsf pmax=0.01 np=3 nmin=2 | {gb}disfil"
+cmd     = '''
+{gb}spike n1=2 n2=2 nsp=1 k1=1 k2=2 mag=100 > recs.rsf
+{gb}spike n1=2 n2=2 k1=1 d1=1 |
+{gb}arraybeam recs=recs.rsf pmax=0.01 np=3 nmin=2 |
+{gb}disfil'''
 expect  = "0:             0            1            0            0            1"
 
 [[example]]
 title   = "The grid needs a centre, so np= is odd"
-cmd     = "{gb}spike n1=2 n2=2 nsp=1 k1=1 k2=2 mag=100 > recs.rsf; {gb}spike n1=2 n2=2 k1=1 d1=1 | {gb}arraybeam recs=recs.rsf pmax=0.01 np=4"
+cmd     = '''
+{gb}spike n1=2 n2=2 nsp=1 k1=1 k2=2 mag=100 > recs.rsf
+{gb}spike n1=2 n2=2 k1=1 d1=1 |
+{gb}arraybeam recs=recs.rsf pmax=0.01 np=4'''
 expect  = "arraybeam: np=4 must be odd and at least 3, so the grid has a centre"
 refuses = true
 
 [[param]]
 name = "recs"
 type = "string"
+file = "in"
 doc  = "receiver coordinates: float, n1 = 2 (x, y in metres), n2 = receivers; must be given"
 
 [[param]]
@@ -194,6 +220,7 @@ doc  = "only receiver pairs closer than this, metres, enter the Bartlett beam; 0
 [[param]]
 name = "refs"
 type = "string"
+file = "in"
 doc  = "reference points: float, n1 = 2 (x, y in metres), n2 = points; the centroid when omitted"
 
 [[param]]
@@ -217,7 +244,8 @@ doc  = "a subarray with fewer live receivers is written as zeros, and so is a gr
 [[param]]
 name = "peakout"
 type = "string"
-doc  = "where to write the peaks: float, n1 = 6 (px, py, vapp, baz, power, nlive), n2 = reference points, n3 = windows"
+file = "out"
+doc  = "where to write the peaks: float, n1 = 6 (px, py, vapp, baz, power, nlive), n2 = reference points, n3 = windows; its header says arraybeam_slowness=propagation and arraybeam_baz=clockwise, baz counted clockwise from north (+y) to where the wave comes from"
 
 [[param]]
 name = "snx"
@@ -264,11 +292,13 @@ doc  = "the phase velocity of the point-source beam, m/s, a constant; or give ve
 [[param]]
 name = "vels"
 type = "string"
+file = "in"
 doc  = "the phase-velocity law c(f): float, n1 = 2 (f in Hz, c in m/s), n2 = points, rising in f"
 
 [[param]]
 name = "srcout"
 type = "string"
+file = "out"
 doc  = "where to write the source map: float, x on axis 1, y on axis 2, windows on axis 3"
 
 [[param]]

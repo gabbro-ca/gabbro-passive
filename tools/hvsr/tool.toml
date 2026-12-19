@@ -121,9 +121,26 @@ count  = "one"
 format = "float"
 doc    = "the vertical component, windowed: time, receivers, windows; stdin when no file is named"
 
+[[input]]
+name   = "h1=n.rsf"
+count  = "one"
+format = "float"
+doc    = "the first horizontal component, the vertical's shape"
+
+[[input]]
+name   = "h2=e.rsf"
+count  = "one"
+format = "float"
+doc    = "the second horizontal component, the vertical's shape"
+
 [[example]]
 title   = "Horizontals at twice and three times the vertical give H/V of 2 and 3, combined sqrt(13)"
-cmd     = "{gb}spike n1=64 n2=1 n3=8 d1=0.01 | {gb}noise seed=7 var=1 > z.rsf; {gb}scale dscale=2 < z.rsf > n.rsf; {gb}scale dscale=3 < z.rsf > e.rsf; {gb}hvsr h1=n.rsf h2=e.rsf fmin=10 fmax=20 kob=0 < z.rsf | {gb}window n1=1 f1=3 | {gb}threshold value=1e-6 | {gb}disfil"
+cmd     = '''
+{gb}spike n1=64 n2=1 n3=8 d1=0.01 | {gb}noise seed=7 var=1 > z.rsf
+{gb}scale dscale=2 < z.rsf > n.rsf
+{gb}scale dscale=3 < z.rsf > e.rsf
+{gb}hvsr h1=n.rsf h2=e.rsf fmin=10 fmax=20 kob=0 < z.rsf |
+{gb}window n1=1 f1=3 | {gb}threshold value=1e-6 | {gb}disfil'''
 expect  = "0:     3.6055512            2            3            0"
 
 [[example]]
@@ -135,11 +152,13 @@ refuses = true
 [[param]]
 name = "h1"
 type = "string"
+file = "in"
 doc  = "the first horizontal component, the vertical's shape; must be given"
 
 [[param]]
 name = "h2"
 type = "string"
+file = "in"
 doc  = "the second horizontal component, the vertical's shape; must be given"
 
 [[param]]
@@ -205,11 +224,13 @@ doc  = "how the horizontals combine: nakamura (the vector sum), geomean, rms, or
 [[param]]
 name = "keptout"
 type = "string"
+file = "out"
 doc  = "where to write the kept-window count per receiver: int, n1 = receivers"
 
 [[param]]
 name = "taperout"
 type = "string"
+file = "out"
 doc  = "where to write the tapers: float, n1 = samples, n2 = ntaper"
 
 [[param]]

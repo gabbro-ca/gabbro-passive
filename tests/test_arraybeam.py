@@ -982,6 +982,16 @@ def header(h):
     check('header est', 'arraybeam_est' in txt, txt)
     txt = open(h.work / pk).read()
     check('peak header', 'px,py,vapp,baz,power,nlive' in txt, txt)
+    ## the conventions go with the files (surface-wave D6,
+    ## gabbro-passive#21): p along propagation on the panel and the
+    ## peaks, and baz counted clockwise from north on the peaks
+    for what, name, keys in (('panel', o,  ('slowness',)),
+                             ('peaks', pk, ('slowness', 'baz'))):
+        hd = h.keys(name).header
+        for k, want in (('slowness', 'propagation'), ('baz', 'clockwise')):
+            if k in keys:
+                got = hd.get(f'arraybeam_{k}', '').strip('"')
+                check(f'{what} header says arraybeam_{k}={want}', got == want, str(hd))
 
 
 def body(h):

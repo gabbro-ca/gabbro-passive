@@ -1,7 +1,7 @@
 /* the tool registry: every tool, its parameters, its manual, generated from the tool.toml files.
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
- * Colorado School of Mines, August 2026.
+ * Colorado School of Mines, September 2026.
  * Updated December 2026.
  *
  * Copyright 2026 The gabbro authors
@@ -19,23 +19,24 @@
 
 const gb_param gb_universal_params[] = {
     { "input",    "string", NULL,
-      "read from this file instead of stdin", NULL },
+      "read from this file instead of stdin", NULL, "in" },
     { "output",   "string", NULL,
-      "write to this file instead of stdout", NULL },
+      "write to this file instead of stdout", NULL, "out" },
     { "out",      "string", NULL,
-      "same as output, in the older grammar", NULL },
-    { "help",     "bool",   "false", "print usage and exit", NULL },
-    { "version",  "bool",   "false", "print the tool version and exit", NULL },
+      "same as output, in the older grammar", NULL, "out" },
+    { "help",     "bool",   "false", "print usage and exit", NULL, NULL },
+    { "version",  "bool",   "false",
+      "print the tool version and exit", NULL, NULL },
     { "describe", "bool",   "false",
-      "print this schema as json and exit", NULL },
+      "print this schema as json and exit", NULL, NULL },
     { "verbose",  "bool",   "false",
-      "report more about what is happening", NULL },
+      "report more about what is happening", NULL, NULL },
     { "pack",     "bool",   "false",
       "write the binary inline after the header, one self-contained "
-      "file; unset, a named output splits under GB_DATAPATH", NULL },
+      "file; unset, a named output splits under GB_DATAPATH", NULL, NULL },
     { "binary",   "string", NULL,
       "beside: put the binary next to the header as <name>@ (rare; "
-      "packed is better when the two travel together)", NULL },
+      "packed is better when the two travel together)", NULL, NULL },
 };
 const int gb_universal_count =
     (int)(sizeof gb_universal_params / sizeof gb_universal_params[0]);
@@ -43,72 +44,75 @@ const int gb_universal_count =
 static const gb_param params_arraybeam[] = {
     { "recs",    "string", NULL,
       "receiver coordinates: float, n1 = 2 (x, y in metres), n2 = "
-      "receivers; must be given", NULL },
+      "receivers; must be given", NULL, "in" },
     { "pmax",    "float",  NULL,
       "the grid's half-width in slowness, s/m; must be given and "
-      "positive", NULL },
+      "positive", NULL, NULL },
     { "np",      "int",    "51",
-      "grid points per slowness axis; odd, at least 3", NULL },
+      "grid points per slowness axis; odd, at least 3", NULL, NULL },
     { "fmin",    "float",  "0",
-      "the lowest frequency in the band, Hz", NULL },
+      "the lowest frequency in the band, Hz", NULL, NULL },
     { "fmax",    "float",  "nyquist",
-      "the highest frequency in the band, Hz", NULL },
+      "the highest frequency in the band, Hz", NULL, NULL },
     { "whiten",  "bool",   "false",
       "reduce every spectrum to its phase, bin by bin, before the "
-      "CSDM", NULL },
+      "CSDM", NULL, NULL },
     { "stack",   "bool",   "false",
       "one CSDM over every window, beamed once, instead of one per "
       "window; the one sample on axis 3 of every output then starts "
       "at the input's o3, and its d3 is the input's d3 times its "
       "n3, the span the stack covers (per window, axis 3 is the "
-      "input's: its o3, d3, label and unit)", NULL },
+      "input's: its o3, d3, label and unit)", NULL, NULL },
     { "est",     "enum",   "bartlett",
       "the estimator: bartlett (autos excluded, pair normalised) or "
-      "capon", NULL },
+      "capon", NULL, NULL },
     { "load",    "float",  "0.01",
       "capon's diagonal loading, as a fraction of the matrix's mean "
       "diagonal; where a band bin has no energy across the subarray "
       "the loaded matrix is singular, and that beam is written as "
-      "zeros and counted on stderr apart, naming the failed factor", NULL },
+      "zeros and counted on stderr apart, naming the failed factor", NULL, NULL },
     { "dmax",    "float",  "0",
       "only receiver pairs closer than this, metres, enter the "
-      "Bartlett beam; 0 for every pair", NULL },
+      "Bartlett beam; 0 for every pair", NULL, NULL },
     { "refs",    "string", NULL,
       "reference points: float, n1 = 2 (x, y in metres), n2 = "
-      "points; the centroid when omitted", NULL },
+      "points; the centroid when omitted", NULL, "in" },
     { "radius",  "float",  "0",
       "each reference point's subarray is the receivers within "
-      "this, metres; 0 for every receiver", NULL },
+      "this, metres; 0 for every receiver", NULL, NULL },
     { "knear",   "int",    "0",
       "each reference point's subarray is the k nearest receivers; "
-      "0 for every receiver", NULL },
+      "0 for every receiver", NULL, NULL },
     { "nmin",    "int",    "3",
       "a subarray with fewer live receivers is written as zeros, "
-      "and so is a group's source map; stderr counts each", NULL },
+      "and so is a group's source map; stderr counts each", NULL, NULL },
     { "peakout", "string", NULL,
       "where to write the peaks: float, n1 = 6 (px, py, vapp, baz, "
-      "power, nlive), n2 = reference points, n3 = windows", NULL },
+      "power, nlive), n2 = reference points, n3 = windows; its "
+      "header says arraybeam_slowness=propagation and "
+      "arraybeam_baz=clockwise, baz counted clockwise from north "
+      "(+y) to where the wave comes from", NULL, "out" },
     { "snx",     "int",    "0",
-      "source grid points along x; 0 for no point-source beam", NULL },
+      "source grid points along x; 0 for no point-source beam", NULL, NULL },
     { "sny",     "int",    "0",
-      "source grid points along y", NULL },
+      "source grid points along y", NULL, NULL },
     { "sox",     "float",  "0",
-      "the source grid's first x, metres", NULL },
+      "the source grid's first x, metres", NULL, NULL },
     { "soy",     "float",  "0",
-      "the source grid's first y, metres", NULL },
+      "the source grid's first y, metres", NULL, NULL },
     { "sdx",     "float",  "0",
-      "the source grid's x spacing, metres", NULL },
+      "the source grid's x spacing, metres", NULL, NULL },
     { "sdy",     "float",  "0",
-      "the source grid's y spacing, metres", NULL },
+      "the source grid's y spacing, metres", NULL, NULL },
     { "vel",     "float",  "0",
       "the phase velocity of the point-source beam, m/s, a "
-      "constant; or give vels=", NULL },
+      "constant; or give vels=", NULL, NULL },
     { "vels",    "string", NULL,
       "the phase-velocity law c(f): float, n1 = 2 (f in Hz, c in "
-      "m/s), n2 = points, rising in f", NULL },
+      "m/s), n2 = points, rising in f", NULL, "in" },
     { "srcout",  "string", NULL,
       "where to write the source map: float, x on axis 1, y on axis "
-      "2, windows on axis 3", NULL },
+      "2, windows on axis 3", NULL, "out" },
     { "mem",     "float",  "70 percent of the memory limit",
       "gigabytes of host memory the tool may hold: the input whole, "
       "the CSDM of one group and the matrix the beam is formed from "
@@ -116,19 +120,18 @@ static const gb_param params_arraybeam[] = {
       "estimator), the smaller arrays of the backend that runs, and "
       "the outputs, each counted as it is allocated; the need is "
       "stated and refused when it exceeds mem=, rather than failing "
-      "in malloc", NULL },
+      "in malloc", NULL, NULL },
     { "device",  "string", "auto",
       "backend: auto runs the gpu when one is usable, else the cpu "
       "with a stderr notice; cuda requires the gpu or refuses; cpu "
-      "forces the cpu path", NULL },
+      "forces the cpu path", NULL, NULL },
 };
 static const char desc_arraybeam[] =
     "Beams formed from the cross-spectral density matrix (CSDM) of the\n"
     "windowed volume of the QC chain, the core's ADR 0068 and\n"
     "docs/specs/array-beams-v1.md: time on axis 1, receivers on axis 2,\n"
     "windows on axis 3, with recs= the receiver coordinates as xcorr and\n"
-    "beamsteer take them (float, n1 = 2, x then y in metres, n2 =\n"
-    "receivers; x east and y north is the plot's reading). Where\n"
+    "beamsteer take them (x east and y north is the plot's reading). Where\n"
     "beamsteer sums delayed traces, arraybeam sums receiver pairs, so a\n"
     "dead trace (any NaN or Inf sample, or all zeros) drops out exactly,\n"
     "pairs can be limited by distance, and the beam can be formed at\n"
@@ -149,7 +152,8 @@ static const char desc_arraybeam[] =
     "grid of horizontal slowness p = (px, py), each in -pmax= to pmax=\n"
     "over np= points (odd, so the grid has a centre), a wave reaching\n"
     "receiver j at t0 + p . (x_j - x_0) peaks at p: p points along\n"
-    "propagation and its backazimuth is p reversed (ADR 0056). The\n"
+    "propagation (the header's arraybeam_slowness=propagation) and its\n"
+    "backazimuth is p reversed (ADR 0056). The\n"
     "Bartlett beam is the real part of conj(e_j) C_jl e_l summed over\n"
     "the entering pairs j != l, the autos excluded, over the sum of\n"
     "sqrt(C_jj C_ll) over the same pairs, so a noise-free plane wave\n"
@@ -160,9 +164,8 @@ static const char desc_arraybeam[] =
     "everywhere; it is a contrast, not a semblance, and dmax= does not\n"
     "apply to it. Either panel is the mean over the band's bins.\n"
     "\n"
-    "Local beams (refs=, radius=, knear=, nmin=): with refs= (float,\n"
-    "n1 = 2, n2 = reference points, metres) a beam is formed at each\n"
-    "reference point over its subarray, the receivers within radius=\n"
+    "Local beams (refs=, radius=, knear=, nmin=): with refs= a beam is\n"
+    "formed at each reference point over its subarray, the receivers within radius=\n"
     "of it or the knear= nearest; without refs= the one reference point\n"
     "is the receivers' centroid and the subarray every receiver. A\n"
     "subarray with fewer than nmin= receivers live somewhere in the\n"
@@ -182,7 +185,8 @@ static const char desc_arraybeam[] =
     "beamsteer's. peakout= writes per reference point and window the\n"
     "panel's largest grid value as six floats on axis 1: px, py, the\n"
     "apparent velocity 1/|p| in m/s (0 at the origin), the backazimuth\n"
-    "atan2(-px, -py) in degrees clockwise from north, the peak value,\n"
+    "atan2(-px, -py) in degrees clockwise from north\n"
+    "(arraybeam_baz=clockwise), the peak value,\n"
     "and the subarray's live receivers; reference points on axis 2,\n"
     "windows on axis 3. srcout= writes the source map, x on axis 1 and\n"
     "y on axis 2 in metres, windows on axis 3. The whole input is held\n"
@@ -204,14 +208,22 @@ static const char *const usage_arraybeam[] = {
 static const gb_input inputs_arraybeam[] = {
     { "in.rsf", "one", "float",
       "the windowed volume, time on axis 1, receivers on axis 2, windows on axis 3; stdin when no file is named" },
+    { "recs=recs.rsf", "one", "float",
+      "receiver coordinates, n1 = 2 (x, y in metres), n2 = receivers" },
+    { "refs=refs.rsf", "one or none", "float",
+      "reference points, n1 = 2 (x, y in metres), n2 = points; the centroid when omitted" },
+    { "vels=vels.rsf", "one or none", "float",
+      "the phase-velocity law c(f), n1 = 2 (f in Hz, c in m/s), n2 = points; or give one vel=" },
 };
 static const gb_example examples_arraybeam[] = {
     { "Two receivers on the x axis firing together: one pair, Bartlett one along px = 0, zero at the edges",
-      "" GB_CLI_PREFIX "spike n1=2 n2=2 nsp=1 k1=1 k2=2 mag=100 > recs.rsf; " GB_CLI_PREFIX "spike n1=2 n2=2 k1=1 d1=1 | " GB_CLI_PREFIX "arraybeam recs=recs.rsf pmax=0.01 np=3 nmin=2 | " GB_CLI_PREFIX "disfil",
-      "0:             0            1            0            0            1", 0 },
+      "" GB_CLI_PREFIX "spike n1=2 n2=2 nsp=1 k1=1 k2=2 mag=100 > recs.rsf\n" GB_CLI_PREFIX "spike n1=2 n2=2 k1=1 d1=1 |\n" GB_CLI_PREFIX "arraybeam recs=recs.rsf pmax=0.01 np=3 nmin=2 |\n" GB_CLI_PREFIX "disfil",
+      "0:             0            1            0            0            1", 0,
+      NULL, NULL },
     { "The grid needs a centre, so np= is odd",
-      "" GB_CLI_PREFIX "spike n1=2 n2=2 nsp=1 k1=1 k2=2 mag=100 > recs.rsf; " GB_CLI_PREFIX "spike n1=2 n2=2 k1=1 d1=1 | " GB_CLI_PREFIX "arraybeam recs=recs.rsf pmax=0.01 np=4",
-      "arraybeam: np=4 must be odd and at least 3, so the grid has a centre", 1 },
+      "" GB_CLI_PREFIX "spike n1=2 n2=2 nsp=1 k1=1 k2=2 mag=100 > recs.rsf\n" GB_CLI_PREFIX "spike n1=2 n2=2 k1=1 d1=1 |\n" GB_CLI_PREFIX "arraybeam recs=recs.rsf pmax=0.01 np=4",
+      "arraybeam: np=4 must be odd and at least 3, so the grid has a centre", 1,
+      NULL, NULL },
 };
 static const char *const refs_arraybeam[] = {
     "Lacoss, R. T., Kelly, E. J., and Toksoz, M. N., 1969, Estimation of seismic noise structure using arrays: Geophysics, 34, 21-38, doi:10.1190/1.1439995.",
@@ -227,16 +239,16 @@ static const char *const refs_arraybeam[] = {
 static const gb_param params_ellipticity[] = {
     { "eps",  "float", "1e-4",
       "water level, dimensionless against the per-frequency mean "
-      "power of ZZ; above zero", NULL },
+      "power of ZZ; above zero", NULL, NULL },
     { "side", "enum",  "both",
       "both, causal, or acausal: the lag side of ZR, RZ, and ZZ "
-      "kept before the ratio", NULL },
+      "kept before the ratio", NULL, NULL },
     { "mem",  "float", "70 percent of the memory limit",
       "gigabytes of host memory the tool may hold. the ZR, RZ and "
       "ZZ blocks are held whole in double: the tool states the need "
       "and refuses when it exceeds mem=, rather than failing in "
       "malloc; the default is 70 percent of the tightest of the "
-      "cgroup, SLURM, and node limits", NULL },
+      "cgroup, SLURM, and node limits", NULL, NULL },
 };
 static const char desc_ellipticity[] =
     "The input is what " GB_CLI_PREFIX "xcorr writes with rotate=y and norm=none, in\n"
@@ -278,11 +290,13 @@ static const gb_input inputs_ellipticity[] = {
 };
 static const gb_example examples_ellipticity[] = {
     { "A retrograde ellipse, H/V 0.5, moving east past two stations: receiver to master reads +0.5",
-      "" GB_CLI_PREFIX "spike n1=4 n2=2 n3=1 nsp=4 k1=1,3,2,4 k2=1,1,2,2 mag=1,-1,1,-1 | " GB_CLI_PREFIX "fft1 > Z.rsf; " GB_CLI_PREFIX "spike n1=4 n2=2 n3=1 nsp=4 k1=2,4,1,3 k2=1,1,2,2 mag=-0.5,0.5,0.5,-0.5 | " GB_CLI_PREFIX "fft1 > E.rsf; " GB_CLI_PREFIX "spike n1=4 n2=2 n3=1 mag=0 | " GB_CLI_PREFIX "fft1 > N.rsf; " GB_CLI_PREFIX "spike n1=2 n2=2 k1=1 k2=2 mag=100 > recs.rsf; " GB_CLI_PREFIX "xcorr N.rsf E.rsf Z.rsf rotate=y recs=recs.rsf out=c.rsf; " GB_CLI_PREFIX "ellipticity c.rsf eps=1e-9 | " GB_CLI_PREFIX "disfil",
-      "6:                 (0,0)              (0.5,0)                (0,0)", 0 },
+      "" GB_CLI_PREFIX "spike n1=4 n2=2 n3=1 nsp=4 k1=1,3,2,4 k2=1,1,2,2 mag=1,-1,1,-1 |\n" GB_CLI_PREFIX "fft1 > Z.rsf\n" GB_CLI_PREFIX "spike n1=4 n2=2 n3=1 nsp=4 k1=2,4,1,3 k2=1,1,2,2 \\\n    mag=-0.5,0.5,0.5,-0.5 | " GB_CLI_PREFIX "fft1 > E.rsf\n" GB_CLI_PREFIX "spike n1=4 n2=2 n3=1 mag=0 | " GB_CLI_PREFIX "fft1 > N.rsf\n" GB_CLI_PREFIX "spike n1=2 n2=2 k1=1 k2=2 mag=100 > recs.rsf\n" GB_CLI_PREFIX "xcorr N.rsf E.rsf Z.rsf rotate=y recs=recs.rsf out=c.rsf\n" GB_CLI_PREFIX "ellipticity c.rsf eps=1e-9 | " GB_CLI_PREFIX "disfil",
+      "6:                 (0,0)              (0.5,0)                (0,0)", 0,
+      NULL, NULL },
     { "An unrotated volume is refused; it has no radial",
-      "" GB_CLI_PREFIX "spike n1=4 n2=2 n3=1 | " GB_CLI_PREFIX "fft1 > w.rsf; " GB_CLI_PREFIX "xcorr w.rsf w.rsf w.rsf out=c.rsf; " GB_CLI_PREFIX "ellipticity c.rsf out=a.rsf",
-      "ellipticity: the volume was not correlated with rotate=y; unrotated N and E blocks have no radial", 1 },
+      "" GB_CLI_PREFIX "spike n1=4 n2=2 n3=1 | " GB_CLI_PREFIX "fft1 > w.rsf\n" GB_CLI_PREFIX "xcorr w.rsf w.rsf w.rsf out=c.rsf\n" GB_CLI_PREFIX "ellipticity c.rsf out=a.rsf",
+      "ellipticity: the volume was not correlated with rotate=y; unrotated N and E blocks have no radial", 1,
+      NULL, NULL },
 };
 static const char *const refs_ellipticity[] = {
     "Girard, A. J., 2019, Automated processing and direct migration of ambient seismic data: PhD thesis, The University of Western Australia, doi:10.26182/5d1ad35f77f01.",
@@ -297,39 +311,39 @@ static const char *const refs_ellipticity[] = {
 static const gb_param params_hvsr[] = {
     { "h1",       "string", NULL,
       "the first horizontal component, the vertical's shape; must "
-      "be given", NULL },
+      "be given", NULL, "in" },
     { "h2",       "string", NULL,
       "the second horizontal component, the vertical's shape; must "
-      "be given", NULL },
+      "be given", NULL, "in" },
     { "ntaper",   "int",    "5",
       "Slepian tapers per window, at most 2 nw - 1 (the ones that "
-      "concentrate in the band)", NULL },
+      "concentrate in the band)", NULL, NULL },
     { "nw",       "int",    "3",
       "the tapers' time-bandwidth product; 2 nw must stay below the "
-      "samples per window", NULL },
+      "samples per window", NULL, NULL },
     { "fmin",     "float",  "0.1",
-      "the lowest output frequency, Hz", NULL },
+      "the lowest output frequency, Hz", NULL, NULL },
     { "fmax",     "float",  "45",
-      "the highest output frequency, Hz", NULL },
+      "the highest output frequency, Hz", NULL, NULL },
     { "sta",      "float",  "1",
-      "the short-term average's length, s", NULL },
+      "the short-term average's length, s", NULL, NULL },
     { "lta",      "float",  "10",
-      "the long-term average's length, s", NULL },
+      "the long-term average's length, s", NULL, NULL },
     { "sthr",     "float",  "2.5",
       "a window whose sta/lta peaks above this on any component is "
-      "dropped", NULL },
+      "dropped", NULL, NULL },
     { "nmin",     "int",    "5",
-      "a receiver with fewer kept windows is written as zeros", NULL },
+      "a receiver with fewer kept windows is written as zeros", NULL, NULL },
     { "kob",      "float",  "40",
-      "Konno-Ohmachi bandwidth; 0 disables the smoothing", NULL },
+      "Konno-Ohmachi bandwidth; 0 disables the smoothing", NULL, NULL },
     { "combine",  "enum",   "nakamura",
       "how the horizontals combine: nakamura (the vector sum), "
-      "geomean, rms, or max", NULL },
+      "geomean, rms, or max", NULL, NULL },
     { "keptout",  "string", NULL,
       "where to write the kept-window count per receiver: int, n1 = "
-      "receivers", NULL },
+      "receivers", NULL, "out" },
     { "taperout", "string", NULL,
-      "where to write the tapers: float, n1 = samples, n2 = ntaper", NULL },
+      "where to write the tapers: float, n1 = samples, n2 = ntaper", NULL, "out" },
     { "mem",      "float",  "70 percent of the memory limit",
       "gigabytes of host memory the tool may hold. the three "
       "components are held whole: the tool states the need and "
@@ -338,11 +352,11 @@ static const gb_param params_hvsr[] = {
       "SLURM, and node limits. what mem= leaves past that need "
       "holds receivers' log-means, 16 bytes a bin each, so that "
       "kob= smooths them together; when it holds fewer than two "
-      "they are smoothed one by one, slower, to the same bits", NULL },
+      "they are smoothed one by one, slower, to the same bits", NULL, NULL },
     { "device",   "string", "auto",
       "backend: auto runs the gpu when one is usable, else the cpu "
       "with a stderr notice; cuda requires the gpu or refuses; cpu "
-      "forces the cpu path", NULL },
+      "forces the cpu path", NULL, NULL },
 };
 static const char desc_hvsr[] =
     "The horizontal-to-vertical spectral ratio of O'Connell and Girard\n"
@@ -415,14 +429,20 @@ static const char *const usage_hvsr[] = {
 static const gb_input inputs_hvsr[] = {
     { "z.rsf", "one", "float",
       "the vertical component, windowed: time, receivers, windows; stdin when no file is named" },
+    { "h1=n.rsf", "one", "float",
+      "the first horizontal component, the vertical's shape" },
+    { "h2=e.rsf", "one", "float",
+      "the second horizontal component, the vertical's shape" },
 };
 static const gb_example examples_hvsr[] = {
     { "Horizontals at twice and three times the vertical give H/V of 2 and 3, combined sqrt(13)",
-      "" GB_CLI_PREFIX "spike n1=64 n2=1 n3=8 d1=0.01 | " GB_CLI_PREFIX "noise seed=7 var=1 > z.rsf; " GB_CLI_PREFIX "scale dscale=2 < z.rsf > n.rsf; " GB_CLI_PREFIX "scale dscale=3 < z.rsf > e.rsf; " GB_CLI_PREFIX "hvsr h1=n.rsf h2=e.rsf fmin=10 fmax=20 kob=0 < z.rsf | " GB_CLI_PREFIX "window n1=1 f1=3 | " GB_CLI_PREFIX "threshold value=1e-6 | " GB_CLI_PREFIX "disfil",
-      "0:     3.6055512            2            3            0", 0 },
+      "" GB_CLI_PREFIX "spike n1=64 n2=1 n3=8 d1=0.01 | " GB_CLI_PREFIX "noise seed=7 var=1 > z.rsf\n" GB_CLI_PREFIX "scale dscale=2 < z.rsf > n.rsf\n" GB_CLI_PREFIX "scale dscale=3 < z.rsf > e.rsf\n" GB_CLI_PREFIX "hvsr h1=n.rsf h2=e.rsf fmin=10 fmax=20 kob=0 < z.rsf |\n" GB_CLI_PREFIX "window n1=1 f1=3 | " GB_CLI_PREFIX "threshold value=1e-6 | " GB_CLI_PREFIX "disfil",
+      "0:     3.6055512            2            3            0", 0,
+      NULL, NULL },
     { "The horizontals must be named",
       "" GB_CLI_PREFIX "spike n1=64 n2=1 n3=8 d1=0.01 | " GB_CLI_PREFIX "hvsr",
-      "hvsr: h1= and h2= must be given, the horizontal components", 1 },
+      "hvsr: h1= and h2= must be given, the horizontal components", 1,
+      NULL, NULL },
 };
 static const char *const refs_hvsr[] = {
     "Thomson, D. J., 1982, Spectrum estimation and harmonic analysis: Proceedings of the IEEE, 70, 1055-1096.",
@@ -438,55 +458,55 @@ static const char *const refs_hvsr[] = {
 static const gb_param params_xcorr[] = {
     { "rotate",  "bool",   "false",
       "rotate horizontals to R, T with the per-pair azimuth (three "
-      "or four components; needs recs=)", NULL },
+      "or four components; needs recs=)", NULL, NULL },
     { "dtheta",  "float",  "0",
-      "added to every pair azimuth, degrees", NULL },
+      "added to every pair azimuth, degrees", NULL, NULL },
     { "decon",   "bool",   "false",
       "deconvolve by the master's power spectrum (virtual source); "
-      "the older spelling of norm=decon", NULL },
+      "the older spelling of norm=decon", NULL, NULL },
     { "norm",    "enum",   "none",
       "per-window normalization: none, decon (the master's power), "
       "or whiten (both amplitude spectra, phase only); coherency, "
       "whiten's older name, is refused. decon and whiten take a "
       "reference pass over the input before the stack, so a pipe is "
-      "refused: name the inputs as files", NULL },
+      "refused: name the inputs as files", NULL, NULL },
     { "eps",     "float",  "1e-4",
       "water level of norm=decon and norm=whiten, dimensionless "
-      "against the per-frequency mean master power", NULL },
+      "against the per-frequency mean master power", NULL, NULL },
     { "sym",     "bool",   "true",
       "fill half the pairs by the station-swap conjugate rule where "
-      "exact; inactive under norm=decon or a masters= subset", NULL },
+      "exact; inactive under norm=decon or a masters= subset", NULL, NULL },
     { "domain",  "string", "freq",
       "freq: the native complex spectra; time: inverse transform "
-      "each block to a lag axis", NULL },
+      "each block to a lag axis", NULL, NULL },
     { "maxlag",  "float",  "the full lag range",
       "domain=time: keep lags within this many seconds of zero; "
       "past the lags the window holds it is capped, and stderr says "
-      "so with the value used; a negative or nan value is refused", NULL },
+      "so with the value used; a negative or nan value is refused", NULL, NULL },
     { "rms",     "bool",   "false",
-      "also write the RMS convergence curve of the stack to rmsout=", NULL },
+      "also write the RMS convergence curve of the stack to rmsout=", NULL, NULL },
     { "rmsout",  "string", NULL,
       "where rms=y writes the curve: float, one value per window "
-      "count", NULL },
+      "count", NULL, "out" },
     { "recs",    "string", NULL,
       "station coordinates: float, n1=2 (x, y in meters), "
       "n2=receivers; required by rotate=y, which refuses two "
-      "receivers at one point", NULL },
+      "receivers at one point", NULL, "in" },
     { "masters", "string", NULL,
       "int, 0-based receiver indices to use as masters; default "
-      "every receiver", NULL },
+      "every receiver", NULL, "in" },
     { "mem",     "float",  "70 percent of the memory limit",
       "gigabytes the tool may hold at once, which sizes the master "
       "batches on the cpu and the product's home on both backends; "
       "the default is 70 percent of the tightest of the cgroup, "
-      "SLURM, and node limits", NULL },
+      "SLURM, and node limits", NULL, NULL },
     { "ngpu",    "int",    "0",
       "cuda backend: devices to use, 0 means all visible; at most "
-      "64, and stderr says so when more are visible or asked for", NULL },
+      "64, and stderr says so when more are visible or asked for", NULL, NULL },
     { "device",  "string", "auto",
       "backend: auto runs the gpu when one is usable, else the cpu "
       "with a stderr notice; cuda requires the gpu or refuses; cpu "
-      "forces the cpu path", NULL },
+      "forces the cpu path", NULL, NULL },
 };
 static const char desc_xcorr[] =
     "Inputs: windowed spectra as " GB_CLI_PREFIX "fft1 writes them, one complex cube\n"
@@ -563,17 +583,24 @@ static const char *const usage_xcorr[] = {
 static const gb_input inputs_xcorr[] = {
     { "N.rsf E.rsf Z.rsf [P.rsf]", "one or more", "complex",
       "windowed spectra, one congruent cube per component: frequency, receiver, window; one, three, or four inputs" },
+    { "recs=recs.rsf", "one or none", "float",
+      "station coordinates, n1=2 (x, y in meters) and a column per receiver; required by rotate=y" },
+    { "masters=masters.rsf", "one or none", "int",
+      "0-based receiver indices to use as masters; unset, every receiver is one" },
 };
 static const gb_example examples_xcorr[] = {
     { "Delta windows autocorrelate to the zero lag, once per window",
-      "" GB_CLI_PREFIX "spike n1=8 d1=1 n2=2 n3=3 k1=4 | " GB_CLI_PREFIX "fft1 > w.rsf; " GB_CLI_PREFIX "xcorr w.rsf domain=time maxlag=1 out=c.rsf; " GB_CLI_PREFIX "disfil < c.rsf",
-      "0:             0            3            0            0            3", 0 },
+      "" GB_CLI_PREFIX "spike n1=8 d1=1 n2=2 n3=3 k1=4 | " GB_CLI_PREFIX "fft1 > w.rsf\n" GB_CLI_PREFIX "xcorr w.rsf domain=time maxlag=1 out=c.rsf\n" GB_CLI_PREFIX "disfil < c.rsf",
+      "0:             0            3            0            0            3", 0,
+      NULL, NULL },
     { "Whitening stacks phase alone: a window a hundred times louder counts once",
-      "" GB_CLI_PREFIX "spike n1=8 d1=1 n2=1 n3=2 nsp=2 k1=4,4 k3=1,2 mag=1,100 | " GB_CLI_PREFIX "fft1 > w.rsf; " GB_CLI_PREFIX "xcorr w.rsf norm=whiten eps=1e-12 domain=time maxlag=1 out=c.rsf; " GB_CLI_PREFIX "disfil < c.rsf",
-      "0:             0            2            0", 0 },
+      "" GB_CLI_PREFIX "spike n1=8 d1=1 n2=1 n3=2 nsp=2 k1=4,4 k3=1,2 mag=1,100 |\n" GB_CLI_PREFIX "fft1 > w.rsf\n" GB_CLI_PREFIX "xcorr w.rsf norm=whiten eps=1e-12 domain=time maxlag=1 out=c.rsf\n" GB_CLI_PREFIX "disfil < c.rsf",
+      "0:             0            2            0", 0,
+      NULL, NULL },
     { "Float input is refused; the tool wants spectra",
       "" GB_CLI_PREFIX "spike n1=8 n2=2 n3=2 | " GB_CLI_PREFIX "xcorr - out=c.rsf",
-      "xcorr: the inputs are not complex windowed spectra; run fft1 over the windows first", 1 },
+      "xcorr: the inputs are not complex windowed spectra; run fft1 over the windows first", 1,
+      NULL, NULL },
 };
 static const char *const refs_xcorr[] = {
     "Shapiro, N. M., and Campillo, M., 2004, Emergence of broadband Rayleigh waves from correlations of the ambient seismic noise: Geophysical Research Letters, 31, L07614, doi:10.1029/2004GL019491.",

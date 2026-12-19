@@ -1,6 +1,6 @@
 # gabbro-passive
 
-Updated 2026-12-03 20:46 MST
+Updated 2026-12-18 16:52 MST
 
 The device-capable tools of gabbro's passive-seismic suite: the
 sibling package that holds what needs a card, with a cpu backend as
@@ -77,11 +77,12 @@ over git, until the core publishes a wheel.
   as the python dependency in `pyproject.toml` (at the pinned sha)
   and as the checkout this repo's ci runs gates from. The file is
   one line, the tag and the full sha it resolves to
-  (`pin-YYYY-MM-DD <sha>`): ci checks out the sha, every job that
-  does prints it, and `make core-pin` fails the job, naming both
-  shas, when the tag resolves elsewhere. The pin is bumped
-  deliberately, never floated. It becomes a released-wheel
-  dependency the day the core first publishes.
+  (`pin-YYYY-MM-DD <sha>`, or a release's tag, `v0.1.0 <sha>`): ci
+  checks out the sha, every job that does prints it, and `make
+  core-pin` fails the job, naming both shas, when the tag resolves
+  elsewhere. The pin is bumped deliberately, never floated. It
+  becomes a released-wheel dependency the day the core first
+  publishes.
 - **The core is the tooling's single home.** No script in this tree
   is a copy of a core script; ci checks out the core at the pin into
   `build-core/` and runs the core's gates against this tree with
