@@ -110,11 +110,14 @@ def per_window(v, den):
 
 
 def reference(X, recs=None, masters=None, rotate=False, dtheta=0.0,
-              decon=False, eps=1e-4, norm=None):
+              decon=False, eps=1e-4, norm=None, live=None):
     '''X: list of (nwin, nr, nfreq) complex arrays, one per
     component. returns (nblocks, nm, nr, nfreq) complex128. norm is
     none, decon, or whiten (spec sect. 3); decon=True is the
-    older spelling of norm='decon'.'''
+    older spelling of norm='decon'. live, (nwin, nr) bool, marks the
+    station windows left in (sect. 3, input that is not finite): X is
+    zero where it is False, and the reference power is the mean over
+    the master windows it leaves.'''
     ncomp = len(X)
     nwin, nr, nfreq = X[0].shape
     norm  = norm or ('decon' if decon else 'none')
@@ -129,6 +132,9 @@ def reference(X, recs=None, masters=None, rotate=False, dtheta=0.0,
     if norm != 'none':
         pref = [np.mean(np.abs(X[c][:, masters, :].astype(np.complex128))
                         ** 2, axis=(0, 1)) for c in range(ncomp)]
+        if live is not None:
+            k    = np.mean(live[:, masters])
+            pref = [q / k if k > 0 else 0.0 * q for q in pref]
         if rotate:
             h = 0.5 * (pref[0] + pref[1])
             pref[0] = pref[1] = h
@@ -164,7 +170,8 @@ def reference_time(acc, ntime, lmax):
     return ct[..., lag].astype(np.float64)
 
 
-def reference_rms(X, masters=None, decon=False, eps=1e-4, norm=None):
+def reference_rms(X, masters=None, decon=False, eps=1e-4, norm=None,
+                  live=None):
     '''the running curve on the single-component (or ZZ) block.'''
     ncomp = len(X)
     zc    = 0 if ncomp == 1 else 2
@@ -178,6 +185,8 @@ def reference_rms(X, masters=None, decon=False, eps=1e-4, norm=None):
     pref = None
     if norm != 'none':
         pref = np.mean(np.abs(Z[:, masters, :]) ** 2, axis=(0, 1))
+        if live is not None:
+            pref = pref / np.mean(live[:, masters])
     for w in range(nwin):
         v = Z[w, masters, None, :] * np.conj(Z[w, None, :, :])
         if norm == 'decon':
@@ -842,6 +851,9 @@ def body(h):
     ## ---- A11: zero power -----------------------------------------
     a11_zero_power(h, rng, df, ntime)
 
+    ## ---- A12: input that is not finite ---------------------------
+    a12_nonfinite(h, rng, df, ntime, rpath, recs)
+
     ## ---- a failed run leaves no output ----------------------------
     discards(h, rng, df, ntime)
 
@@ -1051,6 +1063,103 @@ def a11_zero_power(h, rng, df, ntime):
         cell(f'subnormal {norm} time', [p],
              [f'norm={norm}', f'eps={eps}', 'domain=time'],
              reference_time(want, ntime, (ntime - 1) // 2))
+
+
+def a12_nonfinite(h, rng, df, ntime, rpath, recs):
+    '''A12: a station whose spectra hold a sample that is not finite in
+    a window is left out of that window, every component, and of the
+    reference power, and stderr counts it (spec sect. 3, input that is
+    not finite; gabbro-ca/gabbro-passive#25). one nan and one inf, in
+    two windows of two stations: exit 0, no NaN, the reference with
+    those station windows zeroed and left out of the mean power, in
+    both domains and with the RMS curve; under norm=none the pairs
+    without those stations equal the clean run bit for bit.'''
+    nwin, nr = 5, 4
+    lmax     = (ntime - 1) // 2
+    said     = b'2 station window(s) held a sample that is not finite'
+
+    def spoil(X):
+        '''the nan and the inf, the live mask, and the spectra zeroed
+        where the mask is False.'''
+        Y = [x.copy() for x in X]
+        Y[0][1, 2, 3]  = np.nan
+        Y[-1][3, 0, 1] = np.inf
+        live = np.ones((nwin, nr), bool)
+        live[1, 2] = live[3, 0] = False
+        Z = [np.where(live[:, :, None], y, 0).astype(np.complex64)
+             for y in Y]
+        return Y, Z, live
+
+    def cell(tag, paths, argv, want, rms=None):
+        o = h.out()
+        r = h.run(paths + [f'out={o}'] + argv, expect_fail=True)
+        check(f'A12 {tag} exits 0', r.returncode == 0, r.stderr.decode())
+        if r.returncode != 0:
+            return None
+        check(f'A12 {tag} stderr counts the station windows',
+              said in r.stderr, r.stderr.decode())
+        got = h.read(o)
+        check(f'A12 {tag} writes no NaN', np.all(np.isfinite(got)),
+              f'{np.count_nonzero(~np.isfinite(got))} non-finite')
+        if np.all(np.isfinite(got)):
+            close(f'A12 {tag} is the reference', got, want)
+        if rms is not None:
+            curve = h.read(rms[0])
+            check(f'A12 {tag} the RMS curve is finite',
+                  np.all(np.isfinite(curve)), f'{curve}')
+            if np.all(np.isfinite(curve)):
+                close(f'A12 {tag} the RMS curve is the reference', curve,
+                      rms[1])
+        return got
+
+    for ncomp in (1, 3):
+        X       = fixture(rng, ncomp, nwin=nwin, nr=nr, ntime=ntime)
+        Y, Z, live = spoil(X)
+        pc      = [h.write(f'a12c{ncomp}{c}.rsf', X[c], d1=df,
+                           keys={'fft1_n': ntime}) for c in range(ncomp)]
+        pb      = [h.write(f'a12b{ncomp}{c}.rsf', Y[c], d1=df,
+                           keys={'fft1_n': ntime}) for c in range(ncomp)]
+        grid    = [dict()]
+        if ncomp == 3:
+            grid += [dict(rotate=True)]
+        for g in grid:
+            rot  = ['rotate=y', f'recs={rpath}'] if g else []
+            name = f'{ncomp}c' + (' rotate' if g else '')
+            for norm in ('none', 'decon', 'whiten'):
+                kw   = dict(norm=norm, live=live, rotate=bool(g),
+                            recs=recs if g else None)
+                want = reference(Z, **kw)
+                argv = rot + [f'norm={norm}']
+                got  = cell(f'{name} {norm}', pb, argv, want)
+                cell(f'{name} {norm} time', pb, argv + ['domain=time'],
+                     reference_time(want, ntime, lmax))
+                if norm == 'none' and got is not None:
+                    o = h.out()
+                    h.run(pc + [f'out={o}'] + argv)
+                    clean = h.read(o)
+                    keep  = [k for k in range(nr) if k not in (0, 2)]
+                    check(f'A12 {name} none: the pairs without the bad '
+                          'stations equal the clean run bit for bit',
+                          np.array_equal(got[:, keep][:, :, keep],
+                                         clean[:, keep][:, :, keep]))
+            if ncomp == 1 and not g:
+                for norm in ('decon', 'whiten'):
+                    cell(f'{name} {norm} rms', pb,
+                         [f'norm={norm}', 'rms=y',
+                          f'rmsout=a12rms{norm}.rsf'],
+                         reference(Z, norm=norm, live=live),
+                         rms=(f'a12rms{norm}.rsf',
+                              reference_rms(Z, norm=norm, live=live)))
+
+    ## the bad stations not masters: the reference power is untouched,
+    ## and their pairs are left out all the same.
+    X       = fixture(rng, 1, nwin=nwin, nr=nr, ntime=ntime)
+    Y, Z, live = spoil(X)
+    pb      = [h.write('a12nm.rsf', Y[0], d1=df, keys={'fft1_n': ntime})]
+    mp      = h.write('a12m.rsf', np.array([1, 3], dtype=np.int32))
+    for norm in ('none', 'decon', 'whiten'):
+        cell(f'not masters {norm}', pb, [f'masters={mp}', f'norm={norm}'],
+             reference(Z, masters=[1, 3], norm=norm, live=live))
 
 
 def discards(h, rng, df, ntime):

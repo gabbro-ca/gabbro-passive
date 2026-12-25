@@ -50,6 +50,11 @@ not built. Where a window's denominator is zero at a bin (no power
 there in the window and none in the reference) the window adds
 nothing to that bin.
 
+A station whose spectra hold a sample that is not finite in a window
+(a gap filled with nan) is left out of that window, every component,
+and of the mean master power; stderr counts the station windows left
+out.
+
 Symmetry (sym=): sym=y computes half the pairs and fills the rest
 by the station-swap conjugate rule wherever that is exact (full
 master set and not norm=decon) and silently does nothing otherwise;
