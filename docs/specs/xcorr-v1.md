@@ -1,6 +1,6 @@
 # The ambient-noise correlator: spec, v1
 
-Updated 2026-12-02 10:27 MST
+Updated 2026-12-24 20:20 MST
 
 **Status: spec, written 2026-09-14, before any code**, per the
 spec-before-code rule: this document is the verification plan the
@@ -391,6 +391,31 @@ a synthetic are the cases; the tool wrote $0/0$ there, NaN with exit
 decides in double, the cuda backend in float32, both on
 $D_w > 0$. Anchor A11.
 
+**Input that is not finite** (added 2026-12-24 20:20 MST;
+gabbro-ca/gabbro-passive#25). A station whose spectra hold a sample
+that is not finite in window $w$, in any component, is left out of
+that window: its spectra there are read as zeros, every component,
+so every pair with that station adds nothing for $w$, and the window
+is left out of the reference power, which is then the mean over the
+master windows that remain,
+
+$$
+P_i(\omega) \mkern5mu=\mkern5mu \frac{1}{|L|} \sum_{(m, w) \in L}
+|X_{i,m,w}(\omega)|^2
+$$
+
+with $L$ the (master, window) pairs left in, and zero when none is.
+stderr counts the station windows left out, in the words of the core's
+`ftan` for a trace (gabbro-ca/gabbro `docs/specs/ftan-eikonal-v1.md`
+sect. 3 item 6), and `xcorr_nwin=` still records every window. Until
+then one nan, from a gap filled with `fill=nan` or from another
+program, made every pair of its station nan under `norm=none`, and
+under `norm=decon` and `norm=whiten` made the reference power nan at
+every frequency, so the zero-power test wrote zero for every window
+of every pair: a volume of zeros at exit 0, with nothing on stderr.
+The check is on the host, where both backends read their windows.
+Anchor A12.
+
 **The water levels on the device** (added 2026-12-02 10:27 MST;
 gabbro-ca/gabbro#178, the outside review of 2026-12-01). Both
 backends form the water levels in double from the double reference,
@@ -631,6 +656,15 @@ Anchors, each a fixture-scale test in ci:
   first (the water level subnormal in float32, its reciprocal
   infinite there): exit 0, no NaN, equal to the reference, and the
   empty station exactly zero, as a master and as a receiver.
+- **A12, input that is not finite** (added 2026-12-24 20:20 MST): one nan and one
+  inf, in two windows of two stations, single-component and through
+  three components with `rotate=y`, under `norm=none`, `norm=decon`
+  and `norm=whiten`, in both domains and with the RMS curve, and with
+  the bad station not a master: exit 0, no NaN anywhere, equal at
+  `rtol=1e-6` to A1's reference with those station windows zeroed and
+  left out of the reference power, stderr counting them; under
+  `norm=none` the pairs without those stations equal a run without
+  them, bit for bit.
 - **A8, the figure**: the CC+S panel and convergence curve of
   Girard and Shragge (2020), reproduced on the maintainer's
   data, black-box in scratch, committed nowhere (the standing

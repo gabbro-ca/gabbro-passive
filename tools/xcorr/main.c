@@ -91,12 +91,45 @@ typedef struct {
     gb_error  *e;
     int        short_read;
     int        passes;
+    int        nr, nfreq;
+    long long  nbad;           /* station windows left out, first pass */
 } reader_ctx;
+
+/* a station's spectra in one window are left out, every component
+ * read as zeros, when any of their samples is not finite (issue
+ * #25): a nan, from a gap filled with fill=nan or from another
+ * program, would reach every pair of that station, and through the
+ * reference power every pair of all. bad, when given, marks each
+ * station. returns the stations left out. */
+static int drop_nonfinite(gb_complex *slab, int ncomp, int64_t slabn,
+                          int nr, int nfreq, unsigned char *bad)
+{
+    int s, c, f, n = 0;
+
+    for (s = 0; s < nr; s++) {
+        int no = 0;
+
+        for (c = 0; c < ncomp && !no; c++) {
+            const gb_complex *x = slab + (int64_t)c * slabn +
+                                  (int64_t)s * nfreq;
+
+            for (f = 0; f < nfreq && !no; f++)
+                no = !isfinite(x[f].re) || !isfinite(x[f].im);
+        }
+        if (bad != NULL) bad[s] = (unsigned char)no;
+        if (!no) continue;
+        n++;
+        for (c = 0; c < ncomp; c++)
+            memset(slab + (int64_t)c * slabn + (int64_t)s * nfreq, 0,
+                   (size_t)nfreq * sizeof *slab);
+    }
+    return n;
+}
 
 static int read_window(void *vctx, int w, gb_complex *slab)
 {
     reader_ctx *ctx = vctx;
-    int         c;
+    int         c, n;
 
     if (w == 0 && ctx->passes++ > 0) {
         for (c = 0; c < ctx->ncomp; c++)
@@ -112,6 +145,9 @@ static int read_window(void *vctx, int w, gb_complex *slab)
             return -1;
         }
     }
+    n = drop_nonfinite(slab, ctx->ncomp, ctx->slabn, ctx->nr, ctx->nfreq,
+                       NULL);
+    if (ctx->passes == 1) ctx->nbad += n;
     return 0;
 }
 
@@ -255,6 +291,8 @@ int gb_tool_xcorr(int argc, char **argv)
     gb_file        *rout   = NULL;
     gb_complex     *slab   = NULL;   /* one window, the reference pass */
     double         *pref   = NULL;   /* mean master power, [comp][freq] */
+    unsigned char  *bad    = NULL;   /* [nr] stations left out, a window */
+    int64_t         ngood  = 0;      /* master windows in the mean   */
     float          *coords = NULL;
     int32_t        *masters = NULL;
     double         *ss     = NULL;   /* rms partials, [nwin]          */
@@ -564,7 +602,8 @@ int gb_tool_xcorr(int argc, char **argv)
         }
         pref = calloc((size_t)ncomp * (size_t)nfreq, sizeof *pref);
         slab = malloc((size_t)(slabn * ncomp) * sizeof *slab);
-        if (pref == NULL || slab == NULL) {
+        bad  = malloc((size_t)nr);
+        if (pref == NULL || slab == NULL || bad == NULL) {
             rc = fail_msg("out of memory");
             goto done;
         }
@@ -578,7 +617,12 @@ int gb_tool_xcorr(int argc, char **argv)
                     goto done;
                 }
             }
+            /* a master window left out of the stack is left out of
+             * the mean too */
+            (void)drop_nonfinite(slab, ncomp, slabn, nr, nfreq, bad);
             for (mi = 0; mi < nm; mi++) {
+                if (bad[masters[mi]]) continue;
+                ngood++;
                 for (c = 0; c < ncomp; c++) {
                     const gb_complex *x = slab + (int64_t)c * slabn +
                                           (int64_t)masters[mi] * nfreq;
@@ -590,9 +634,9 @@ int gb_tool_xcorr(int argc, char **argv)
                 }
             }
         }
-        for (c = 0; c < ncomp; c++) {
+        for (c = 0; c < ncomp && ngood > 0; c++) {
             for (f = 0; f < nfreq; f++)
-                pref[c * nfreq + f] /= (double)nm * nwin;
+                pref[c * nfreq + f] /= (double)ngood;
         }
         if (rotate) {
             for (f = 0; f < nfreq; f++) {
@@ -659,6 +703,9 @@ int gb_tool_xcorr(int argc, char **argv)
     rctx.e          = &e;
     rctx.short_read = 0;
     rctx.passes     = 0;
+    rctx.nr         = nr;
+    rctx.nfreq      = nfreq;
+    rctx.nbad       = 0;
     memset(&xp, 0, sizeof xp);
     xp.ncomp   = ncomp;
     xp.nfreq   = nfreq;
@@ -822,6 +869,9 @@ int gb_tool_xcorr(int argc, char **argv)
             goto done;
         }
     }
+    if (rctx.nbad > 0)
+        fprintf(stderr, "xcorr: %lld station window(s) held a sample that "
+                "is not finite and were left out\n", rctx.nbad);
 
     if (pr.mem != NULL) {
         if (timedom)
@@ -853,6 +903,7 @@ int gb_tool_xcorr(int argc, char **argv)
 done:
     free(slab);
     free(pref);
+    free(bad);
     free(coords);
     free(masters);
     free(ss);
