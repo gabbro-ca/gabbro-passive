@@ -2,7 +2,7 @@
 #
 # Written by Aaron Girard, Center for Wave Phenomena,
 # Colorado School of Mines, September 2026.
-# Updated December 2026.
+# Updated January 2027.
 #
 # Copyright 2026 The gabbro authors
 #
@@ -62,7 +62,8 @@ fewer than nmin= kept windows is written as zeros. The ratio is
 taken at every sample where the STA fits, from the window's start:
 the LTA is the lta= seconds before it, or the window's first lta=
 seconds while fewer precede it. A window holding a NaN or an Inf
-sample is rejected too, and stderr says how many were.
+sample is rejected too, and stderr says how many were. stderr also
+warns when receivers kept fewer than 20 percent of their windows.
 
 Smoothing (kob=): the receiver's two ratios are the log-mean over
 kept windows, Konno-Ohmachi smoothed in log frequency with
@@ -83,9 +84,12 @@ the vector sum of the two ratios and sqrt(2) times rms; geomean
 sqrt(H1 H2)/V; rms sqrt((H1^2 + H2^2)/2)/V; or max. The modes weigh
 the horizontals differently, so where the two peak at different
 frequencies the combined peak can move with combine= (nakamura, rms
-and max follow the larger, geomean the product). The uncertainty is
-the standard deviation over kept windows of the log of the
-per-window combined ratio about its own mean, bin by bin and
+and max follow the larger, geomean the product). A diffuse-field
+code predicts H/V for a layered ground with the total horizontal
+motion, which is nakamura; its two horizontals are equal, so divide
+its H/V by sqrt(2) to compare with geomean, rms or max. The
+uncertainty is the standard deviation over kept windows of the log
+of the per-window combined ratio about its own mean, bin by bin and
 unsmoothed: a spread of windows.
 
 Output: frequency on axis 1, the bins from fmin= to fmax=,

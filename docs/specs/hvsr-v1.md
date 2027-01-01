@@ -1,6 +1,6 @@
 # Multitaper H/V spectral ratio: spec, v1
 
-Updated 2026-12-14 21:52 MST
+Updated 2027-01-01 06:33 MST
 
 **Status: spec, written 2026-09-16, before any code here**, per the
 spec-before-code rule, with real data holding the veto. Sources:
@@ -93,6 +93,12 @@ does it:
    NaN and one Inf made its ratio vanish, with exit 0. Such windows
    leave `keptout=` like any rejected window, and stderr gives their
    count and the receivers they sat on.
+   **Added 2027-01-01 06:33 MST**: stderr warns when receivers kept fewer
+   than 20 percent of their windows, with how many did and the least
+   count. On twelve three-component stations of 18513 windows each the
+   defaults kept under 25 percent at eight and under 2 percent at two,
+   and `nmin=` passes five windows of any number. The curves are the
+   same with and without the warning.
 5. **The receiver-level ratio**: the log-mean over kept windows
    of each horizontal ratio; each is then **Konno-Ohmachi
    smoothed** in log frequency with bandwidth `kob=` (40; 0
@@ -182,6 +188,13 @@ does it:
    frequencies the combined peak moves with the mode (horizontals
    peaking at 10 and 25 Hz: `nakamura`, `rms` and `max` at 10 Hz,
    `geomean` at 25 Hz, anchor H2). The default is unchanged.
+   **Added 2027-01-01 06:33 MST**: a diffuse-field code predicts the H/V of
+   a layered ground with the total horizontal motion,
+   $\sqrt{(G_{11} + G_{22})/G_{33}}$, which is `nakamura`. Flat layers
+   make the two horizontals equal, $H_1 = H_2$, where `geomean`, `rms`
+   and `max` all give $H_1/V$ and `nakamura` $\sqrt 2$ times it, so the
+   prediction is divided by $\sqrt 2$ before it is compared with any of
+   the three.
 7. **The uncertainty**: ~~the standard deviation over kept windows
    of the log of the per-window combined ratio about the log of
    the receiver-level combined ratio, itself Konno-Ohmachi
@@ -269,6 +282,10 @@ float64 accumulation), the tapers held tighter:
   a -Inf on the horizontals of two others are rejected and counted
   out of `keptout=`, stderr says "3 windows", the output is finite,
   and each receiver equals the run without its bad windows.
+- **H3, few windows** (added 2027-01-01): of three receivers with ten
+  windows, one that keeps one and one that keeps two: stderr warns of
+  the first alone (two of ten is 20 percent), the output is written,
+  and a run that keeps every window says nothing.
 - **The taper counts** (added 2026-09-26): `nw=1 ntaper=5`,
   `nw=3 ntaper=6`, `nw=200` and `nw=128` on 256 samples are each
   refused, naming the value, with no output; `nw=3 ntaper=5`,

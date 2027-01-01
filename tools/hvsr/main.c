@@ -2,7 +2,7 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
- * Updated December 2026.
+ * Updated January 2027.
  *
  * Copyright 2026 The gabbro authors
  *
@@ -52,6 +52,26 @@ static int count_of(double v, int cap)
 {
     if (!(v < (double)cap)) return cap;
     return v > 0.0 ? (int)v : 0;
+}
+
+/* the receivers that kept fewer than one window in five are counted on
+ * stderr, with the least count: their curve stands on few windows, and
+ * nmin= alone lets five of any number pass */
+static void few_windows(const int32_t *kept, const hvsr_plan *p)
+{
+    int     few = 0, ir;
+    int32_t least = 0;
+
+    for (ir = 0; ir < p->n2; ir++) {
+        if (5 * (int64_t)kept[ir] >= p->n3) continue;
+        if (few == 0 || kept[ir] < least) least = kept[ir];
+        few++;
+    }
+    if (few > 0)
+        fprintf(stderr, "hvsr: warning: %d of %d receiver%s kept fewer than "
+                "20 percent of %d windows, the least %d; keptout= writes "
+                "each count\n", few, p->n2, p->n2 == 1 ? "" : "s", p->n3,
+                (int)least);
 }
 
 static const char *num(char *buf, double v)
@@ -399,6 +419,7 @@ int gb_tool_hvsr(int argc, char **argv)
                     "Inf sample, on %d receiver%s\n", (long long)nbad,
                     nbad == 1 ? "" : "s", nrec, nrec == 1 ? "" : "s");
     }
+    few_windows(kept, &p);
 
     out = gbcli_open_output(&a, 1, &e);
     if (out == NULL) { rc = gbcli_fail("hvsr", &e); goto done; }
