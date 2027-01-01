@@ -3,7 +3,7 @@
 #
 # Written by Aaron Girard, Center for Wave Phenomena,
 # Colorado School of Mines, September 2026.
-# Updated December 2026.
+# Updated January 2027.
 #
 # Copyright 2026 The gabbro authors
 #
@@ -393,6 +393,42 @@ def h3_rejection(h):
     check('H3 a receiver under nmin= is zero, the other untouched',
           np.all(got3[:, 0] == 0.0) and np.allclose(got3[:, 1], got[:, 1]),
           f'{np.abs(got3[:, 0]).max()}')
+
+
+def h3_few_windows(h):
+    '''a receiver that kept fewer than 20 percent of its windows is
+    warned of on stderr, with the least count; 20 percent is not, and a
+    run that keeps every window is silent.'''
+    rng = np.random.default_rng(17)
+    n3, n2, n1 = 10, 3, 400
+    d1  = 0.01
+    z   = rng.standard_normal((n3, n2, n1))
+    h1  = rng.standard_normal((n3, n2, n1))
+    bad = h1.copy()
+    bad[1:, 0, 200] += 60.0                     # receiver 0 keeps one window
+    bad[2:, 1, 200] += 60.0                     # receiver 1 keeps two
+    zp, p1, pb = (h.write(f'h3f{c}.rsf', a, d1=d1)
+                  for c, a in (('z', z), ('1', h1), ('b', bad)))
+    args = ['fmin=1', 'fmax=40', 'sta=0.1', 'lta=1', 'sthr=3', 'nmin=1',
+            'kob=0', 'keptout=h3fk.rsf']
+    o = h.out()
+    r = h.run([zp, f'h1={pb}', f'h2={zp}', f'out={o}'] + args, expect_fail=True)
+    check('H3 few windows: exit 0', r.returncode == 0, r.stderr.decode()[-200:])
+    if r.returncode != 0:
+        return
+    kept = np.array(h.read('h3fk.rsf').array)
+    check('H3 few windows [control]: the receivers keep 1, 2 and 10',
+          np.array_equal(kept, [1, 2, 10]), repr(kept))
+    check('H3 few windows: the one under 20 percent is warned of',
+          b'warning: 1 of 3 receivers kept fewer than 20 percent of 10 '
+          b'windows, the least 1;' in r.stderr, r.stderr.decode())
+    check('H3 few windows: its curve is still written',
+          np.all(np.array(h.read(o).array)[0, 0] > 0.0))
+    r = h.run([zp, f'h1={p1}', f'h2={zp}', f'out={h.out()}'] + args,
+              expect_fail=True)
+    check('H3 few windows [control]: every window kept, nothing said',
+          r.returncode == 0 and np.array_equal(h.read('h3fk.rsf').array, [10] * 3)
+          and b'warning' not in r.stderr, r.stderr.decode())
 
 
 def h3_stalta_early(h):
@@ -934,6 +970,7 @@ def body(h):
     h2_known_ratio(h)
     h2_combine_peaks(h)
     h3_rejection(h)
+    h3_few_windows(h)
     h3_stalta_early(h)
     h3_nonfinite(h)
     h4_smoothing(h)

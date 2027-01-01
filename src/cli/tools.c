@@ -2,7 +2,7 @@
  *
  * Written by Aaron Girard, Center for Wave Phenomena,
  * Colorado School of Mines, September 2026.
- * Updated December 2026.
+ * Updated January 2027.
  *
  * Copyright 2026 The gabbro authors
  *
@@ -385,7 +385,8 @@ static const char desc_hvsr[] =
     "taken at every sample where the STA fits, from the window's start:\n"
     "the LTA is the lta= seconds before it, or the window's first lta=\n"
     "seconds while fewer precede it. A window holding a NaN or an Inf\n"
-    "sample is rejected too, and stderr says how many were.\n"
+    "sample is rejected too, and stderr says how many were. stderr also\n"
+    "warns when receivers kept fewer than 20 percent of their windows.\n"
     "\n"
     "Smoothing (kob=): the receiver's two ratios are the log-mean over\n"
     "kept windows, Konno-Ohmachi smoothed in log frequency with\n"
@@ -406,9 +407,12 @@ static const char desc_hvsr[] =
     "sqrt(H1 H2)/V; rms sqrt((H1^2 + H2^2)/2)/V; or max. The modes weigh\n"
     "the horizontals differently, so where the two peak at different\n"
     "frequencies the combined peak can move with combine= (nakamura, rms\n"
-    "and max follow the larger, geomean the product). The uncertainty is\n"
-    "the standard deviation over kept windows of the log of the\n"
-    "per-window combined ratio about its own mean, bin by bin and\n"
+    "and max follow the larger, geomean the product). A diffuse-field\n"
+    "code predicts H/V for a layered ground with the total horizontal\n"
+    "motion, which is nakamura; its two horizontals are equal, so divide\n"
+    "its H/V by sqrt(2) to compare with geomean, rms or max. The\n"
+    "uncertainty is the standard deviation over kept windows of the log\n"
+    "of the per-window combined ratio about its own mean, bin by bin and\n"
     "unsmoothed: a spread of windows.\n"
     "\n"
     "Output: frequency on axis 1, the bins from fmin= to fmax=,\n"
